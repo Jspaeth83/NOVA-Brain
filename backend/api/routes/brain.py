@@ -3,10 +3,21 @@ from pydantic import BaseModel
 
 from backend.ai.ollama_client import OllamaClient
 
+from backend.core.brain.nova_brain import NovaBrain
+from backend.core.memory.excel_memory_builder import (
+    ExcelMemoryBuilder,
+)
 
 router = APIRouter()
 
 ollama = OllamaClient()
+
+brain = NovaBrain()
+
+EXCEL_PATH = (
+    r"C:\Users\jerom\OneDrive\Desktop"
+    r"\Nova Distribution\Budget\budget final.xlsx"
+)
 
 
 class BrainQuestion(BaseModel):
@@ -15,6 +26,7 @@ class BrainQuestion(BaseModel):
 
 @router.get("/brain/status")
 def brain_status():
+
     return {
         "brain": "online",
         "model": ollama.model,
@@ -43,3 +55,17 @@ Tu réponds en français.
         "question": payload.question,
         "answer": answer,
     }
+
+
+@router.get("/brain/analyze")
+def analyze_brain():
+
+    memory = ExcelMemoryBuilder(
+        EXCEL_PATH
+    ).build()
+
+    analysis = brain.analyze(
+        memory
+    )
+
+    return analysis
