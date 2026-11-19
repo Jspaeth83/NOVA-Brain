@@ -10,29 +10,29 @@ from backend.core.analytics.customer_timeline import (
     CustomerTimeline,
 )
 
+from backend.core.analytics.nova_score import (
+    NovaScore,
+)
+
+from backend.core.brain.action_planner import (
+    ActionPlanner,
+)
+
 
 class NovaBrain:
 
     def __init__(self):
 
-        self.analytics = (
-            CustomerAnalytics()
-        )
-
-        self.segmentation = (
-            ClientSegmentation()
-        )
-
-        self.timeline = (
-            CustomerTimeline()
-        )
+        self.analytics = CustomerAnalytics()
+        self.segmentation = ClientSegmentation()
+        self.timeline = CustomerTimeline()
+        self.scorer = NovaScore()
+        self.planner = ActionPlanner()
 
     def analyze(self, memory):
 
-        customers = (
-            self.analytics.analyze(
-                memory.opportunities
-            )
+        customers = self.analytics.analyze(
+            memory.opportunities
         )
 
         customers = (
@@ -41,118 +41,101 @@ class NovaBrain:
             )
         )
 
-        timeline = (
-            self.timeline.analyze(
-                memory.opportunities
-            )
+        timeline = self.timeline.analyze(
+            memory.opportunities
         )
 
-        actions = []
+        scored_customers = []
 
         for customer in customers:
 
-            client_name = customer[
-                "client"
-            ]
-
-            timeline_data = (
-                timeline.get(
-                    client_name,
-                    {},
-                )
-            )
+            client = customer["client"]
 
             days_since = (
-                timeline_data.get(
+                timeline.get(
+                    client,
+                    {},
+                ).get(
                     "days_since_order",
-                    0,
+                    999,
                 )
             )
 
-            segment = customer[
-                "segment"
-            ]
-
-            priority = "Normale"
-
-            action = (
-                "Maintenir"
+            score = (
+                self.scorer.calculate(
+                    customer,
+                    days_since,
+                )
             )
 
-            if (
-                segment
-                == "Potentiel"
-                and days_since > 60
-            ):
-
-                priority = (
-                    "Haute"
-                )
-
-                action = (
-                    "Relancer cette semaine"
-                )
-
-            elif (
-                segment
-                == "Stratégique"
-                and days_since > 45
-            ):
-
-                priority = (
-                    "Critique"
-                )
-
-                action = (
-                    "Appel immédiat"
-                )
-
-            actions.append(
+            scored_customers.append(
                 {
-                    "client": client_name,
-                    "segment": segment,
+                    **customer,
+                    "score": score,
                     "days_since": (
                         days_since
                     ),
-                    "priority": (
-                        priority
-                    ),
-                    "action": action,
-                    "revenue": customer[
-                        "revenue"
-                    ],
                 }
             )
 
-        actions.sort(
-            key=lambda x: (
-                x["priority"]
-                == "Critique",
-                x["priority"]
-                == "Haute",
-                x["revenue"],
-            ),
+        scored_customers.sort(
+            key=lambda x: x["score"],
             reverse=True,
         )
 
+        actions = (
+            self.planner.build_actions(
+                scored_customers
+            )
+        )
+
+        priorite_1 = (
+            actions[0]
+            if actions
+            else None
+        )
+
+        clients_risque = [
+            c
+            for c in scored_customers
+            if c["days_since"] > 75
+        ][:10]
+
+        clients_potentiel = [
+            c
+            for c in scored_customers
+            if c["segment"]
+            == "Potentiel"
+        ][:10]
+
         return {
-            "clients": len(
-                memory.clients
+            "priorite_1": priorite_1,
+            "actions_semaine": actions,
+            "clients_risque": (
+                clients_risque
             ),
-            "suppliers": len(
-                memory.suppliers
+            "clients_potentiel": (
+                clients_potentiel
             ),
-            "revenue": getattr(
-                memory,
-                "total_revenue",
-                0,
-            ),
-            "commission": getattr(
-                memory,
-                "total_commission",
-                0,
-            ),
-            "actions": actions[
-                :10
-            ],
+            "resume_executif": {
+                "clients": len(
+                    memory.clients
+                ),
+                "suppliers": len(
+                    memory.suppliers
+                ),
+                "opportunities": len(
+                    memory.opportunities
+                ),
+                "revenue": getattr(
+                    memory,
+                    "total_revenue",
+                    0,
+                ),
+                "commission": getattr(
+                    memory,
+                    "total_commission",
+                    0,
+                ),
+            },
         }
