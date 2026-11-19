@@ -1,13 +1,13 @@
-from backend.core.brain.scoring_engine import (
-    ScoringEngine,
+from backend.core.analytics.customer_analytics import (
+    CustomerAnalytics,
 )
 
-from backend.core.brain.opportunity_engine import (
-    OpportunityEngine,
+from backend.core.analytics.client_segmentation import (
+    ClientSegmentation,
 )
 
-from backend.core.brain.recommendation_engine import (
-    RecommendationEngine,
+from backend.core.analytics.customer_timeline import (
+    CustomerTimeline,
 )
 
 
@@ -15,46 +15,124 @@ class NovaBrain:
 
     def __init__(self):
 
-        self.scoring_engine = (
-            ScoringEngine()
+        self.analytics = (
+            CustomerAnalytics()
         )
 
-        self.opportunity_engine = (
-            OpportunityEngine()
+        self.segmentation = (
+            ClientSegmentation()
         )
 
-        self.recommendation_engine = (
-            RecommendationEngine()
+        self.timeline = (
+            CustomerTimeline()
         )
 
     def analyze(self, memory):
 
-        top_clients = (
-            self.scoring_engine
-            .score_clients(
+        customers = (
+            self.analytics.analyze(
                 memory.opportunities
             )
         )
 
-        top_suppliers = (
-            self.scoring_engine
-            .score_suppliers(
+        customers = (
+            self.segmentation.classify(
+                customers
+            )
+        )
+
+        timeline = (
+            self.timeline.analyze(
                 memory.opportunities
             )
         )
 
-        opportunities = (
-            self.opportunity_engine
-            .top_clients(
-                memory.opportunities
-            )
-        )
+        actions = []
 
-        recommendations = (
-            self.recommendation_engine
-            .generate(
-                memory.opportunities
+        for customer in customers:
+
+            client_name = customer[
+                "client"
+            ]
+
+            timeline_data = (
+                timeline.get(
+                    client_name,
+                    {},
+                )
             )
+
+            days_since = (
+                timeline_data.get(
+                    "days_since_order",
+                    0,
+                )
+            )
+
+            segment = customer[
+                "segment"
+            ]
+
+            priority = "Normale"
+
+            action = (
+                "Maintenir"
+            )
+
+            if (
+                segment
+                == "Potentiel"
+                and days_since > 60
+            ):
+
+                priority = (
+                    "Haute"
+                )
+
+                action = (
+                    "Relancer cette semaine"
+                )
+
+            elif (
+                segment
+                == "Stratégique"
+                and days_since > 45
+            ):
+
+                priority = (
+                    "Critique"
+                )
+
+                action = (
+                    "Appel immédiat"
+                )
+
+            actions.append(
+                {
+                    "client": client_name,
+                    "segment": segment,
+                    "days_since": (
+                        days_since
+                    ),
+                    "priority": (
+                        priority
+                    ),
+                    "action": action,
+                    "revenue": customer[
+                        "revenue"
+                    ],
+                }
+            )
+
+        actions.sort(
+            key=lambda x: (
+                x["priority"]
+                == "Critique",
+                x["priority"]
+                == "Haute",
+                x["revenue"],
+            ),
+            reverse=True,
         )
 
         return {
@@ -64,21 +142,17 @@ class NovaBrain:
             "suppliers": len(
                 memory.suppliers
             ),
-            "opportunities": len(
-                memory.opportunities
-            ),
-            "total_revenue": getattr(
+            "revenue": getattr(
                 memory,
                 "total_revenue",
                 0,
             ),
-            "total_commission": getattr(
+            "commission": getattr(
                 memory,
                 "total_commission",
                 0,
             ),
-            "top_clients": top_clients[:5],
-            "top_suppliers": top_suppliers[:5],
-            "opportunities_list": opportunities[:5],
-            "recommendations": recommendations[:5],
+            "actions": actions[
+                :10
+            ],
         }
