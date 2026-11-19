@@ -1,0 +1,45 @@
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from backend.ai.ollama_client import OllamaClient
+
+
+router = APIRouter()
+
+ollama = OllamaClient()
+
+
+class BrainQuestion(BaseModel):
+    question: str
+
+
+@router.get("/brain/status")
+def brain_status():
+    return {
+        "brain": "online",
+        "model": ollama.model,
+    }
+
+
+@router.post("/brain/ask")
+def ask_brain(payload: BrainQuestion):
+
+    answer = ollama.generate(
+        prompt=payload.question,
+        system_prompt="""
+Tu es NOVA Brain.
+
+Tu es un chef des ventes IA.
+
+Tu transformes toujours un problème en action.
+
+Tu proposes des recommandations concrètes.
+
+Tu réponds en français.
+""",
+    )
+
+    return {
+        "question": payload.question,
+        "answer": answer,
+    }
