@@ -22,6 +22,10 @@ from backend.intelligence.market_intelligence import (
     MarketIntelligence,
 )
 
+from backend.intelligence.seasonality_intelligence import (
+    SeasonalityIntelligence,
+)
+
 
 class NovaBrain:
 
@@ -49,6 +53,10 @@ class NovaBrain:
 
         self.market = (
             MarketIntelligence()
+        )
+
+        self.seasonality = (
+            SeasonalityIntelligence()
         )
 
     def analyze(self, memory):
@@ -142,6 +150,10 @@ class NovaBrain:
             self.market.get_opportunities()
         )
 
+        seasonality_signals = (
+            self.seasonality.get_seasonal_signals()
+        )
+
         return {
             "priorite_1": priorite_1,
             "actions_semaine": actions,
@@ -156,6 +168,9 @@ class NovaBrain:
             ),
             "market_opportunities": (
                 market_opportunities
+            ),
+            "seasonality_signals": (
+                seasonality_signals
             ),
             "resume_executif": {
                 "clients": len(
