@@ -26,6 +26,10 @@ from backend.intelligence.seasonality_intelligence import (
     SeasonalityIntelligence,
 )
 
+from backend.intelligence.weather_intelligence import (
+    WeatherIntelligence,
+)
+
 
 class NovaBrain:
 
@@ -57,6 +61,10 @@ class NovaBrain:
 
         self.seasonality = (
             SeasonalityIntelligence()
+        )
+
+        self.weather = (
+            WeatherIntelligence()
         )
 
     def analyze(self, memory):
@@ -154,6 +162,10 @@ class NovaBrain:
             self.seasonality.get_seasonal_signals()
         )
 
+        weather_signals = (
+            self.weather.get_weather_signals()
+        )
+
         return {
             "priorite_1": priorite_1,
             "actions_semaine": actions,
@@ -171,6 +183,9 @@ class NovaBrain:
             ),
             "seasonality_signals": (
                 seasonality_signals
+            ),
+            "weather_signals": (
+                weather_signals
             ),
             "resume_executif": {
                 "clients": len(
