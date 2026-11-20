@@ -1,5 +1,5 @@
 from backend.intelligence.recommendation_engine import (
-    RecommendationEngine
+    RecommendationEngine,
 )
 
 
@@ -11,7 +11,30 @@ def main():
 
     recommendations = (
         engine.generate(
-            [],
+            [
+                {
+                    "client":
+                    "SUPER U",
+                    "days_since":
+                    88,
+                    "revenue":
+                    4000,
+                }
+            ],
+            [
+                {
+                    "client":
+                    "INTERMARCHE",
+                    "revenue":
+                    6000,
+                }
+            ],
+            [
+                {
+                    "title":
+                    "Croissance premium gin"
+                }
+            ],
             [],
             [],
             [],
@@ -33,13 +56,11 @@ def main():
         )
 
         print(
-            f"Confiance : "
-            f"{recommendation['confidence']}%"
+            recommendation["reason"]
         )
 
         print(
-            f"Impact : "
-            f"{recommendation['impact']}€"
+            recommendation["impact"]
         )
 
         print()
