@@ -17,21 +17,26 @@ export interface PriorityAction {
 export interface MarketSignal {
   title: string;
   impact: string;
-  importance?: string;
+}
+
+export interface MarketOpportunity {
+  title: string;
+  reason: string;
 }
 
 export interface BrainAnalysis {
   priorite_1: PriorityAction;
   actions_semaine: PriorityAction[];
+
   clients_risque: any[];
+
   clients_potentiel: any[];
 
   market_signals: MarketSignal[];
 
-  market_opportunities: {
-    title: string;
-    reason: string;
-  }[];
+  market_opportunities:
+    MarketOpportunity[];
 
-  resume_executif: ExecutiveSummary;
+  resume_executif:
+    ExecutiveSummary;
 }

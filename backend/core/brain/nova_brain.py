@@ -18,21 +18,45 @@ from backend.core.brain.action_planner import (
     ActionPlanner,
 )
 
+from backend.intelligence.market_intelligence import (
+    MarketIntelligence,
+)
+
 
 class NovaBrain:
 
     def __init__(self):
 
-        self.analytics = CustomerAnalytics()
-        self.segmentation = ClientSegmentation()
-        self.timeline = CustomerTimeline()
-        self.scorer = NovaScore()
-        self.planner = ActionPlanner()
+        self.analytics = (
+            CustomerAnalytics()
+        )
+
+        self.segmentation = (
+            ClientSegmentation()
+        )
+
+        self.timeline = (
+            CustomerTimeline()
+        )
+
+        self.scorer = (
+            NovaScore()
+        )
+
+        self.planner = (
+            ActionPlanner()
+        )
+
+        self.market = (
+            MarketIntelligence()
+        )
 
     def analyze(self, memory):
 
-        customers = self.analytics.analyze(
-            memory.opportunities
+        customers = (
+            self.analytics.analyze(
+                memory.opportunities
+            )
         )
 
         customers = (
@@ -41,8 +65,10 @@ class NovaBrain:
             )
         )
 
-        timeline = self.timeline.analyze(
-            memory.opportunities
+        timeline = (
+            self.timeline.analyze(
+                memory.opportunities
+            )
         )
 
         scored_customers = []
@@ -108,6 +134,14 @@ class NovaBrain:
             == "Potentiel"
         ][:10]
 
+        market_signals = (
+            self.market.get_market_signals()
+        )
+
+        market_opportunities = (
+            self.market.get_opportunities()
+        )
+
         return {
             "priorite_1": priorite_1,
             "actions_semaine": actions,
@@ -116,6 +150,12 @@ class NovaBrain:
             ),
             "clients_potentiel": (
                 clients_potentiel
+            ),
+            "market_signals": (
+                market_signals
+            ),
+            "market_opportunities": (
+                market_opportunities
             ),
             "resume_executif": {
                 "clients": len(
