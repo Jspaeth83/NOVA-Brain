@@ -38,6 +38,14 @@ export interface CompetitiveSignal {
   importance: string;
 }
 
+export interface Recommendation {
+  priority: number;
+  title: string;
+  reason: string;
+  confidence: number;
+  impact: number;
+}
+
 export interface BrainAnalysis {
   priorite_1: PriorityAction;
 
@@ -60,6 +68,9 @@ export interface BrainAnalysis {
 
   competitive_signals:
     CompetitiveSignal[];
+
+  recommendations:
+    Recommendation[];
 
   resume_executif:
     ExecutiveSummary;
