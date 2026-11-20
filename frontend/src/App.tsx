@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Flame, AlertTriangle, TrendingUp, Users } from "lucide-react";
+import {
+  BarChart3,
+  Flame,
+  AlertTriangle,
+  TrendingUp,
+  Users,
+  Calendar,
+} from "lucide-react";
 
 import { getBrainAnalysis } from "./services/novaApi";
 import type { BrainAnalysis } from "./types/brain";
@@ -50,78 +57,68 @@ function App() {
 
   return (
     <div className="min-h-screen bg-zinc-100 flex">
-      {/* SIDEBAR */}
+      <aside className="w-72 bg-zinc-950 text-white p-6">
+        <h1 className="text-3xl font-bold">
+          NOVA Brain
+        </h1>
 
-      <aside className="w-72 bg-zinc-950 text-white flex flex-col p-6">
-        <div className="mb-10">
-          <h1 className="text-3xl font-bold">
-            NOVA Brain
-          </h1>
-
-          <p className="text-zinc-400 text-sm mt-2">
-            Chef des ventes IA
-          </p>
-        </div>
+        <p className="text-zinc-400 text-sm mt-2 mb-10">
+          Chef des ventes IA
+        </p>
 
         <nav className="space-y-3">
-
           <SidebarItem
-            active
-            icon="🏠"
             label="Centre de Décision"
+            icon="🏠"
+            active
           />
 
           <SidebarItem
-            icon="🎯"
             label="Actions"
+            icon="🎯"
           />
 
           <SidebarItem
-            icon="👥"
             label="Clients"
+            icon="👥"
           />
 
           <SidebarItem
-            icon="🚚"
             label="Fournisseurs"
+            icon="🚚"
           />
 
           <SidebarItem
-            icon="🗺"
             label="Territoire"
+            icon="🗺"
           />
 
           <SidebarItem
-            icon="🧠"
             label="Intelligence"
+            icon="🧠"
           />
 
           <SidebarItem
-            icon="⚙"
             label="Paramètres"
+            icon="⚙"
           />
         </nav>
       </aside>
 
-      {/* MAIN */}
-
-      <main className="flex-1 p-8 overflow-y-auto">
+      <main className="flex-1 p-8">
         <div className="max-w-7xl mx-auto">
 
           <div className="mb-8">
-            <h1 className="text-4xl font-bold text-zinc-900">
+            <h1 className="text-4xl font-bold">
               Centre de Décision
             </h1>
 
             <p className="text-zinc-500 mt-2">
-              Analyse temps réel NOVA Brain
+              Analyse temps réel
             </p>
           </div>
 
-          {/* KPI */}
-
           <div className="grid grid-cols-4 gap-5 mb-8">
-
             <StatCard
               title="Clients"
               value={String(
@@ -149,30 +146,25 @@ function App() {
                 data.resume_executif.commission
               ).toLocaleString()} €`}
             />
-
           </div>
 
-          {/* PRIORITE 1 */}
-
           <div className="bg-white rounded-3xl p-8 shadow-sm border-l-8 border-amber-500 mb-8">
-
             <div className="flex items-center gap-3 mb-4">
-              <Flame
-                className="text-amber-500"
-              />
+              <Flame className="text-amber-500" />
+
               <h2 className="text-3xl font-bold">
                 Priorité n°1
               </h2>
             </div>
 
-            <h3 className="text-2xl font-semibold mb-2">
+            <h3 className="text-2xl font-semibold">
               {
                 data.priorite_1
                   ?.client
               }
             </h3>
 
-            <p className="text-zinc-600">
+            <p className="text-zinc-600 mt-2">
               {
                 data.priorite_1
                   ?.reason
@@ -189,19 +181,12 @@ function App() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-2 gap-6 mb-6">
 
-            {/* ACTIONS */}
-
-            <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-              <div className="flex items-center gap-3 mb-5">
-                <BarChart3 />
-                <h2 className="text-2xl font-bold">
-                  Actions de la semaine
-                </h2>
-              </div>
-
+            <Card
+              title="Actions de la semaine"
+              icon={<BarChart3 />}
+            >
               {data.actions_semaine?.map(
                 (
                   action,
@@ -229,7 +214,7 @@ function App() {
                       }
                     </div>
 
-                    <div className="text-zinc-900 font-semibold mt-1">
+                    <div className="font-semibold mt-1">
                       Impact :{" "}
                       {
                         action.impact
@@ -239,19 +224,12 @@ function App() {
                   </div>
                 )
               )}
-            </div>
+            </Card>
 
-            {/* MARKET */}
-
-            <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-              <div className="flex items-center gap-3 mb-5">
-                <TrendingUp />
-                <h2 className="text-2xl font-bold">
-                  Signaux Marché
-                </h2>
-              </div>
-
+            <Card
+              title="Signaux Marché"
+              icon={<TrendingUp />}
+            >
               {data.market_signals?.map(
                 (
                   signal,
@@ -268,7 +246,8 @@ function App() {
                     </div>
 
                     <div className="text-zinc-500">
-                      Impact :{" "}
+                      Impact :
+                      {" "}
                       {
                         signal.impact
                       }
@@ -276,23 +255,88 @@ function App() {
                   </div>
                 )
               )}
-            </div>
+            </Card>
 
           </div>
 
-          {/* BAS */}
+          <div className="grid grid-cols-2 gap-6 mb-6">
 
-          <div className="grid grid-cols-2 gap-6 mt-6">
+            <Card
+              title="Saisonnalité"
+              icon={<Calendar />}
+            >
+              {data.seasonality_signals?.map(
+                (
+                  signal,
+                  index
+                ) => (
+                  <div
+                    key={index}
+                    className="border-b border-zinc-200 py-4"
+                  >
+                    <div className="font-semibold">
+                      {
+                        signal.title
+                      }
+                    </div>
 
-            <div className="bg-white rounded-3xl p-6 shadow-sm">
+                    <div className="text-zinc-500">
+                      Période :
+                      {" "}
+                      {
+                        signal.period
+                      }
+                    </div>
 
-              <div className="flex items-center gap-3 mb-5">
-                <AlertTriangle />
-                <h2 className="text-2xl font-bold">
-                  Clients à risque
-                </h2>
-              </div>
+                    <div className="text-zinc-500">
+                      Importance :
+                      {" "}
+                      {
+                        signal.importance
+                      }
+                    </div>
+                  </div>
+                )
+              )}
+            </Card>
 
+            <Card
+              title="Opportunités Marché"
+              icon={<TrendingUp />}
+            >
+              {data.market_opportunities?.map(
+                (
+                  opportunity,
+                  index
+                ) => (
+                  <div
+                    key={index}
+                    className="border-b border-zinc-200 py-4"
+                  >
+                    <div className="font-semibold">
+                      {
+                        opportunity.title
+                      }
+                    </div>
+
+                    <div className="text-zinc-500">
+                      {
+                        opportunity.reason
+                      }
+                    </div>
+                  </div>
+                )
+              )}
+            </Card>
+
+          </div>
+
+          <div className="grid grid-cols-2 gap-6">
+
+            <Card
+              title="Clients à risque"
+              icon={<AlertTriangle />}
+            >
               {data.clients_risque?.map(
                 (
                   client: any,
@@ -300,25 +344,47 @@ function App() {
                 ) => (
                   <div
                     key={index}
-                    className="py-2"
+                    className="border-b border-zinc-200 py-4"
                   >
-                    {
-                      client.client
-                    }
+                    <div className="font-semibold">
+                      {
+                        client.client
+                      }
+                    </div>
+
+                    <div className="text-zinc-500">
+                      {
+                        client.days_since
+                      }
+                      {" "}
+                      jours sans commande
+                    </div>
+
+                    <div className="text-zinc-500">
+                      CA :
+                      {" "}
+                      {Math.round(
+                        client.revenue
+                      )}
+                      €
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Score :
+                      {" "}
+                      {
+                        client.score
+                      }
+                    </div>
                   </div>
                 )
               )}
-            </div>
+            </Card>
 
-            <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-              <div className="flex items-center gap-3 mb-5">
-                <Users />
-                <h2 className="text-2xl font-bold">
-                  Clients à potentiel
-                </h2>
-              </div>
-
+            <Card
+              title="Clients à potentiel"
+              icon={<Users />}
+            >
               {data.clients_potentiel?.map(
                 (
                   client: any,
@@ -326,20 +392,67 @@ function App() {
                 ) => (
                   <div
                     key={index}
-                    className="py-2"
+                    className="border-b border-zinc-200 py-4"
                   >
-                    {
-                      client.client
-                    }
+                    <div className="font-semibold">
+                      {
+                        client.client
+                      }
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Segment :
+                      {" "}
+                      {
+                        client.segment
+                      }
+                    </div>
+
+                    <div className="text-zinc-500">
+                      CA :
+                      {" "}
+                      {Math.round(
+                        client.revenue
+                      )}
+                      €
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Score :
+                      {" "}
+                      {
+                        client.score
+                      }
+                    </div>
                   </div>
                 )
               )}
-            </div>
+            </Card>
 
           </div>
 
         </div>
       </main>
+    </div>
+  );
+}
+
+function Card({
+  title,
+  icon,
+  children,
+}: any) {
+  return (
+    <div className="bg-white rounded-3xl p-6 shadow-sm">
+      <div className="flex items-center gap-3 mb-5">
+        {icon}
+
+        <h2 className="text-2xl font-bold">
+          {title}
+        </h2>
+      </div>
+
+      {children}
     </div>
   );
 }
@@ -365,17 +478,17 @@ function StatCard({
 }
 
 function SidebarItem({
-  icon,
   label,
+  icon,
   active = false,
 }: {
-  icon: string;
   label: string;
+  icon: string;
   active?: boolean;
 }) {
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-3 rounded-xl cursor-pointer transition ${
+      className={`flex items-center gap-3 px-4 py-3 rounded-xl ${
         active
           ? "bg-zinc-800"
           : "hover:bg-zinc-900"

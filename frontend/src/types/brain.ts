@@ -16,7 +16,9 @@ export interface PriorityAction {
 
 export interface MarketSignal {
   title: string;
-  impact: string;
+  impact?: string;
+  importance?: string;
+  period?: string;
 }
 
 export interface MarketOpportunity {
@@ -26,6 +28,7 @@ export interface MarketOpportunity {
 
 export interface BrainAnalysis {
   priorite_1: PriorityAction;
+
   actions_semaine: PriorityAction[];
 
   clients_risque: any[];
@@ -36,6 +39,9 @@ export interface BrainAnalysis {
 
   market_opportunities:
     MarketOpportunity[];
+
+  seasonality_signals:
+    MarketSignal[];
 
   resume_executif:
     ExecutiveSummary;
