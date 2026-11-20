@@ -30,14 +30,16 @@ from backend.intelligence.weather_intelligence import (
     WeatherIntelligence,
 )
 
+from backend.intelligence.competitive_intelligence import (
+    CompetitiveIntelligence,
+)
+
 
 class NovaBrain:
 
     def __init__(self):
 
-        self.analytics = (
-            CustomerAnalytics()
-        )
+        self.analytics = CustomerAnalytics()
 
         self.segmentation = (
             ClientSegmentation()
@@ -47,9 +49,7 @@ class NovaBrain:
             CustomerTimeline()
         )
 
-        self.scorer = (
-            NovaScore()
-        )
+        self.scorer = NovaScore()
 
         self.planner = (
             ActionPlanner()
@@ -65,6 +65,10 @@ class NovaBrain:
 
         self.weather = (
             WeatherIntelligence()
+        )
+
+        self.competitive = (
+            CompetitiveIntelligence()
         )
 
     def analyze(self, memory):
@@ -114,9 +118,7 @@ class NovaBrain:
                 {
                     **customer,
                     "score": score,
-                    "days_since": (
-                        days_since
-                    ),
+                    "days_since": days_since,
                 }
             )
 
@@ -166,12 +168,14 @@ class NovaBrain:
             self.weather.get_weather_signals()
         )
 
+        competitive_signals = (
+            self.competitive.get_competitive_signals()
+        )
+
         return {
             "priorite_1": priorite_1,
             "actions_semaine": actions,
-            "clients_risque": (
-                clients_risque
-            ),
+            "clients_risque": clients_risque,
             "clients_potentiel": (
                 clients_potentiel
             ),
@@ -186,6 +190,9 @@ class NovaBrain:
             ),
             "weather_signals": (
                 weather_signals
+            ),
+            "competitive_signals": (
+                competitive_signals
             ),
             "resume_executif": {
                 "clients": len(

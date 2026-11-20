@@ -32,6 +32,12 @@ export interface WeatherSignal {
   importance: string;
 }
 
+export interface CompetitiveSignal {
+  title: string;
+  impact: string;
+  importance: string;
+}
+
 export interface BrainAnalysis {
   priorite_1: PriorityAction;
 
@@ -51,6 +57,9 @@ export interface BrainAnalysis {
 
   weather_signals:
     WeatherSignal[];
+
+  competitive_signals:
+    CompetitiveSignal[];
 
   resume_executif:
     ExecutiveSummary;
