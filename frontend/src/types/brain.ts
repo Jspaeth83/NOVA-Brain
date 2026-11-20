@@ -26,6 +26,12 @@ export interface MarketOpportunity {
   reason: string;
 }
 
+export interface WeatherSignal {
+  title: string;
+  impact: string;
+  importance: string;
+}
+
 export interface BrainAnalysis {
   priorite_1: PriorityAction;
 
@@ -42,6 +48,9 @@ export interface BrainAnalysis {
 
   seasonality_signals:
     MarketSignal[];
+
+  weather_signals:
+    WeatherSignal[];
 
   resume_executif:
     ExecutiveSummary;
