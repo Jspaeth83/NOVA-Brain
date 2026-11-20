@@ -6,6 +6,8 @@ import {
   TrendingUp,
   Users,
   Calendar,
+  CloudSun,
+  ShieldAlert,
 } from "lucide-react";
 
 import { getBrainAnalysis } from "./services/novaApi";
@@ -105,7 +107,7 @@ function App() {
         </nav>
       </aside>
 
-      <main className="flex-1 p-8">
+      <main className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-7xl mx-auto">
 
           <div className="mb-8">
@@ -114,7 +116,7 @@ function App() {
             </h1>
 
             <p className="text-zinc-500 mt-2">
-              Analyse temps réel
+              Analyse temps réel NOVA Brain
             </p>
           </div>
 
@@ -158,25 +160,17 @@ function App() {
             </div>
 
             <h3 className="text-2xl font-semibold">
-              {
-                data.priorite_1
-                  ?.client
-              }
+              {data.priorite_1?.client}
             </h3>
 
             <p className="text-zinc-600 mt-2">
-              {
-                data.priorite_1
-                  ?.reason
-              }
+              {data.priorite_1?.reason}
             </p>
 
             <p className="text-zinc-600 mt-2">
-              Impact estimé :{" "}
-              {
-                data.priorite_1
-                  ?.impact
-              }
+              Impact estimé :
+              {" "}
+              {data.priorite_1?.impact}
               €
             </p>
           </div>
@@ -197,29 +191,19 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        action.client
-                      }
+                      {action.client}
                     </div>
 
                     <div className="text-zinc-500">
-                      {
-                        action.title
-                      }
+                      {action.title}
                     </div>
 
                     <div className="text-zinc-500">
-                      {
-                        action.reason
-                      }
+                      {action.reason}
                     </div>
 
                     <div className="font-semibold mt-1">
-                      Impact :{" "}
-                      {
-                        action.impact
-                      }
-                      €
+                      Impact : {action.impact}€
                     </div>
                   </div>
                 )
@@ -240,17 +224,13 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        signal.title
-                      }
+                      {signal.title}
                     </div>
 
                     <div className="text-zinc-500">
                       Impact :
                       {" "}
-                      {
-                        signal.impact
-                      }
+                      {signal.impact}
                     </div>
                   </div>
                 )
@@ -275,25 +255,19 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        signal.title
-                      }
+                      {signal.title}
                     </div>
 
                     <div className="text-zinc-500">
                       Période :
                       {" "}
-                      {
-                        signal.period
-                      }
+                      {signal.period}
                     </div>
 
                     <div className="text-zinc-500">
                       Importance :
                       {" "}
-                      {
-                        signal.importance
-                      }
+                      {signal.importance}
                     </div>
                   </div>
                 )
@@ -314,15 +288,81 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        opportunity.title
-                      }
+                      {opportunity.title}
                     </div>
 
                     <div className="text-zinc-500">
-                      {
-                        opportunity.reason
-                      }
+                      {opportunity.reason}
+                    </div>
+                  </div>
+                )
+              )}
+            </Card>
+
+          </div>
+
+          <div className="grid grid-cols-2 gap-6 mb-6">
+
+            <Card
+              title="Intelligence Météo"
+              icon={<CloudSun />}
+            >
+              {data.weather_signals?.map(
+                (
+                  signal,
+                  index
+                ) => (
+                  <div
+                    key={index}
+                    className="border-b border-zinc-200 py-4"
+                  >
+                    <div className="font-semibold">
+                      {signal.title}
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Impact :
+                      {" "}
+                      {signal.impact}
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Importance :
+                      {" "}
+                      {signal.importance}
+                    </div>
+                  </div>
+                )
+              )}
+            </Card>
+
+            <Card
+              title="Veille Concurrentielle"
+              icon={<ShieldAlert />}
+            >
+              {data.competitive_signals?.map(
+                (
+                  signal,
+                  index
+                ) => (
+                  <div
+                    key={index}
+                    className="border-b border-zinc-200 py-4"
+                  >
+                    <div className="font-semibold">
+                      {signal.title}
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Impact :
+                      {" "}
+                      {signal.impact}
+                    </div>
+
+                    <div className="text-zinc-500">
+                      Importance :
+                      {" "}
+                      {signal.importance}
                     </div>
                   </div>
                 )
@@ -347,15 +387,11 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        client.client
-                      }
+                      {client.client}
                     </div>
 
                     <div className="text-zinc-500">
-                      {
-                        client.days_since
-                      }
+                      {client.days_since}
                       {" "}
                       jours sans commande
                     </div>
@@ -372,9 +408,7 @@ function App() {
                     <div className="text-zinc-500">
                       Score :
                       {" "}
-                      {
-                        client.score
-                      }
+                      {client.score}
                     </div>
                   </div>
                 )
@@ -395,17 +429,13 @@ function App() {
                     className="border-b border-zinc-200 py-4"
                   >
                     <div className="font-semibold">
-                      {
-                        client.client
-                      }
+                      {client.client}
                     </div>
 
                     <div className="text-zinc-500">
                       Segment :
                       {" "}
-                      {
-                        client.segment
-                      }
+                      {client.segment}
                     </div>
 
                     <div className="text-zinc-500">
@@ -420,9 +450,7 @@ function App() {
                     <div className="text-zinc-500">
                       Score :
                       {" "}
-                      {
-                        client.score
-                      }
+                      {client.score}
                     </div>
                   </div>
                 )
