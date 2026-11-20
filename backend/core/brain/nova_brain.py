@@ -34,6 +34,10 @@ from backend.intelligence.competitive_intelligence import (
     CompetitiveIntelligence,
 )
 
+from backend.intelligence.recommendation_engine import (
+    RecommendationEngine,
+)
+
 
 class NovaBrain:
 
@@ -41,23 +45,15 @@ class NovaBrain:
 
         self.analytics = CustomerAnalytics()
 
-        self.segmentation = (
-            ClientSegmentation()
-        )
+        self.segmentation = ClientSegmentation()
 
-        self.timeline = (
-            CustomerTimeline()
-        )
+        self.timeline = CustomerTimeline()
 
         self.scorer = NovaScore()
 
-        self.planner = (
-            ActionPlanner()
-        )
+        self.planner = ActionPlanner()
 
-        self.market = (
-            MarketIntelligence()
-        )
+        self.market = MarketIntelligence()
 
         self.seasonality = (
             SeasonalityIntelligence()
@@ -69,6 +65,10 @@ class NovaBrain:
 
         self.competitive = (
             CompetitiveIntelligence()
+        )
+
+        self.recommendation_engine = (
+            RecommendationEngine()
         )
 
     def analyze(self, memory):
@@ -172,16 +172,21 @@ class NovaBrain:
             self.competitive.get_competitive_signals()
         )
 
+        recommendations = (
+            self.recommendation_engine.generate(
+                market_signals,
+                seasonality_signals,
+                weather_signals,
+                competitive_signals,
+            )
+        )
+
         return {
             "priorite_1": priorite_1,
             "actions_semaine": actions,
             "clients_risque": clients_risque,
-            "clients_potentiel": (
-                clients_potentiel
-            ),
-            "market_signals": (
-                market_signals
-            ),
+            "clients_potentiel": clients_potentiel,
+            "market_signals": market_signals,
             "market_opportunities": (
                 market_opportunities
             ),
@@ -193,6 +198,9 @@ class NovaBrain:
             ),
             "competitive_signals": (
                 competitive_signals
+            ),
+            "recommendations": (
+                recommendations
             ),
             "resume_executif": {
                 "clients": len(
