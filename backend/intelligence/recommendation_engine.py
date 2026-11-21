@@ -12,7 +12,7 @@ class RecommendationEngine:
 
         recommendations = []
 
-        for client in clients_risque[:3]:
+        for client in clients_risque:
 
             recommendations.append(
                 {
@@ -25,7 +25,15 @@ class RecommendationEngine:
                         f"{client['days_since']} "
                         f"jours sans commande"
                     ),
-                    "confidence": 90,
+                    "confidence": min(
+                        95,
+                        50
+                        + client.get(
+                            "days_since",
+                            0,
+                        )
+                        // 2,
+                    ),
                     "impact": round(
                         client.get(
                             "revenue",
@@ -37,7 +45,7 @@ class RecommendationEngine:
                 }
             )
 
-        for client in clients_potentiel[:3]:
+        for client in clients_potentiel:
 
             recommendations.append(
                 {
@@ -62,19 +70,101 @@ class RecommendationEngine:
                 }
             )
 
-        for signal in market_signals[:2]:
+        for signal in market_signals:
+
+            title = signal["title"]
+
+            recommendation_title = title
+
+            if (
+                "gin"
+                in title.lower()
+            ):
+
+                recommendation_title = (
+                    "Développer "
+                    "Sir Chill Gin"
+                )
+
+            elif (
+                "foire"
+                in title.lower()
+                or "vin"
+                in title.lower()
+            ):
+
+                recommendation_title = (
+                    "Développer "
+                    "Barateau & Lafon"
+                )
+
+            elif (
+                "chr"
+                in title.lower()
+            ):
+
+                recommendation_title = (
+                    "Développer "
+                    "Ouche Nanon"
+                )
 
             recommendations.append(
                 {
                     "priority": 3,
-                    "title": signal[
-                        "title"
-                    ],
-                    "reason": (
-                        "Tendance marché"
-                    ),
+                    "title":
+                    recommendation_title,
+                    "reason": title,
                     "confidence": 75,
                     "impact": 2500,
+                }
+            )
+
+        for signal in seasonality_signals:
+
+            recommendations.append(
+                {
+                    "priority": 4,
+                    "title": (
+                        signal["title"]
+                    ),
+                    "reason": (
+                        "Saisonnalité"
+                    ),
+                    "confidence": 80,
+                    "impact": 3000,
+                }
+            )
+
+        for signal in weather_signals:
+
+            title = signal["title"]
+
+            recommendations.append(
+                {
+                    "priority": 5,
+                    "title": title,
+                    "reason": (
+                        "Conditions météo"
+                    ),
+                    "confidence": 70,
+                    "impact": 1800,
+                }
+            )
+
+        for signal in competitive_signals:
+
+            recommendations.append(
+                {
+                    "priority": 6,
+                    "title": (
+                        signal["title"]
+                    ),
+                    "reason": (
+                        "Veille "
+                        "concurrentielle"
+                    ),
+                    "confidence": 72,
+                    "impact": 2200,
                 }
             )
 
@@ -83,4 +173,4 @@ class RecommendationEngine:
             reverse=True,
         )
 
-        return recommendations[:10]
+        return recommendations[:15]
