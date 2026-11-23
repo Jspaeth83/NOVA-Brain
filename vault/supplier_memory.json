@@ -1,0 +1,18 @@
+{
+    "GSA": {
+        "supplier_name": "Gouts et Saveurs d'Aujourd'hui",
+        "emails": [
+            "arnaud.pierre@gsa88.fr",
+            "david.vaxelaire@gsa88.fr"
+        ],
+        "years": [
+            "2025"
+        ],
+        "detected_products": [
+            "Saint-Pourçain AOC",
+            "Saint-Pourçain Blanc",
+            "Saint-Pourçain Rosé",
+            "Saint-Pourçain Rouge"
+        ]
+    }
+}
