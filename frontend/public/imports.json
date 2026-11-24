@@ -1,0 +1,14 @@
+[
+    {
+        "supplier": "GSA",
+        "status": "completed",
+        "documents": 2,
+        "offers": 12
+    },
+    {
+        "supplier": "Sir Chill Gin",
+        "status": "completed",
+        "documents": 4,
+        "offers": 35
+    }
+]
