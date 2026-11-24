@@ -9,32 +9,40 @@ def main():
         DocumentClassifier()
     )
 
-    files = [
-        "Tarif_GSA_2026.xlsx",
-        "Promotion_Noel.pdf",
-        "Mandat_GSA.pdf",
-        "Catalogue_2026.pdf",
-        "Presentation_Gamme.pptx",
-        "Burgondie_2026.pdf",
-        "Saint-Pourcain_2025.pdf",
+    samples = [
+
+        "Tarif GSA 2027.pdf",
+
+        "Catalogue Sir Chill.pdf",
+
+        "Contrat Cadre Leclerc.pdf",
+
+        "Facture 2026-145.pdf",
+
+        "Commande Carrefour.xlsx",
+
+        "Offre Printemps.pdf",
+
     ]
 
     print()
     print(
-        "===== CLASSIFIER ====="
+        "===== DOCUMENT CLASSIFIER ====="
     )
     print()
 
-    for file in files:
+    for sample in samples:
 
-        category = (
+        document_type = (
             classifier.classify(
-                file
+                sample
             )
         )
 
         print(
-            f"{file} -> {category}"
+            f"{sample}"
+            f" -> "
+            f"{document_type}"
         )
 
     print()

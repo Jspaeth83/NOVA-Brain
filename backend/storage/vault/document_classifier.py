@@ -1,53 +1,59 @@
-class DocumentClassifier:
+from pathlib import Path
 
-    RULES = {
-        "PRICING": [
-            "tarif",
-            "pricing",
-            "price",
-            "prix",
-        ],
-        "PROMOTION": [
-            "promo",
-            "promotion",
-            "offre",
-        ],
-        "CONTRACT": [
-            "contrat",
-            "mandat",
-            "agreement",
-        ],
-        "CATALOGUE": [
-            "catalogue",
-            "catalog",
-            "brochure",
-        ],
-        "PRESENTATION": [
-            "presentation",
-            "présentation",
-        ],
-        "EMAIL": [
-            ".msg",
-            ".eml",
-        ],
-    }
+
+class DocumentClassifier:
 
     def classify(
         self,
-        filename: str,
+        file_path: str,
     ):
 
-        name = filename.lower()
+        filename = (
+            Path(
+                file_path
+            ).name.upper()
+        )
 
-        for (
-            category,
-            keywords,
-        ) in self.RULES.items():
+        if (
+            "FACTURE"
+            in filename
+        ):
 
-            for keyword in keywords:
+            return "INVOICE"
 
-                if keyword in name:
+        if (
+            "COMMANDE"
+            in filename
+        ):
 
-                    return category
+            return "ORDER"
+
+        if (
+            "CONTRAT"
+            in filename
+        ):
+
+            return "CONTRACT"
+
+        if (
+            "TARIF"
+            in filename
+        ):
+
+            return "PRICE_LIST"
+
+        if (
+            "CATALOGUE"
+            in filename
+        ):
+
+            return "CATALOG"
+
+        if (
+            "OFFRE"
+            in filename
+        ):
+
+            return "OFFER"
 
         return "UNKNOWN"
