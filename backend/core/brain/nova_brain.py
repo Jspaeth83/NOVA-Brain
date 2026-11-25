@@ -174,6 +174,8 @@ class NovaBrain:
 
         recommendations = (
             self.recommendation_engine.generate(
+                clients_risque,
+                clients_potentiel,
                 market_signals,
                 seasonality_signals,
                 weather_signals,

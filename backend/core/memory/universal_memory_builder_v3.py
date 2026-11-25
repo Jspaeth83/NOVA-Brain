@@ -6,6 +6,14 @@ from backend.core.memory.product_entity_pipeline import (
     ProductEntityPipeline,
 )
 
+from backend.core.memory.product_opportunity_builder import (
+    ProductOpportunityBuilder,
+)
+
+from backend.core.memory.opportunity_memory_injector import (
+    OpportunityMemoryInjector,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -42,6 +50,14 @@ class UniversalMemoryBuilderV3:
 
         self.memory_populator = (
             BusinessMemoryPopulator()
+        )
+
+        self.opportunity_builder = (
+            ProductOpportunityBuilder()
+        )
+
+        self.opportunity_injector = (
+            OpportunityMemoryInjector()
         )
 
     def build(
@@ -89,5 +105,18 @@ class UniversalMemoryBuilderV3:
                     ),
                 }
             )
+
+        opportunities = (
+            self.opportunity_builder.build(
+                memory.products
+            )
+        )
+
+        memory = (
+            self.opportunity_injector.inject(
+                memory,
+                opportunities,
+            )
+        )
 
         return memory

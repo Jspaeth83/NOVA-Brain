@@ -8,29 +8,43 @@ class SupplierNameExtractor:
         text: str,
     ):
 
-        upper_text = text.upper()
-
-        patterns = [
-            r"SARL\s+([A-Z0-9\s\-]{3,})",
-            r"SAS\s+([A-Z0-9\s\-]{3,})",
-            r"EURL\s+([A-Z0-9\s\-]{3,})",
-            r"EARL\s+([A-Z0-9\s\-]{3,})",
-        ]
-
         suppliers = set()
 
-        for pattern in patterns:
+        lines = text.splitlines()
 
-            matches = re.findall(
-                pattern,
-                upper_text,
-            )
+        for line in lines:
 
-            for match in matches:
+            line = line.strip()
 
-                suppliers.add(
-                    match.strip()
+            if not line:
+                continue
+
+            upper_line = line.upper()
+
+            matches = [
+                r"^SARL\s+(.+)$",
+                r"^SAS\s+(.+)$",
+                r"^EURL\s+(.+)$",
+                r"^EARL\s+(.+)$",
+            ]
+
+            for pattern in matches:
+
+                result = re.match(
+                    pattern,
+                    upper_line,
                 )
+
+                if result:
+
+                    supplier = (
+                        result.group(1)
+                        .strip()
+                    )
+
+                    suppliers.add(
+                        supplier
+                    )
 
         return sorted(
             list(suppliers)
