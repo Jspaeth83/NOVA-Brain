@@ -4,6 +4,7 @@ from typing import List
 
 @dataclass
 class Recommendation:
+
     type: str
     priority: int
     title: str
@@ -14,28 +15,82 @@ class Recommendation:
 
 class DecisionEngine:
     """
-    Premier moteur de décision NOVA Brain.
-    Transforme des opportunités en actions prioritaires.
+    NOVA Brain Decision Engine.
+
+    Transforme les opportunités
+    en décisions commerciales priorisées.
     """
 
-    def analyze(self, opportunities: List[dict]) -> List[Recommendation]:
+    def analyze(
+        self,
+        opportunities: List[dict],
+    ) -> List[Recommendation]:
 
-        recommendations: List[Recommendation] = []
+        recommendations: List[
+            Recommendation
+        ] = []
 
         for item in opportunities:
+
+            potential = float(
+                item.get(
+                    "potential",
+                    0,
+                )
+            )
+
+            priority = int(
+                item.get(
+                    "priority",
+                    0,
+                )
+            )
+
+            action = item.get(
+                "action",
+                ""
+            )
+
+            title = item.get(
+                "title",
+                "Action"
+            )
+
+            reason = item.get(
+                "reason",
+                ""
+            )
+
+            opportunity_type = item.get(
+                "type",
+                "opportunity"
+            )
+
+            if potential > 10000:
+                priority += 3
+
+            elif potential > 5000:
+                priority += 2
+
+            elif potential > 1000:
+                priority += 1
+
             recommendations.append(
                 Recommendation(
-                    type=item.get("type", "opportunity"),
-                    priority=item.get("priority", 0),
-                    title=item.get("title", "Action"),
-                    reason=item.get("reason", ""),
-                    action=item.get("action", ""),
-                    potential=float(item.get("potential", 0)),
+                    type=opportunity_type,
+                    priority=priority,
+                    title=title,
+                    reason=reason,
+                    action=action,
+                    potential=potential,
                 )
             )
 
         recommendations.sort(
-            key=lambda x: (x.priority, x.potential),
+            key=lambda x: (
+                x.priority,
+                x.potential,
+            ),
             reverse=True,
         )
 
@@ -44,37 +99,52 @@ class DecisionEngine:
 
 if __name__ == "__main__":
 
-    sample_data = [
+    sample = [
         {
             "type": "client",
-            "priority": 10,
-            "title": "Client inactif",
-            "reason": "Aucune commande depuis 90 jours",
-            "action": "Appeler aujourd'hui",
-            "potential": 5000,
+            "title": "Développer Leclerc",
+            "action": "Prendre rendez-vous",
+            "priority": 5,
+            "potential": 12000,
         },
         {
             "type": "supplier",
-            "priority": 7,
-            "title": "Fournisseur en croissance",
-            "reason": "Hausse des ventes sur le territoire",
-            "action": "Prévoir une visite",
-            "potential": 2500,
+            "title": "Renforcer Sir Chill",
+            "action": "Proposer un plan annuel",
+            "priority": 4,
+            "potential": 4500,
         },
     ]
 
     engine = DecisionEngine()
 
-    results = engine.analyze(sample_data)
+    results = engine.analyze(
+        sample
+    )
 
     print()
-    print("===== NOVA BRAIN DECISION ENGINE =====")
+    print(
+        "===== NOVA DECISION ENGINE ====="
+    )
 
     for result in results:
+
         print()
-        print(f"Titre     : {result.title}")
-        print(f"Priorité  : {result.priority}")
-        print(f"Action    : {result.action}")
-        print(f"Potentiel : {result.potential:.0f} €")
+
+        print(
+            f"Titre : {result.title}"
+        )
+
+        print(
+            f"Priorité : {result.priority}"
+        )
+
+        print(
+            f"Potentiel : {result.potential:.2f} €"
+        )
+
+        print(
+            f"Action : {result.action}"
+        )
 
     print()

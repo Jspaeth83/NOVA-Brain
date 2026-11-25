@@ -1,66 +1,134 @@
-from collections import defaultdict
-
-
 class RecommendationEngine:
     """
-    Premier moteur de recommandations NOVA Brain.
+    NOVA Brain Recommendation Engine.
 
-    Transforme les données commerciales
-    en actions prioritaires.
+    Transforme les décisions priorisées
+    en recommandations commerciales actionnables.
     """
 
-    def generate(self, opportunities, limit=10):
+    def generate(
+        self,
+        recommendations,
+        limit=10,
+    ):
 
-        client_revenue = defaultdict(float)
+        results = []
 
-        for opp in opportunities:
+        for recommendation in recommendations[:limit]:
 
-            client = opp.get("client", "")
-
-            revenue = float(
-                opp.get("revenue", 0)
+            title = recommendation.title
+            priority = recommendation.priority
+            potential = round(
+                recommendation.potential,
+                2,
             )
 
-            client_revenue[client] += revenue
+            if priority >= 8:
+                urgency = "Critique"
 
-        recommendations = []
+            elif priority >= 6:
+                urgency = "Haute"
 
-        max_revenue = max(
-            client_revenue.values(),
-            default=0,
-        )
+            elif priority >= 4:
+                urgency = "Moyenne"
 
-        for client, revenue in client_revenue.items():
+            else:
+                urgency = "Normale"
 
-            confidence = round(
-                (revenue / max_revenue) * 100,
-                1,
+            estimated_commission = round(
+                potential * 0.15,
+                2,
             )
 
-            recommendations.append(
+            results.append(
                 {
-                    "priority": round(
-                        revenue,
-                        2,
+                    "title": title,
+                    "priority": priority,
+                    "urgency": urgency,
+                    "potential_revenue": potential,
+                    "estimated_commission": (
+                        estimated_commission
                     ),
-                    "title": (
-                        f"Développer {client}"
+                    "confidence": min(
+                        100,
+                        max(
+                            50,
+                            50 + (priority * 5),
+                        ),
                     ),
-                    "impact": round(
-                        revenue * 0.1,
-                        2,
-                    ),
-                    "confidence": confidence,
-                    "action": (
-                        "Prendre rendez-vous "
-                        "et élargir le référencement"
-                    ),
+                    "action": recommendation.action,
+                    "reason": recommendation.reason,
                 }
             )
 
-        recommendations.sort(
-            key=lambda x: x["priority"],
+        return sorted(
+            results,
+            key=lambda x: (
+                x["priority"],
+                x["potential_revenue"],
+            ),
             reverse=True,
         )
 
-        return recommendations[:limit]
+
+if __name__ == "__main__":
+
+    from dataclasses import dataclass
+
+    @dataclass
+    class Recommendation:
+
+        type: str
+        priority: int
+        title: str
+        reason: str
+        action: str
+        potential: float
+
+    sample = [
+        Recommendation(
+            type="client",
+            priority=9,
+            title="Développer Leclerc Colmar",
+            reason="Client à fort potentiel",
+            action="Prendre rendez-vous",
+            potential=12000,
+        ),
+        Recommendation(
+            type="supplier",
+            priority=6,
+            title="Renforcer Sir Chill",
+            reason="Croissance du fournisseur",
+            action="Construire un plan d'animation",
+            potential=5000,
+        ),
+    ]
+
+    engine = RecommendationEngine()
+
+    results = engine.generate(
+        sample
+    )
+
+    print()
+    print(
+        "===== NOVA RECOMMENDATIONS ====="
+    )
+
+    for item in results:
+
+        print()
+        print(
+            f"{item['title']}"
+        )
+        print(
+            f"Priorité : {item['priority']}"
+        )
+        print(
+            f"Potentiel : {item['potential_revenue']} €"
+        )
+        print(
+            f"Commission estimée : {item['estimated_commission']} €"
+        )
+
+    print()
