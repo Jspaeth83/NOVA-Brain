@@ -1,6 +1,3 @@
-import re
-
-
 class ProductNameExtractor:
 
     def extract(
@@ -12,24 +9,42 @@ class ProductNameExtractor:
 
         lines = text.splitlines()
 
+        ignored_prefixes = [
+            "SARL",
+            "SAS",
+            "EURL",
+            "EARL",
+            "EAN",
+            "PVC",
+            "PRIX",
+        ]
+
         for line in lines:
 
             line = line.strip()
 
-            if len(line) < 5:
+            if not line:
                 continue
 
-            if len(line) > 80:
-                continue
+            upper_line = line.upper()
 
-            if re.search(
-                r"\d+[.,]\d{2}",
-                line,
+            if any(
+                upper_line.startswith(prefix)
+                for prefix in ignored_prefixes
             ):
                 continue
 
-            names.append(
-                line
-            )
+            if len(line) < 5:
+                continue
 
-        return names[:50]
+            if (
+                "CL" in upper_line
+                or "ML" in upper_line
+                or "L" in upper_line
+            ):
+
+                names.append(
+                    line
+                )
+
+        return names
