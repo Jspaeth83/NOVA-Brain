@@ -1,6 +1,7 @@
 from backend.core.memory.business_entity_type import (
     BusinessEntityType,
 )
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -14,56 +15,110 @@ class BusinessMemoryPopulator:
         registry,
     ) -> BusinessMemory:
 
+        suppliers = set()
+        customers = set()
+        products = set()
+        contracts = set()
+        orders = set()
+
         for entity in registry.entities:
 
-            if (
+            entity_type = (
                 entity.entity_type
+            )
+
+            entity_name = (
+                entity.name
+            )
+
+            if (
+                not entity_name
+            ):
+                continue
+
+            if (
+                entity_type
                 == BusinessEntityType.SUPPLIER.value
             ):
-                memory.add_supplier(
-                    {
-                        "name": entity.name,
-                    }
-                )
+
+                if entity_name not in suppliers:
+
+                    suppliers.add(
+                        entity_name
+                    )
+
+                    memory.add_supplier(
+                        {
+                            "name": entity_name,
+                        }
+                    )
 
             elif (
-                entity.entity_type
+                entity_type
                 == BusinessEntityType.CUSTOMER.value
             ):
-                memory.add_client(
-                    {
-                        "name": entity.name,
-                    }
-                )
+
+                if entity_name not in customers:
+
+                    customers.add(
+                        entity_name
+                    )
+
+                    memory.add_client(
+                        {
+                            "name": entity_name,
+                        }
+                    )
 
             elif (
-                entity.entity_type
+                entity_type
                 == BusinessEntityType.PRODUCT.value
             ):
-                memory.add_product(
-                    {
-                        "name": entity.name,
-                    }
-                )
+
+                if entity_name not in products:
+
+                    products.add(
+                        entity_name
+                    )
+
+                    memory.add_product(
+                        {
+                            "name": entity_name,
+                        }
+                    )
 
             elif (
-                entity.entity_type
+                entity_type
                 == BusinessEntityType.CONTRACT.value
             ):
-                memory.add_contract(
-                    {
-                        "name": entity.name,
-                    }
-                )
+
+                if entity_name not in contracts:
+
+                    contracts.add(
+                        entity_name
+                    )
+
+                    memory.add_contract(
+                        {
+                            "name": entity_name,
+                        }
+                    )
 
             elif (
-                entity.entity_type
+                entity_type
                 == BusinessEntityType.ORDER.value
             ):
-                memory.add_order(
-                    {
-                        "name": entity.name,
-                    }
-                )
+
+                if entity_name not in orders:
+
+                    orders.add(
+                        entity_name
+                    )
+
+                    memory.add_order(
+                        {
+                            "name": entity_name,
+                        }
+                    )
 
         return memory

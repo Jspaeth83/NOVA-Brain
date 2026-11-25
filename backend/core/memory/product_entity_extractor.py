@@ -1,4 +1,14 @@
-import re
+from backend.core.memory.product_ean_extractor import (
+    ProductEanExtractor,
+)
+
+from .product_packaging_extractor import (
+    ProductPackagingExtractor,
+)
+
+from backend.core.memory.product_price_extractor import (
+    ProductPriceExtractor,
+)
 
 from backend.core.memory.product_entity import (
     ProductEntity,
@@ -7,41 +17,80 @@ from backend.core.memory.product_entity import (
 
 class ProductEntityExtractor:
 
+    def __init__(self):
+
+        self.ean_extractor = (
+            ProductEanExtractor()
+        )
+
+        self.packaging_extractor = (
+            ProductPackagingExtractor()
+        )
+
+        self.price_extractor = (
+            ProductPriceExtractor()
+        )
+
     def extract(
         self,
         text: str,
+        source_document: str = "",
     ):
 
         products = []
 
-        lines = text.splitlines()
+        eans = (
+            self.ean_extractor.extract(
+                text
+            )
+        )
 
-        for line in lines:
+        packagings = (
+            self.packaging_extractor.extract(
+                text
+            )
+        )
 
-            line = line.strip()
+        prices = (
+            self.price_extractor.extract(
+                text,
+                source_document,
+            )
+        )
 
-            if len(line) < 5:
-                continue
+        max_items = max(
+            len(eans),
+            len(packagings),
+            len(prices),
+            1,
+        )
 
-            if len(line) > 120:
-                continue
+        for index in range(
+            max_items
+        ):
 
-            ean_match = re.search(
-                r"\b\d{13}\b",
-                line,
+            product = ProductEntity()
+
+            product.source_document = (
+                source_document
             )
 
-            ean = (
-                ean_match.group(0)
-                if ean_match
-                else ""
-            )
+            product.confidence = 0.5
 
-            product = ProductEntity(
-                supplier="",
-                name=line,
-                ean=ean,
-            )
+            if index < len(eans):
+                product.ean = (
+                    eans[index]
+                )
+
+            if index < len(packagings):
+                product.packaging = (
+                    packagings[index]
+                )
+
+            if index < len(prices):
+                product.price = (
+                    prices[index].price
+                )
 
             products.append(
                 product

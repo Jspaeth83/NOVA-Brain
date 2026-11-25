@@ -24,6 +24,10 @@ class ProductEntityPipeline:
         documents,
     ):
 
+        self.registry = (
+            ProductRegistry()
+        )
+
         for document in documents:
 
             if not document.extraction_success:
@@ -31,7 +35,8 @@ class ProductEntityPipeline:
 
             products = (
                 self.extractor.extract(
-                    document.content
+                    document.content,
+                    document.record.document,
                 )
             )
 
