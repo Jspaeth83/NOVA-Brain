@@ -2,12 +2,20 @@ from backend.core.memory.product_ean_extractor import (
     ProductEanExtractor,
 )
 
-from .product_packaging_extractor import (
+from backend.core.memory.product_name_extractor import (
+    ProductNameExtractor,
+)
+
+from backend.core.memory.product_packaging_extractor import (
     ProductPackagingExtractor,
 )
 
 from backend.core.memory.product_price_extractor import (
     ProductPriceExtractor,
+)
+
+from backend.core.memory.supplier_name_extractor import (
+    SupplierNameExtractor,
 )
 
 from backend.core.memory.product_entity import (
@@ -18,6 +26,10 @@ from backend.core.memory.product_entity import (
 class ProductEntityExtractor:
 
     def __init__(self):
+
+        self.name_extractor = (
+            ProductNameExtractor()
+        )
 
         self.ean_extractor = (
             ProductEanExtractor()
@@ -31,6 +43,10 @@ class ProductEntityExtractor:
             ProductPriceExtractor()
         )
 
+        self.supplier_extractor = (
+            SupplierNameExtractor()
+        )
+
     def extract(
         self,
         text: str,
@@ -38,6 +54,18 @@ class ProductEntityExtractor:
     ):
 
         products = []
+
+        product_names = (
+            self.name_extractor.extract(
+                text
+            )
+        )
+
+        suppliers = (
+            self.supplier_extractor.extract(
+                text
+            )
+        )
 
         eans = (
             self.ean_extractor.extract(
@@ -58,7 +86,13 @@ class ProductEntityExtractor:
             )
         )
 
+        supplier_name = ""
+
+        if suppliers:
+            supplier_name = suppliers[0]
+
         max_items = max(
+            len(product_names),
             len(eans),
             len(packagings),
             len(prices),
@@ -75,7 +109,20 @@ class ProductEntityExtractor:
                 source_document
             )
 
-            product.confidence = 0.5
+            product.supplier = (
+                supplier_name
+            )
+
+            product.confidence = (
+                1.0
+                if supplier_name
+                else 0.5
+            )
+
+            if index < len(product_names):
+                product.name = (
+                    product_names[index]
+                )
 
             if index < len(eans):
                 product.ean = (
