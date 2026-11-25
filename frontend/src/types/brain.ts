@@ -1,77 +1,133 @@
 export interface ExecutiveSummary {
-  clients: number;
-  suppliers: number;
-  opportunities: number;
-  revenue: number;
-  commission: number;
+
+    clients: number;
+
+    suppliers: number;
+
+    opportunities: number;
+
+    revenue: number;
+
+    commission: number;
 }
 
 export interface PriorityAction {
-  client: string;
-  priority: string;
-  title: string;
-  reason: string;
-  impact: number;
+
+    client: string;
+
+    priority: string;
+
+    title: string;
+
+    reason: string;
+
+    impact: number;
 }
 
 export interface MarketSignal {
-  title: string;
-  impact?: string;
-  importance?: string;
-  period?: string;
+
+    title: string;
+
+    impact?: string;
+
+    importance?: string;
+
+    period?: string;
 }
 
 export interface MarketOpportunity {
-  title: string;
-  reason: string;
+
+    title: string;
+
+    reason: string;
 }
 
 export interface WeatherSignal {
-  title: string;
-  impact: string;
-  importance: string;
+
+    title: string;
+
+    impact: string;
+
+    importance: string;
 }
 
 export interface CompetitiveSignal {
-  title: string;
-  impact: string;
-  importance: string;
+
+    title: string;
+
+    impact: string;
+
+    importance: string;
 }
 
 export interface Recommendation {
-  priority: number;
-  title: string;
-  reason: string;
-  confidence: number;
-  impact: number;
+
+    priority: number;
+
+    title: string;
+
+    reason: string;
+
+    confidence: number;
+
+    impact: number;
+}
+
+export interface BossSupplier {
+
+    supplier_name: string;
+
+    score: number;
+
+    strategy: string;
+
+    target_score: number;
+
+    gap_to_target: number;
+
+    potential_revenue: number;
+
+    potential_commission: number;
+
+    growth_actions: string[];
+
+    action_plan: string[];
+}
+
+export interface BossDashboard {
+
+    top_suppliers: BossSupplier[];
 }
 
 export interface BrainAnalysis {
-  priorite_1: PriorityAction;
 
-  actions_semaine: PriorityAction[];
+    priorite_1: PriorityAction;
 
-  clients_risque: any[];
+    actions_semaine: PriorityAction[];
 
-  clients_potentiel: any[];
+    clients_risque: any[];
 
-  market_signals: MarketSignal[];
+    clients_potentiel: any[];
 
-  market_opportunities:
-    MarketOpportunity[];
+    market_signals: MarketSignal[];
 
-  seasonality_signals:
-    MarketSignal[];
+    market_opportunities:
+        MarketOpportunity[];
 
-  weather_signals:
-    WeatherSignal[];
+    seasonality_signals:
+        MarketSignal[];
 
-  competitive_signals:
-    CompetitiveSignal[];
+    weather_signals:
+        WeatherSignal[];
 
-  recommendations:
-    Recommendation[];
+    competitive_signals:
+        CompetitiveSignal[];
 
-  resume_executif:
-    ExecutiveSummary;
+    recommendations:
+        Recommendation[];
+
+    boss?: BossDashboard;
+
+    resume_executif:
+        ExecutiveSummary;
 }
