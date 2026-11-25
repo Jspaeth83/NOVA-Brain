@@ -14,7 +14,10 @@ class ContextBuilder:
 
         path = Path(file_path)
 
-        parts = list(path.parts)
+        parts = [
+            part.replace("\\", "/")
+            for part in path.parts
+        ]
 
         context = BusinessContext()
 
@@ -24,23 +27,29 @@ class ContextBuilder:
             path.suffix.lower()
         )
 
+        supplier_roots = [
+            "Suppliers",
+            "Fournisseurs",
+        ]
+
         try:
 
-            supplier_index = (
-                parts.index(
-                    "Fournisseurs"
-                )
-                + 1
-            )
+            supplier_index = None
 
-            context.supplier = (
-                parts[
-                    supplier_index
-                ]
-            )
+            for root in supplier_roots:
+
+                if root in parts:
+                    supplier_index = (
+                        parts.index(root) + 1
+                    )
+                    break
+
+            if supplier_index is not None:
+                context.supplier = (
+                    parts[supplier_index]
+                )
 
         except Exception:
-
             pass
 
         try:
@@ -59,32 +68,22 @@ class ContextBuilder:
                     ]
                 )
 
-                if len(
-                    remaining
-                ) >= 1:
-
+                if len(remaining) >= 1:
                     context.domain = (
                         remaining[0]
                     )
 
-                if len(
-                    remaining
-                ) >= 2:
-
+                if len(remaining) >= 2:
                     context.category = (
                         remaining[1]
                     )
 
-                if len(
-                    remaining
-                ) >= 3:
-
+                if len(remaining) >= 3:
                     context.subcategory = (
                         remaining[2]
                     )
 
         except Exception:
-
             pass
 
         return context

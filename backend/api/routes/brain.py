@@ -2,22 +2,17 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from backend.ai.ollama_client import OllamaClient
-
 from backend.core.brain.nova_brain import NovaBrain
-from backend.core.memory.excel_memory_builder import (
-    ExcelMemoryBuilder,
+from backend.core.memory.document_memory_builder import (
+    DocumentMemoryBuilder,
 )
 
 router = APIRouter()
 
 ollama = OllamaClient()
-
 brain = NovaBrain()
 
-EXCEL_PATH = (
-    r"C:\Users\jerom\OneDrive\Desktop"
-    r"\Nova Distribution\Budget\budget final.xlsx"
-)
+VAULT_PATH = "vault"
 
 
 class BrainQuestion(BaseModel):
@@ -60,8 +55,8 @@ Tu réponds en français.
 @router.get("/brain/analyze")
 def analyze_brain():
 
-    memory = ExcelMemoryBuilder(
-        EXCEL_PATH
+    memory = DocumentMemoryBuilder(
+        VAULT_PATH
     ).build()
 
     analysis = brain.analyze(
