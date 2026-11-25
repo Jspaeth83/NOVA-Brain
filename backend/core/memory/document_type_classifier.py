@@ -7,28 +7,57 @@ class DocumentTypeClassifier:
 
         upper_text = text.upper()
 
-        if "FACTURE" in upper_text:
-            return "INVOICE"
+        supplier_keywords = [
+            "SARL",
+            "SAS",
+            "EURL",
+            "EARL",
+            "DISTILLERY",
+            "DISTILLING",
+            "DOMAINES",
+            "DOMAINE",
+            "CHATEAU",
+            "MAISON",
+        ]
 
-        if "BON DE COMMANDE" in upper_text:
-            return "ORDER"
+        for keyword in supplier_keywords:
 
-        if "COMMANDE" in upper_text:
-            return "ORDER"
+            if keyword in upper_text:
+                return "SUPPLIER"
 
-        if "CONTRAT" in upper_text:
-            return "CONTRACT"
-
-        if "TARIF" in upper_text:
+        if (
+            "TARIF" in upper_text
+            or "PRIX" in upper_text
+            or "PVC" in upper_text
+            or "HT" in upper_text
+            or "TTC" in upper_text
+        ):
             return "PRICE_LIST"
 
-        if "CATALOGUE" in upper_text:
-            return "CATALOG"
+        if (
+            "BON DE COMMANDE" in upper_text
+            or "COMMANDE" in upper_text
+        ):
+            return "ORDER"
 
-        if "PROMOTION" in upper_text:
-            return "PROMOTION"
+        if (
+            "COMMISSION"
+            in upper_text
+        ):
+            return "COMMISSION"
 
-        if "OFFRE" in upper_text:
+        if (
+            "CONTRAT"
+            in upper_text
+        ):
+            return "CONTRACT"
+
+        if (
+            "OFFRE"
+            in upper_text
+            or "PROMOTION"
+            in upper_text
+        ):
             return "OFFER"
 
         return "UNKNOWN"

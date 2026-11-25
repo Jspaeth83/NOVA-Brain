@@ -2,12 +2,8 @@ from backend.core.memory.business_entity import (
     BusinessEntity,
 )
 
-from backend.core.memory.business_entity_type import (
-    BusinessEntityType,
-)
-
-from backend.core.memory.document_type_classifier import (
-    DocumentTypeClassifier,
+from backend.core.memory.business_entity_detector import (
+    BusinessEntityDetector,
 )
 
 
@@ -15,8 +11,8 @@ class BusinessEntityExtractor:
 
     def __init__(self):
 
-        self.classifier = (
-            DocumentTypeClassifier()
+        self.detector = (
+            BusinessEntityDetector()
         )
 
     def extract(
@@ -26,24 +22,9 @@ class BusinessEntityExtractor:
 
         entities = []
 
-        document_type = (
-            self.classifier.classify(
-                document.content
-            )
-        )
-
-        entity_type_mapping = {
-            "PRICE_LIST": BusinessEntityType.PRICE_LIST,
-            "ORDER": BusinessEntityType.ORDER,
-            "CONTRACT": BusinessEntityType.CONTRACT,
-            "OFFER": BusinessEntityType.OFFER,
-            "PROMOTION": BusinessEntityType.OFFER,
-        }
-
         entity_type = (
-            entity_type_mapping.get(
-                document_type,
-                BusinessEntityType.UNKNOWN,
+            self.detector.detect(
+                document.content
             )
         )
 
@@ -54,6 +35,14 @@ class BusinessEntityExtractor:
             source_documents=[
                 document.record.document
             ],
+            metadata={
+                "document_type": (
+                    entity_type.value
+                ),
+                "extension": (
+                    document.record.extension
+                ),
+            },
         )
 
         entities.append(
