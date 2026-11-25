@@ -4,14 +4,16 @@ from dataclasses import dataclass
 @dataclass
 class ProductEntity:
 
-    supplier: str
+    supplier: str = ""
 
-    name: str
+    name: str = ""
+
+    price: float = 0.0
 
     ean: str = ""
 
-    category: str = ""
-
     packaging: str = ""
 
-    price: float = 0.0
+    confidence: float = 0.0
+
+    source_document: str = ""
