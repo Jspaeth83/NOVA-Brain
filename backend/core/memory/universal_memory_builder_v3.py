@@ -2,6 +2,10 @@ from backend.core.memory.business_entity_pipeline import (
     BusinessEntityPipeline,
 )
 
+from backend.core.memory.product_entity_pipeline import (
+    ProductEntityPipeline,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -21,6 +25,7 @@ class UniversalMemoryBuilderV3:
         self,
         vault_path: str,
     ):
+
         self.vault_path = vault_path
 
         self.document_engine = (
@@ -29,6 +34,10 @@ class UniversalMemoryBuilderV3:
 
         self.entity_pipeline = (
             BusinessEntityPipeline()
+        )
+
+        self.product_pipeline = (
+            ProductEntityPipeline()
         )
 
         self.memory_populator = (
@@ -51,6 +60,12 @@ class UniversalMemoryBuilderV3:
             )
         )
 
+        product_registry = (
+            self.product_pipeline.process(
+                documents
+            )
+        )
+
         memory = BusinessMemory()
 
         memory = (
@@ -59,5 +74,20 @@ class UniversalMemoryBuilderV3:
                 entity_registry,
             )
         )
+
+        for product in product_registry.all():
+
+            memory.add_product(
+                {
+                    "supplier": product.supplier,
+                    "name": product.name,
+                    "ean": product.ean,
+                    "price": product.price,
+                    "packaging": product.packaging,
+                    "source_document": (
+                        product.source_document
+                    ),
+                }
+            )
 
         return memory
