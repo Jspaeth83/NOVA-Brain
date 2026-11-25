@@ -24,6 +24,4 @@ class BusinessEntityType(
 
     TERRITORY = "TERRITORY"
 
-    EMAIL = "EMAIL"
-
     UNKNOWN = "UNKNOWN"
