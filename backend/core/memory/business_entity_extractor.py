@@ -6,6 +6,14 @@ from backend.core.memory.business_entity_detector import (
     BusinessEntityDetector,
 )
 
+from backend.core.memory.product_ean_extractor import (
+    ProductEanExtractor,
+)
+
+from backend.core.memory.product_packaging_extractor import (
+    ProductPackagingExtractor,
+)
+
 
 class BusinessEntityExtractor:
 
@@ -13,6 +21,14 @@ class BusinessEntityExtractor:
 
         self.detector = (
             BusinessEntityDetector()
+        )
+
+        self.ean_extractor = (
+            ProductEanExtractor()
+        )
+
+        self.packaging_extractor = (
+            ProductPackagingExtractor()
         )
 
     def extract(
@@ -24,6 +40,18 @@ class BusinessEntityExtractor:
 
         entity_type = (
             self.detector.detect(
+                document.content
+            )
+        )
+
+        eans = (
+            self.ean_extractor.extract(
+                document.content
+            )
+        )
+
+        packagings = (
+            self.packaging_extractor.extract(
                 document.content
             )
         )
@@ -41,6 +69,12 @@ class BusinessEntityExtractor:
                 ),
                 "extension": (
                     document.record.extension
+                ),
+                "ean_count": len(
+                    eans
+                ),
+                "packaging_count": len(
+                    packagings
                 ),
             },
         )

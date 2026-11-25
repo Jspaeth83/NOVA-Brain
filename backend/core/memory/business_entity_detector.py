@@ -12,15 +12,32 @@ class BusinessEntityDetector:
 
         upper_text = text.upper()
 
+        price_keywords = [
+            "TARIF",
+            "PRIX",
+            "PVC",
+            "HT",
+            "TTC",
+            "CONDITION TARIFAIRE",
+            "CATALOGUE",
+        ]
+
+        for keyword in price_keywords:
+
+            if keyword in upper_text:
+                return (
+                    BusinessEntityType.PRICE_LIST
+                )
+
         supplier_keywords = [
             "SARL",
             "SAS",
             "EURL",
             "EARL",
-            "DISTILLERY",
             "DISTILLING",
-            "DOMAINES",
+            "DISTILLERY",
             "DOMAINE",
+            "DOMAINES",
             "CHATEAU",
             "MAISON",
         ]
@@ -33,20 +50,15 @@ class BusinessEntityDetector:
                 )
 
         if (
-            "TARIF" in upper_text
-            or "PRIX" in upper_text
-            or "PVC" in upper_text
-            or "HT" in upper_text
-            or "TTC" in upper_text
+            "BON DE COMMANDE"
+            in upper_text
         ):
             return (
-                BusinessEntityType.PRICE_LIST
+                BusinessEntityType.ORDER
             )
 
         if (
-            "BON DE COMMANDE"
-            in upper_text
-            or "COMMANDE"
+            "COMMANDE"
             in upper_text
         ):
             return (
