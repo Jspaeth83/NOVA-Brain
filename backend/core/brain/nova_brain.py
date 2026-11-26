@@ -18,6 +18,10 @@ from backend.core.brain.action_planner import (
     ActionPlanner,
 )
 
+from backend.core.home.home_engine import (
+    HomeEngine,
+)
+
 from backend.intelligence.market_intelligence import (
     MarketIntelligence,
 )
@@ -53,6 +57,8 @@ class NovaBrain:
 
         self.planner = ActionPlanner()
 
+        self.home = HomeEngine()
+
         self.market = MarketIntelligence()
 
         self.seasonality = (
@@ -71,7 +77,10 @@ class NovaBrain:
             RecommendationEngine()
         )
 
-    def analyze(self, memory):
+    def analyze(
+        self,
+        memory,
+    ):
 
         customers = (
             self.analytics.analyze(
@@ -183,46 +192,79 @@ class NovaBrain:
             )
         )
 
-        return {
+        analysis = {
+
             "priorite_1": priorite_1,
+
             "actions_semaine": actions,
-            "clients_risque": clients_risque,
-            "clients_potentiel": clients_potentiel,
-            "market_signals": market_signals,
+
+            "clients_risque": (
+                clients_risque
+            ),
+
+            "clients_potentiel": (
+                clients_potentiel
+            ),
+
+            "market_signals": (
+                market_signals
+            ),
+
             "market_opportunities": (
                 market_opportunities
             ),
+
             "seasonality_signals": (
                 seasonality_signals
             ),
+
             "weather_signals": (
                 weather_signals
             ),
+
             "competitive_signals": (
                 competitive_signals
             ),
+
             "recommendations": (
                 recommendations
             ),
+
             "resume_executif": {
+
                 "clients": len(
                     memory.clients
                 ),
+
                 "suppliers": len(
                     memory.suppliers
                 ),
+
                 "opportunities": len(
                     memory.opportunities
                 ),
+
                 "revenue": getattr(
                     memory,
                     "total_revenue",
                     0,
                 ),
+
                 "commission": getattr(
                     memory,
                     "total_commission",
                     0,
                 ),
+
             },
+
         }
+
+        analysis["home"] = (
+            self.home.build(
+                memory,
+                analysis,
+            )
+        )
+
+        return analysis

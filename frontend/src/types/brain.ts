@@ -9,6 +9,7 @@ export interface ExecutiveSummary {
     revenue: number;
 
     commission: number;
+
 }
 
 export interface PriorityAction {
@@ -22,6 +23,7 @@ export interface PriorityAction {
     reason: string;
 
     impact: number;
+
 }
 
 export interface MarketSignal {
@@ -33,6 +35,7 @@ export interface MarketSignal {
     importance?: string;
 
     period?: string;
+
 }
 
 export interface MarketOpportunity {
@@ -40,6 +43,7 @@ export interface MarketOpportunity {
     title: string;
 
     reason: string;
+
 }
 
 export interface WeatherSignal {
@@ -49,6 +53,7 @@ export interface WeatherSignal {
     impact: string;
 
     importance: string;
+
 }
 
 export interface CompetitiveSignal {
@@ -58,6 +63,7 @@ export interface CompetitiveSignal {
     impact: string;
 
     importance: string;
+
 }
 
 export interface Recommendation {
@@ -71,6 +77,7 @@ export interface Recommendation {
     confidence: number;
 
     impact: number;
+
 }
 
 export interface BossSupplier {
@@ -92,11 +99,59 @@ export interface BossSupplier {
     growth_actions: string[];
 
     action_plan: string[];
+
 }
 
 export interface BossDashboard {
 
     top_suppliers: BossSupplier[];
+
+}
+
+export interface HomeStartupStep {
+
+    step: number;
+
+    title: string;
+
+}
+
+export interface HomeStartup {
+
+    mode: string;
+
+    title: string;
+
+    message: string;
+
+    assistant_message: string;
+
+    steps: HomeStartupStep[];
+
+}
+
+export interface HomeData {
+
+    startup: HomeStartup;
+
+    greeting: any;
+
+    summary: any;
+
+    priority: any;
+
+    alerts: any[];
+
+    opportunities: any[];
+
+    focus: any[];
+
+    forecast: any;
+
+    insight: any;
+
+    message: any;
+
 }
 
 export interface BrainAnalysis {
@@ -126,8 +181,11 @@ export interface BrainAnalysis {
     recommendations:
         Recommendation[];
 
+    home?: HomeData;
+
     boss?: BossDashboard;
 
     resume_executif:
         ExecutiveSummary;
+
 }

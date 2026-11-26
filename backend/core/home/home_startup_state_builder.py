@@ -41,19 +41,47 @@ class HomeStartupStateBuilder:
                 ),
 
                 "message": (
-                    "Commencez par importer "
-                    "vos premiers documents."
+                    "Aucune donnée métier n'a encore "
+                    "été identifiée."
                 ),
 
-                "next_steps": [
+                "assistant_message": (
+                    "Commencez par importer un premier "
+                    "dossier métier. NOVA analysera "
+                    "automatiquement les documents "
+                    "qu'il contient et construira sa "
+                    "mémoire commerciale."
+                ),
 
-                    "Importer un tarif",
+                "steps": [
 
-                    "Importer une facture",
+                    {
+                        "step": 1,
+                        "title": (
+                            "Importer un dossier métier"
+                        ),
+                    },
 
-                    "Importer un contrat",
+                    {
+                        "step": 2,
+                        "title": (
+                            "Analyser les documents"
+                        ),
+                    },
 
-                    "Importer un dossier fournisseur",
+                    {
+                        "step": 3,
+                        "title": (
+                            "Construire la mémoire métier"
+                        ),
+                    },
+
+                    {
+                        "step": 4,
+                        "title": (
+                            "Lancer la première analyse"
+                        ),
+                    },
 
                 ],
 
@@ -68,10 +96,15 @@ class HomeStartupStateBuilder:
             ),
 
             "message": (
-                "Les données métier "
-                "sont disponibles."
+                "Les données métier sont "
+                "disponibles."
             ),
 
-            "next_steps": [],
+            "assistant_message": (
+                "NOVA poursuit l'analyse de votre "
+                "activité commerciale."
+            ),
+
+            "steps": [],
 
         }

@@ -34,6 +34,10 @@ from backend.core.home.home_message_builder import (
     HomeMessageBuilder,
 )
 
+from backend.core.home.home_startup_state_builder import (
+    HomeStartupStateBuilder,
+)
+
 
 class HomeEngine:
 
@@ -75,6 +79,10 @@ class HomeEngine:
             HomeMessageBuilder()
         )
 
+        self.startup = (
+            HomeStartupStateBuilder()
+        )
+
     def build(
         self,
         memory,
@@ -82,6 +90,12 @@ class HomeEngine:
     ):
 
         result = {
+
+            "startup": (
+                self.startup.build(
+                    memory,
+                )
+            ),
 
             "greeting": (
                 self.greeting.build()
