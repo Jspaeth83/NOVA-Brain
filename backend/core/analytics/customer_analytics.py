@@ -3,12 +3,20 @@ from collections import defaultdict
 
 class CustomerAnalytics:
 
-    def analyze(self, opportunities):
+    def analyze(
+        self,
+        opportunities,
+    ):
 
         clients = {}
 
-        revenue_by_client = defaultdict(float)
-        orders_by_client = defaultdict(int)
+        revenue_by_client = defaultdict(
+            float
+        )
+
+        orders_by_client = defaultdict(
+            int
+        )
 
         for opp in opportunities:
 
@@ -54,29 +62,39 @@ class CustomerAnalytics:
 
             average_order = (
                 revenue / orders
+                if orders > 0
+                else 0
             )
 
             share = (
                 revenue
                 / total_revenue
                 * 100
+                if total_revenue > 0
+                else 0
             )
 
             clients[client] = {
+
                 "client": client,
+
                 "revenue": round(
                     revenue,
                     2,
                 ),
+
                 "orders": orders,
+
                 "average_order": round(
                     average_order,
                     2,
                 ),
+
                 "share": round(
                     share,
                     2,
                 ),
+
             }
 
         return sorted(
