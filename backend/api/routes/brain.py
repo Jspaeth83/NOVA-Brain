@@ -3,19 +3,22 @@ from pydantic import BaseModel
 
 from backend.ai.ollama_client import OllamaClient
 from backend.core.brain.nova_brain import NovaBrain
-from backend.core.memory.document_memory_builder import (
-    DocumentMemoryBuilder,
+
+from backend.core.memory.universal_memory_builder_v3 import (
+    UniversalMemoryBuilderV3,
 )
 
 router = APIRouter()
 
 ollama = OllamaClient()
+
 brain = NovaBrain()
 
 VAULT_PATH = "vault"
 
 
 class BrainQuestion(BaseModel):
+
     question: str
 
 
@@ -55,9 +58,11 @@ Tu réponds en français.
 @router.get("/brain/analyze")
 def analyze_brain():
 
-    memory = DocumentMemoryBuilder(
-        VAULT_PATH
-    ).build()
+    memory = (
+        UniversalMemoryBuilderV3(
+            VAULT_PATH
+        ).build()
+    )
 
     analysis = brain.analyze(
         memory

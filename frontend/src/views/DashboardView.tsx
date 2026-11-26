@@ -1,12 +1,6 @@
 import {
-    BarChart3,
-    Flame,
-    AlertTriangle,
-    TrendingUp,
-    Users,
-    Calendar,
-    CloudSun,
-    ShieldAlert,
+    Rocket,
+    CheckCircle2,
 } from "lucide-react";
 
 import type { BrainAnalysis } from "../types/brain";
@@ -18,360 +12,186 @@ interface DashboardViewProps {
 export default function DashboardView({
     data,
 }: DashboardViewProps) {
-    return (
-        <div className="max-w-7xl mx-auto">
 
-            <div className="mb-8">
-                <h1 className="text-4xl font-bold">
-                    Centre de Décision
-                </h1>
+    const startup =
+        data.home?.startup;
 
-                <p className="text-zinc-500 mt-2">
-                    Analyse temps réel NOVA Brain
-                </p>
-            </div>
+    if (
+        startup?.mode === "startup"
+    ) {
 
-            <div className="grid grid-cols-4 gap-5 mb-8">
+        return (
 
-                <StatCard
-                    title="Clients"
-                    value={String(
-                        data.resume_executif.clients
-                    )}
-                />
+            <div className="max-w-6xl mx-auto">
 
-                <StatCard
-                    title="Fournisseurs"
-                    value={String(
-                        data.resume_executif.suppliers
-                    )}
-                />
+                <div className="bg-white rounded-3xl p-10 shadow-sm mb-8">
 
-                <StatCard
-                    title="CA"
-                    value={`${Math.round(
-                        data.resume_executif.revenue
-                    ).toLocaleString()} €`}
-                />
+                    <div className="flex items-center gap-4 mb-6">
 
-                <StatCard
-                    title="Commissions"
-                    value={`${Math.round(
-                        data.resume_executif.commission
-                    ).toLocaleString()} €`}
-                />
+                        <div className="bg-blue-100 p-4 rounded-2xl">
 
-            </div>
+                            <Rocket
+                                size={32}
+                            />
 
-            <div className="bg-white rounded-3xl p-8 shadow-sm border-l-8 border-amber-500 mb-8">
+                        </div>
 
-                <div className="flex items-center gap-3 mb-4">
-                    <Flame className="text-amber-500" />
+                        <div>
 
-                    <h2 className="text-3xl font-bold">
-                        Priorité n°1
+                            <h1 className="text-5xl font-bold">
+
+                                NOVA Brain
+
+                            </h1>
+
+                            <p className="text-zinc-500 mt-2">
+
+                                Votre directeur commercial IA
+
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <h2 className="text-3xl font-bold mb-4">
+
+                        {
+                            startup.title
+                        }
+
                     </h2>
+
+                    <p className="text-lg text-zinc-600 mb-4">
+
+                        {
+                            startup.message
+                        }
+
+                    </p>
+
+                    <p className="text-lg text-zinc-700">
+
+                        {
+                            startup.assistant_message
+                        }
+
+                    </p>
+
                 </div>
 
-                <h3 className="text-2xl font-semibold">
-                    {data.priorite_1?.client}
-                </h3>
+                <div className="bg-white rounded-3xl p-10 shadow-sm mb-8">
 
-                <p className="text-zinc-600 mt-2">
-                    {data.priorite_1?.reason}
-                </p>
+                    <h2 className="text-3xl font-bold mb-8">
 
-                <p className="text-zinc-600 mt-2">
-                    Impact estimé :
-                    {" "}
-                    {data.priorite_1?.impact}
-                    €
-                </p>
+                        Plan de mise en service
+
+                    </h2>
+
+                    <div className="space-y-6">
+
+                        {startup.steps?.map(
+                            (
+                                step: any
+                            ) => (
+
+                                <div
+                                    key={
+                                        step.step
+                                    }
+                                    className="flex items-center gap-4"
+                                >
+
+                                    <CheckCircle2
+                                        className="text-zinc-400"
+                                        size={
+                                            26
+                                        }
+                                    />
+
+                                    <div>
+
+                                        <div className="font-bold text-xl">
+
+                                            Étape {step.step}
+
+                                        </div>
+
+                                        <div className="text-zinc-600">
+
+                                            {step.title}
+
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            )
+                        )}
+
+                    </div>
+
+                </div>
+
+                <div className="bg-white rounded-3xl p-10 shadow-sm">
+
+                    <h2 className="text-3xl font-bold mb-6">
+
+                        Ce que NOVA analysera automatiquement
+
+                    </h2>
+
+                    <div className="grid grid-cols-2 gap-4 text-lg">
+
+                        <div>• PDF</div>
+                        <div>• Excel</div>
+                        <div>• Word</div>
+                        <div>• Factures</div>
+                        <div>• Commandes</div>
+                        <div>• Contrats</div>
+                        <div>• Tarifs</div>
+                        <div>• Catalogues</div>
+                        <div>• Documents fournisseurs</div>
+                        <div>• Dossiers commerciaux</div>
+
+                    </div>
+
+                </div>
 
             </div>
 
-            <div className="grid grid-cols-2 gap-6 mb-6">
+        );
+    }
 
-                <Card
-                    title="Actions de la semaine"
-                    icon={<BarChart3 />}
-                >
-                    {data.actions_semaine?.map(
-                        (action, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {action.client}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    {action.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    {action.reason}
-                                </div>
-
-                                <div className="font-semibold mt-1">
-                                    Impact : {action.impact} €
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-                <Card
-                    title="Signaux Marché"
-                    icon={<TrendingUp />}
-                >
-                    {data.market_signals?.map(
-                        (signal, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {signal.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Impact : {signal.impact}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-            </div>
-
-            <div className="grid grid-cols-2 gap-6 mb-6">
-
-                <Card
-                    title="Saisonnalité"
-                    icon={<Calendar />}
-                >
-                    {data.seasonality_signals?.map(
-                        (signal, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {signal.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Période : {signal.period}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Importance : {signal.importance}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-                <Card
-                    title="Opportunités Marché"
-                    icon={<TrendingUp />}
-                >
-                    {data.market_opportunities?.map(
-                        (opportunity, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {opportunity.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    {opportunity.reason}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-            </div>
-
-            <div className="grid grid-cols-2 gap-6 mb-6">
-
-                <Card
-                    title="Intelligence Météo"
-                    icon={<CloudSun />}
-                >
-                    {data.weather_signals?.map(
-                        (signal, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {signal.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Impact : {signal.impact}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Importance : {signal.importance}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-                <Card
-                    title="Veille Concurrentielle"
-                    icon={<ShieldAlert />}
-                >
-                    {data.competitive_signals?.map(
-                        (signal, index) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {signal.title}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Impact : {signal.impact}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Importance : {signal.importance}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-            </div>
-
-            <div className="grid grid-cols-2 gap-6">
-
-                <Card
-                    title="Clients à risque"
-                    icon={<AlertTriangle />}
-                >
-                    {data.clients_risque?.map(
-                        (client: any, index: number) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {client.client}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    {client.days_since} jours sans commande
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    CA : {Math.round(client.revenue)} €
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Score : {client.score}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-                <Card
-                    title="Clients à potentiel"
-                    icon={<Users />}
-                >
-                    {data.clients_potentiel?.map(
-                        (client: any, index: number) => (
-                            <div
-                                key={index}
-                                className="border-b border-zinc-200 py-4"
-                            >
-                                <div className="font-semibold">
-                                    {client.client}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Segment : {client.segment}
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    CA : {Math.round(client.revenue)} €
-                                </div>
-
-                                <div className="text-zinc-500">
-                                    Score : {client.score}
-                                </div>
-
-                            </div>
-                        )
-                    )}
-                </Card>
-
-            </div>
-
-        </div>
-    );
-}
-
-function Card({
-    title,
-    icon,
-    children,
-}: any) {
     return (
-        <div className="bg-white rounded-3xl p-6 shadow-sm">
 
-            <div className="flex items-center gap-3 mb-5">
+        <div className="max-w-6xl mx-auto">
 
-                {icon}
+            <div className="bg-white rounded-3xl p-10 shadow-sm">
 
-                <h2 className="text-2xl font-bold">
-                    {title}
+                <h1 className="text-5xl font-bold mb-4">
+
+                    Bonjour.
+
+                </h1>
+
+                <h2 className="text-3xl font-semibold mb-6">
+
+                    Voici ce qui mérite votre attention aujourd'hui.
                 </h2>
 
+                <p className="text-lg text-zinc-600">
+
+                    {
+                        data.home?.summary?.message
+                    }
+                </p>
+
             </div>
 
-            {children}
-
         </div>
+
     );
-}
 
-function StatCard({
-    title,
-    value,
-}: {
-    title: string;
-    value: string;
-}) {
-    return (
-        <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-            <p className="text-zinc-500 text-sm">
-                {title}
-            </p>
-
-            <h2 className="text-3xl font-bold mt-2">
-                {value}
-            </h2>
-
-        </div>
-    );
 }
