@@ -70,6 +70,9 @@ class BusinessEntityExtractor:
                 "extension": (
                     document.record.extension
                 ),
+                "source_path": (
+                    document.record.path
+                ),
                 "ean_count": len(
                     eans
                 ),

@@ -1,11 +1,68 @@
 import { useState } from "react";
 
+import {
+    scanFolder,
+    type ImportResult,
+} from "../services/importsService";
+
 export default function ImportView() {
 
-    const [supplierName, setSupplierName] =
+    const [folderPath, setFolderPath] =
         useState("");
 
+    const [loading, setLoading] =
+        useState(false);
+
+    const [error, setError] =
+        useState("");
+
+    const [result, setResult] =
+        useState<ImportResult | null>(
+            null,
+        );
+
+    async function handleScan() {
+
+        if (!folderPath.trim()) {
+
+            setError(
+                "Veuillez saisir un chemin de dossier.",
+            );
+
+            return;
+
+        }
+
+        try {
+
+            setLoading(true);
+            setError("");
+
+            const response =
+                await scanFolder(
+                    folderPath,
+                );
+
+            setResult(
+                response,
+            );
+
+        } catch {
+
+            setError(
+                "Impossible d'analyser le dossier.",
+            );
+
+        } finally {
+
+            setLoading(false);
+
+        }
+
+    }
+
     return (
+
         <div className="max-w-7xl mx-auto">
 
             <div className="mb-8">
@@ -25,20 +82,18 @@ export default function ImportView() {
                 <div className="mb-8">
 
                     <label className="block text-sm font-semibold mb-2">
-
-                        Nom fournisseur
-
+                        Chemin du dossier fournisseur
                     </label>
 
                     <input
                         type="text"
-                        value={supplierName}
+                        value={folderPath}
                         onChange={(e) =>
-                            setSupplierName(
-                                e.target.value
+                            setFolderPath(
+                                e.target.value,
                             )
                         }
-                        placeholder="Ex : GSA"
+                        placeholder="C:\Documents\Fournisseurs\Sir Chill Gin"
                         className="w-full border border-zinc-300 rounded-xl px-4 py-3"
                     />
 
@@ -51,27 +106,119 @@ export default function ImportView() {
                     </div>
 
                     <h3 className="text-xl font-semibold mb-2">
-
-                        Dossier Fournisseur
-
+                        Analyse fournisseur
                     </h3>
 
                     <p className="text-zinc-500 mb-6">
-
                         PDF, Excel, Word, catalogues,
                         tarifs et documentations commerciales.
-
                     </p>
 
                     <button
-                        className="bg-zinc-900 text-white px-6 py-3 rounded-xl hover:bg-zinc-800"
+                        onClick={
+                            handleScan
+                        }
+                        disabled={
+                            loading
+                        }
+                        className="bg-zinc-900 text-white px-6 py-3 rounded-xl hover:bg-zinc-800 disabled:opacity-50"
                     >
 
-                        Sélectionner un dossier
+                        {loading
+                            ? "Analyse..."
+                            : "Analyser le dossier"}
 
                     </button>
 
                 </div>
+
+                {error && (
+
+                    <div className="mt-6 p-4 rounded-xl bg-red-50 text-red-600">
+
+                        {error}
+
+                    </div>
+
+                )}
+
+                {result && (
+
+                    <div className="mt-8">
+
+                        <div className="bg-green-50 border border-green-200 rounded-2xl p-6 mb-6">
+
+                            <h3 className="text-xl font-bold mb-2">
+
+                                Analyse terminée
+
+                            </h3>
+
+                            <div>
+
+                                Fournisseur :
+                                {" "}
+                                {result.supplier}
+
+                            </div>
+
+                            <div>
+
+                                Documents détectés :
+                                {" "}
+                                {result.documents_count}
+
+                            </div>
+
+                        </div>
+
+                        <div className="bg-zinc-50 rounded-2xl p-6">
+
+                            <h3 className="font-semibold mb-4">
+
+                                Documents détectés
+
+                            </h3>
+
+                            <div className="space-y-2">
+
+                                {result.documents.map(
+                                    (
+                                        document,
+                                        index,
+                                    ) => (
+
+                                        <div
+                                            key={
+                                                index
+                                            }
+                                            className="bg-white rounded-lg p-3 border border-zinc-200"
+                                        >
+
+                                            <div className="font-medium">
+
+                                                {document.name}
+
+                                            </div>
+
+                                            <div className="text-sm text-zinc-500">
+
+                                                {document.extension}
+
+                                            </div>
+
+                                        </div>
+
+                                    ),
+                                )}
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                )}
 
                 <div className="mt-8 p-6 bg-zinc-50 rounded-2xl">
 
@@ -114,5 +261,7 @@ export default function ImportView() {
             </div>
 
         </div>
+
     );
+
 }

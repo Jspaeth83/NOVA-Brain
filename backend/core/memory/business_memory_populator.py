@@ -31,15 +31,27 @@ class BusinessMemoryPopulator:
                 entity.name
             )
 
-            if (
-                not entity_name
-            ):
+            if not entity_name:
                 continue
+
+            source_path = (
+                entity.metadata.get(
+                    "source_path",
+                    "",
+                )
+            ).lower()
+
+            is_archived = (
+                "archive" in source_path
+            )
 
             if (
                 entity_type
                 == BusinessEntityType.SUPPLIER.value
             ):
+
+                if is_archived:
+                    continue
 
                 if entity_name not in suppliers:
 
@@ -58,6 +70,9 @@ class BusinessMemoryPopulator:
                 == BusinessEntityType.CUSTOMER.value
             ):
 
+                if is_archived:
+                    continue
+
                 if entity_name not in customers:
 
                     customers.add(
@@ -74,6 +89,9 @@ class BusinessMemoryPopulator:
                 entity_type
                 == BusinessEntityType.PRODUCT.value
             ):
+
+                if is_archived:
+                    continue
 
                 if entity_name not in products:
 
