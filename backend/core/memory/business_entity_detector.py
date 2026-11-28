@@ -12,23 +12,6 @@ class BusinessEntityDetector:
 
         upper_text = text.upper()
 
-        price_keywords = [
-            "TARIF",
-            "PRIX",
-            "PVC",
-            "HT",
-            "TTC",
-            "CONDITION TARIFAIRE",
-            "CATALOGUE",
-        ]
-
-        for keyword in price_keywords:
-
-            if keyword in upper_text:
-                return (
-                    BusinessEntityType.PRICE_LIST
-                )
-
         supplier_keywords = [
             "SARL",
             "SAS",
@@ -39,12 +22,26 @@ class BusinessEntityDetector:
             "DOMAINE",
             "DOMAINES",
             "CHATEAU",
+            "CHÂTEAU",
             "MAISON",
+            "GUIGAL",
+            "JABOULET",
+            "OGIER",
+            "BROTTE",
+            "ESTEZARGUES",
+            "TAVEL",
+            "GIGONDAS",
+            "SAINT-JOSEPH",
+            "CHATEAUNEUF",
+            "CHÂTEAUNEUF",
+            "CROZES",
+            "CONDRIEU",
         ]
 
         for keyword in supplier_keywords:
 
             if keyword in upper_text:
+
                 return (
                     BusinessEntityType.SUPPLIER
                 )
@@ -53,6 +50,7 @@ class BusinessEntityDetector:
             "BON DE COMMANDE"
             in upper_text
         ):
+
             return (
                 BusinessEntityType.ORDER
             )
@@ -61,6 +59,7 @@ class BusinessEntityDetector:
             "COMMANDE"
             in upper_text
         ):
+
             return (
                 BusinessEntityType.ORDER
             )
@@ -69,6 +68,7 @@ class BusinessEntityDetector:
             "COMMISSION"
             in upper_text
         ):
+
             return (
                 BusinessEntityType.COMMISSION
             )
@@ -77,6 +77,7 @@ class BusinessEntityDetector:
             "CONTRAT"
             in upper_text
         ):
+
             return (
                 BusinessEntityType.CONTRACT
             )
@@ -87,8 +88,22 @@ class BusinessEntityDetector:
             or "PROMOTION"
             in upper_text
         ):
+
             return (
                 BusinessEntityType.OFFER
+            )
+
+        if (
+            "TARIF"
+            in upper_text
+            or "PRIX"
+            in upper_text
+            or "CATALOGUE"
+            in upper_text
+        ):
+
+            return (
+                BusinessEntityType.PRICE_LIST
             )
 
         return (

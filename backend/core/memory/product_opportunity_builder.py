@@ -9,36 +9,32 @@ class ProductOpportunityBuilder:
 
         for product in products:
 
-            if not product.get(
-                "name"
-            ):
+            name = product.get(
+                "name",
+                "",
+            )
+
+            if not name:
                 continue
+
+            price = float(
+                product.get(
+                    "price",
+                    0,
+                )
+            )
 
             opportunities.append(
                 {
-                    "client": "PROSPECT",
+                    "client": None,
                     "supplier": product.get(
                         "supplier",
                         "",
                     ),
-                    "product": product.get(
-                        "name",
-                        "",
-                    ),
-                    "revenue": (
-                        product.get(
-                            "price",
-                            0,
-                        )
-                        * 100
-                    ),
-                    "commission": (
-                        product.get(
-                            "price",
-                            0,
-                        )
-                        * 15
-                    ),
+                    "product": name,
+                    "price": price,
+                    "revenue": 0.0,
+                    "commission": 0.0,
                 }
             )
 

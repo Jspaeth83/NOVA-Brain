@@ -1,4 +1,9 @@
 from pathlib import Path
+import shutil
+
+from backend.storage.vault.vault_manager import (
+    VaultManager,
+)
 
 
 class SupplierIntakeManager:
@@ -15,6 +20,11 @@ class SupplierIntakeManager:
         ".txt",
     }
 
+    def __init__(self):
+
+        self.vault = VaultManager()
+        self.vault.initialize()
+
     def scan_supplier_folder(
         self,
         folder_path: str,
@@ -25,40 +35,69 @@ class SupplierIntakeManager:
         if not folder.exists():
 
             raise FileNotFoundError(
-                f"Dossier introuvable : "
-                f"{folder_path}"
+                f"Dossier introuvable : {folder_path}"
             )
 
+        supplier_name = folder.name
+
+        destination = (
+            Path(
+                self.vault.get_vault_path()
+            )
+            / "Suppliers"
+            / supplier_name
+        )
+
+        destination.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
         documents = []
+
+        imported_count = 0
 
         for file in folder.rglob("*"):
 
             if (
-                file.is_file()
-                and file.suffix.lower()
-                in self.SUPPORTED_EXTENSIONS
+                not file.is_file()
+                or file.suffix.lower()
+                not in self.SUPPORTED_EXTENSIONS
             ):
+                continue
 
-                documents.append(
-                    {
-                        "name": file.name,
-                        "path": str(file),
-                        "extension": (
-                            file.suffix.lower()
-                        ),
-                        "size": (
-                            file.stat().st_size
-                        ),
-                    }
-                )
+            target_file = (
+                destination / file.name
+            )
+
+            shutil.copy2(
+                file,
+                target_file,
+            )
+
+            imported_count += 1
+
+            documents.append(
+                {
+                    "name": file.name,
+                    "path": str(target_file),
+                    "extension": (
+                        file.suffix.lower()
+                    ),
+                    "size": (
+                        file.stat().st_size
+                    ),
+                }
+            )
 
         return {
-            "supplier": folder.name,
+            "supplier": supplier_name,
             "folder": str(
-                folder.resolve()
+                destination
             ),
             "documents_count": len(
                 documents
             ),
+            "imported_count": imported_count,
             "documents": documents,
         }

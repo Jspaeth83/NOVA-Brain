@@ -1,5 +1,17 @@
 class ProductNameExtractor:
 
+    BLACKLIST = {
+        "VINS ROUGES",
+        "VINS ROSES",
+        "VINS ROSÉS",
+        "VINS BLANCS",
+        "MILLESIMES",
+        "MILLÉSIMES",
+        "TARIF",
+        "TARIFS",
+        "GOÛTS ET SAVEURS D'AUJOURD'HUI",
+    }
+
     def extract(
         self,
         text: str,
@@ -7,44 +19,56 @@ class ProductNameExtractor:
 
         names = []
 
-        lines = text.splitlines()
+        for raw_line in text.splitlines():
 
-        ignored_prefixes = [
-            "SARL",
-            "SAS",
-            "EURL",
-            "EARL",
-            "EAN",
-            "PVC",
-            "PRIX",
-        ]
-
-        for line in lines:
-
-            line = line.strip()
+            line = raw_line.strip()
 
             if not line:
                 continue
 
-            upper_line = line.upper()
+            upper = line.upper()
+
+            if upper in self.BLACKLIST:
+                continue
+
+            if "€" in line:
+                continue
+
+            if "@" in line:
+                continue
+
+            if len(line) < 4:
+                continue
+
+            if line.isupper() and len(line) > 50:
+                continue
 
             if any(
-                upper_line.startswith(prefix)
-                for prefix in ignored_prefixes
+                keyword in upper
+                for keyword in [
+                    "TARIF",
+                    "FRANCO",
+                    "BOUTEILLES",
+                    "TEL",
+                    "MAIL",
+                    "WWW",
+                    "HTTP",
+                ]
             ):
                 continue
 
-            if len(line) < 5:
+            if any(
+                char.isdigit()
+                for char in line
+            ):
                 continue
 
-            if (
-                "CL" in upper_line
-                or "ML" in upper_line
-                or "L" in upper_line
-            ):
+            names.append(
+                line
+            )
 
-                names.append(
-                    line
-                )
-
-        return names
+        return list(
+            dict.fromkeys(
+                names
+            )
+        )
