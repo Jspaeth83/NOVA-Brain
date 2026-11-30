@@ -1,16 +1,25 @@
 import pandas as pd
 
-from backend.core.memory.business_memory import BusinessMemory
+from backend.core.memory.business_memory import (
+    BusinessMemory,
+)
 
 
 class ExcelMemoryBuilder:
 
-    MAIN_SHEET = "Commissions sur CA par fourniss"
+    MAIN_SHEET = (
+        "Commissions sur CA par fourniss"
+    )
 
-    def __init__(self, excel_path: str):
+    def __init__(
+        self,
+        excel_path: str,
+    ):
         self.excel_path = excel_path
 
-    def build(self) -> BusinessMemory:
+    def build(
+        self,
+    ) -> BusinessMemory:
 
         memory = BusinessMemory()
 
@@ -28,53 +37,56 @@ class ExcelMemoryBuilder:
         for _, row in dataframe.iterrows():
 
             client = str(
-                row.get("Client", "")
+                row.get(
+                    "Client",
+                    "",
+                )
             ).strip()
 
             supplier = str(
-                row.get("Fournisseur", "")
+                row.get(
+                    "Fournisseur",
+                    "",
+                )
             ).strip()
 
             revenue = float(
-                row.get("CA brut (€)", 0) or 0
+                row.get(
+                    "CA brut (€)",
+                    0,
+                )
+                or 0
             )
 
             commission = float(
-                row.get("Commission (€)", 0) or 0
-            )
-
-            date = str(
                 row.get(
-                    "Date de commande",
-                    ""
+                    "Commission (€)",
+                    0,
                 )
+                or 0
             )
 
-            memory.add_opportunity(
-                {
-                    "client": client,
-                    "supplier": supplier,
-                    "revenue": revenue,
-                    "commission": commission,
-                    "date": date,
-                }
-            )
-
-            if client and client not in clients:
+            if (
+                client
+                and client not in clients
+            ):
                 clients.add(client)
 
                 memory.add_client(
                     {
-                        "name": client
+                        "name": client,
                     }
                 )
 
-            if supplier and supplier not in suppliers:
+            if (
+                supplier
+                and supplier not in suppliers
+            ):
                 suppliers.add(supplier)
 
                 memory.add_supplier(
                     {
-                        "name": supplier
+                        "name": supplier,
                     }
                 )
 
@@ -92,42 +104,3 @@ class ExcelMemoryBuilder:
         )
 
         return memory
-
-
-if __name__ == "__main__":
-
-    excel_path = input(
-        "Chemin du fichier Excel : "
-    ).strip()
-
-    builder = ExcelMemoryBuilder(
-        excel_path
-    )
-
-    memory = builder.build()
-
-    print()
-    print("===== NOVA BRAIN MEMORY =====")
-    print()
-
-    print(
-        f"Clients : {len(memory.clients)}"
-    )
-
-    print(
-        f"Fournisseurs : {len(memory.suppliers)}"
-    )
-
-    print(
-        f"Opportunités : {len(memory.opportunities)}"
-    )
-
-    print(
-        f"CA total : {memory.total_revenue:.2f} €"
-    )
-
-    print(
-        f"Commissions : {memory.total_commission:.2f} €"
-    )
-
-    print()

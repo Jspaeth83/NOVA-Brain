@@ -1,4 +1,5 @@
 from backend.core.memory.business_memory import BusinessMemory
+
 from backend.storage.documents.document_intelligence_engine import (
     DocumentIntelligenceEngine,
 )
@@ -6,16 +7,25 @@ from backend.storage.documents.document_intelligence_engine import (
 
 class DocumentMemoryBuilder:
 
-    def __init__(self, vault_path: str):
+    def __init__(
+        self,
+        vault_path: str,
+    ):
         self.vault_path = vault_path
-        self.engine = DocumentIntelligenceEngine()
+        self.engine = (
+            DocumentIntelligenceEngine()
+        )
 
-    def build(self) -> BusinessMemory:
+    def build(
+        self,
+    ) -> BusinessMemory:
 
         memory = BusinessMemory()
 
-        documents = self.engine.analyze_directory(
-            self.vault_path
+        documents = (
+            self.engine.analyze_directory(
+                self.vault_path
+            )
         )
 
         suppliers = set()
@@ -31,19 +41,16 @@ class DocumentMemoryBuilder:
                 record.supplier
                 and record.supplier not in suppliers
             ):
-                suppliers.add(record.supplier)
+                suppliers.add(
+                    record.supplier
+                )
 
                 memory.add_supplier(
                     {
-                        "name": record.supplier,
+                        "name": (
+                            record.supplier
+                        ),
                     }
                 )
-
-            memory.add_opportunity(
-                {
-                    "source_document": record.document,
-                    "supplier": record.supplier,
-                }
-            )
 
         return memory

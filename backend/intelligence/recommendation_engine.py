@@ -9,61 +9,79 @@ class RecommendationEngine:
         weather_signals,
         competitive_signals,
     ):
+
         recommendations = []
 
         for client in clients_risque:
+
+            client_name = client.get(
+                "client"
+            )
+
+            if not client_name:
+                continue
+
+            days_since = client.get(
+                "days_since",
+                0,
+            )
+
             recommendations.append(
                 {
                     "priority": 1,
                     "title": (
-                        f"Relancer {client['client']}"
+                        f"Relancer {client_name}"
                     ),
                     "reason": (
-                        f"{client['days_since']} jours sans commande"
+                        f"{days_since} jours sans commande"
                     ),
-                    "confidence": min(
-                        95,
-                        50
-                        + client.get(
-                            "days_since",
-                            0,
-                        ) // 2,
+                    "confidence": client.get(
+                        "score",
+                        0,
                     ),
-                    "impact": round(
-                        client.get(
-                            "revenue",
-                            0,
-                        )
-                        * 0.15,
-                        2,
+                    "impact": client.get(
+                        "revenue",
+                        0,
                     ),
                 }
             )
 
         for client in clients_potentiel:
+
+            client_name = client.get(
+                "client"
+            )
+
+            if not client_name:
+                continue
+
             recommendations.append(
                 {
                     "priority": 2,
                     "title": (
-                        f"Développer {client['client']}"
+                        f"Développer {client_name}"
                     ),
                     "reason": (
-                        "Client potentiel identifié"
+                        "Potentiel commercial identifié"
                     ),
-                    "confidence": 82,
-                    "impact": round(
-                        client.get(
-                            "revenue",
-                            0,
-                        )
-                        * 0.20,
-                        2,
+                    "confidence": client.get(
+                        "score",
+                        0,
+                    ),
+                    "impact": client.get(
+                        "revenue",
+                        0,
                     ),
                 }
             )
 
         recommendations.sort(
-            key=lambda x: x["impact"],
+            key=lambda x: (
+                x.get(
+                    "impact",
+                    0,
+                )
+            ),
             reverse=True,
         )
 

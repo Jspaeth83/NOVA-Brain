@@ -3,30 +3,12 @@ class MarketIntelligence:
     def get_market_signals(
         self,
     ):
-
-        return [
-            {
-                "type": "market",
-                "strength": "medium",
-                "message": (
-                    "Analyse marché disponible."
-                ),
-            }
-        ]
+        return []
 
     def get_opportunities(
         self,
     ):
-
-        return [
-            {
-                "title": (
-                    "Opportunité marché détectée"
-                ),
-                "score": 70,
-                "value": 0,
-            }
-        ]
+        return []
 
     def analyze(
         self,
