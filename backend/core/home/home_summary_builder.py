@@ -19,18 +19,16 @@ class HomeSummaryBuilder:
         if not has_business_data:
 
             return {
-
                 "title": (
                     "Bienvenue dans NOVA Brain"
                 ),
-
                 "message": (
                     "Aucune donnée métier n'a "
                     "encore été identifiée. "
                     "Importez vos premiers "
                     "documents pour démarrer."
                 ),
-
+                "metrics": {},
             }
 
         opportunities = len(
@@ -51,12 +49,18 @@ class HomeSummaryBuilder:
             )
         )
 
+        revenue = (
+            memory.total_revenue
+        )
+
+        commission = (
+            memory.total_commission
+        )
+
         return {
-
             "title": (
-                "Bienvenue dans NOVA Brain"
+                "Vue d'ensemble commerciale"
             ),
-
             "message": (
                 f"J'ai identifié "
                 f"{opportunities} opportunité(s), "
@@ -64,5 +68,38 @@ class HomeSummaryBuilder:
                 f"{recommendations} "
                 f"recommandation(s)."
             ),
-
+            "metrics": {
+                "clients": len(
+                    memory.clients
+                ),
+                "suppliers": len(
+                    memory.suppliers
+                ),
+                "products": len(
+                    memory.products
+                ),
+                "orders": len(
+                    memory.orders
+                ),
+                "invoices": len(
+                    memory.invoices
+                ),
+                "opportunities": (
+                    opportunities
+                ),
+                "revenue": revenue,
+                "commission": (
+                    commission
+                ),
+            },
+            "top_clients": (
+                memory.top_clients(
+                    limit=5
+                )
+            ),
+            "top_suppliers": (
+                memory.top_suppliers(
+                    limit=5
+                )
+            ),
         }

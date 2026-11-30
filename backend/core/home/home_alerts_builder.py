@@ -24,7 +24,7 @@ class HomeAlertsBuilder:
                     ),
                     "message": (
                         f"{risk_count} client(s) "
-                        f"nécessitent une attention."
+                        "nécessitent une attention."
                     ),
                 }
             )
@@ -46,9 +46,77 @@ class HomeAlertsBuilder:
                     ),
                     "message": (
                         f"{opportunity_count} client(s) "
-                        f"présentent un potentiel."
+                        "présentent un potentiel."
                     ),
                 }
             )
 
-        return alerts
+        recommendations = len(
+            analysis.get(
+                "recommendations",
+                [],
+            )
+        )
+
+        if recommendations > 5:
+
+            alerts.append(
+                {
+                    "level": "info",
+                    "title": (
+                        "Actions recommandées"
+                    ),
+                    "message": (
+                        f"{recommendations} actions "
+                        "sont proposées par NOVA."
+                    ),
+                }
+            )
+
+        opportunities = len(
+            analysis.get(
+                "opportunities",
+                [],
+            )
+        )
+
+        if opportunities == 0:
+
+            alerts.append(
+                {
+                    "level": "warning",
+                    "title": (
+                        "Pipeline faible"
+                    ),
+                    "message": (
+                        "Aucune opportunité majeure "
+                        "n'est actuellement détectée."
+                    ),
+                }
+            )
+
+        market_risks = (
+            analysis.get(
+                "market_risks",
+                [],
+            )
+        )
+
+        for risk in market_risks[:3]:
+
+            alerts.append(
+                {
+                    "level": "danger",
+                    "title": (
+                        "Risque marché"
+                    ),
+                    "message": (
+                        risk.get(
+                            "message",
+                            "",
+                        )
+                    ),
+                }
+            )
+
+        return alerts[:10]

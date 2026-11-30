@@ -22,6 +22,18 @@ from backend.core.memory.business_memory_populator import (
     BusinessMemoryPopulator,
 )
 
+from backend.core.memory.business_fact_engine import (
+    BusinessFactEngine,
+)
+
+from backend.core.memory.business_fact_pipeline import (
+    BusinessFactPipeline,
+)
+
+from backend.core.memory.business_fact_opportunity_engine import (
+    BusinessFactOpportunityEngine,
+)
+
 from backend.storage.documents.document_intelligence_engine import (
     DocumentIntelligenceEngine,
 )
@@ -33,7 +45,6 @@ class UniversalMemoryBuilderV3:
         self,
         vault_path: str,
     ):
-
         self.vault_path = vault_path
 
         self.document_engine = (
@@ -50,6 +61,18 @@ class UniversalMemoryBuilderV3:
 
         self.memory_populator = (
             BusinessMemoryPopulator()
+        )
+
+        self.business_fact_engine = (
+            BusinessFactEngine()
+        )
+
+        self.business_fact_pipeline = (
+            BusinessFactPipeline()
+        )
+
+        self.business_fact_opportunity_engine = (
+            BusinessFactOpportunityEngine()
         )
 
         self.opportunity_builder = (
@@ -88,6 +111,26 @@ class UniversalMemoryBuilderV3:
             self.memory_populator.populate(
                 memory,
                 entity_registry,
+            )
+        )
+
+        memory = (
+            self.business_fact_engine.process(
+                documents,
+                memory,
+            )
+        )
+
+        fact_registry = (
+            self.business_fact_pipeline.process(
+                documents
+            )
+        )
+
+        memory = (
+            self.business_fact_opportunity_engine.generate(
+                fact_registry,
+                memory,
             )
         )
 

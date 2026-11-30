@@ -12,19 +12,9 @@ class OpportunityMemoryPopulator:
 
         for product in memory.products:
 
-            price = float(
-                product.get(
-                    "price",
-                    0,
-                )
-            )
-
-            if price <= 0:
-                continue
-
             memory.add_opportunity(
                 {
-                    "client": "PROSPECT",
+                    "client": None,
                     "supplier": product.get(
                         "supplier",
                         "",
@@ -33,8 +23,11 @@ class OpportunityMemoryPopulator:
                         "name",
                         "",
                     ),
-                    "revenue": price * 100,
-                    "commission": price * 15,
+                    "source_document": product.get(
+                        "source_document",
+                        "",
+                    ),
+                    "type": "PRODUCT_DISCOVERED",
                 }
             )
 

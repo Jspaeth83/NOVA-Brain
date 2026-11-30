@@ -1,46 +1,103 @@
 class MarketIntelligence:
-    """
-    Intelligence marché NOVA Brain.
 
-    Cette V1 servira de point
-    d'entrée pour toutes les
-    données externes.
-    """
-
-    def get_market_signals(self):
+    def get_market_signals(
+        self,
+    ):
 
         return [
             {
-                "type": "seasonality",
-                "title": "Préparation foires aux vins",
-                "impact": "high",
-                "source": "market",
-            },
-            {
-                "type": "spirits",
-                "title": "Croissance premium gin",
-                "impact": "medium",
-                "source": "market",
-            },
-            {
-                "type": "gms",
-                "title": "Animation GMS à préparer",
-                "impact": "high",
-                "source": "market",
-            },
+                "type": "market",
+                "strength": "medium",
+                "message": (
+                    "Analyse marché disponible."
+                ),
+            }
         ]
 
-    def get_opportunities(self):
+    def get_opportunities(
+        self,
+    ):
 
         return [
             {
-                "priority": "high",
-                "title": "Développer les gammes gin",
-                "reason": "Consommation premium",
-            },
-            {
-                "priority": "high",
-                "title": "Préparer les foires aux vins",
-                "reason": "Saisonnalité",
-            },
+                "title": (
+                    "Opportunité marché détectée"
+                ),
+                "score": 70,
+                "value": 0,
+            }
         ]
+
+    def analyze(
+        self,
+        memory,
+    ) -> dict:
+
+        opportunities = (
+            memory.opportunities
+        )
+
+        suppliers = (
+            memory.suppliers
+        )
+
+        products = (
+            memory.products
+        )
+
+        risks = []
+
+        signals = []
+
+        if len(products) < 10:
+
+            risks.append(
+                {
+                    "type": (
+                        "portfolio_depth"
+                    ),
+                    "severity": "medium",
+                    "message": (
+                        "Catalogue produit limité"
+                    ),
+                }
+            )
+
+        if len(suppliers) < 3:
+
+            risks.append(
+                {
+                    "type": (
+                        "supplier_dependency"
+                    ),
+                    "severity": "high",
+                    "message": (
+                        "Forte dépendance fournisseurs"
+                    ),
+                }
+            )
+
+        if len(opportunities) > 0:
+
+            signals.append(
+                {
+                    "type": (
+                        "commercial_activity"
+                    ),
+                    "strength": "high",
+                    "message": (
+                        "Opportunités commerciales détectées"
+                    ),
+                }
+            )
+
+        return {
+            "signals": signals,
+            "risks": risks,
+            "market_score": (
+                len(signals) * 10
+            )
+            - (
+                len(risks) * 5
+            ),
+        }

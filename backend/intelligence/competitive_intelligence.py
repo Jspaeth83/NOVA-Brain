@@ -1,29 +1,23 @@
 class CompetitiveIntelligence:
 
-    def get_competitive_signals(self):
+    def get_competitive_signals(
+        self,
+        context=None,
+    ):
+        """
+        Les signaux concurrentiels doivent
+        provenir de sources réelles.
 
-        return [
-            {
-                "title": (
-                    "Pression concurrentielle "
-                    "sur les spiritueux premium"
-                ),
-                "impact": "GMS",
-                "importance": "haute",
-            },
-            {
-                "title": (
-                    "Montée des marques locales"
-                ),
-                "impact": "Cavistes",
-                "importance": "moyenne",
-            },
-            {
-                "title": (
-                    "Animations concurrentes "
-                    "dans le réseau CHR"
-                ),
-                "impact": "CHR",
-                "importance": "haute",
-            },
-        ]
+        Sources futures :
+        - LinkedIn
+        - Distillnews
+        - Rayon Boissons
+        - sites fournisseurs
+        - presse spécialisée
+        - veille web
+        - sources configurées par l'utilisateur
+        """
+
+        signals = []
+
+        return signals

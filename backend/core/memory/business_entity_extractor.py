@@ -6,6 +6,10 @@ from backend.core.memory.business_entity_detector import (
     BusinessEntityDetector,
 )
 
+from backend.core.memory.business_entity_type import (
+    BusinessEntityType,
+)
+
 from backend.core.memory.product_ean_extractor import (
     ProductEanExtractor,
 )
@@ -18,7 +22,6 @@ from backend.core.memory.product_packaging_extractor import (
 class BusinessEntityExtractor:
 
     def __init__(self):
-
         self.detector = (
             BusinessEntityDetector()
         )
@@ -56,34 +59,60 @@ class BusinessEntityExtractor:
             )
         )
 
-        entity = BusinessEntity(
-            entity_type=entity_type.value,
-            name=document.record.document,
-            confidence=1.0,
-            source_documents=[
-                document.record.document
-            ],
-            metadata={
-                "document_type": (
-                    entity_type.value
-                ),
-                "extension": (
-                    document.record.extension
-                ),
-                "source_path": (
-                    document.record.path
-                ),
-                "ean_count": len(
-                    eans
-                ),
-                "packaging_count": len(
-                    packagings
-                ),
-            },
+        source_document = (
+            document.record.document
         )
 
-        entities.append(
-            entity
+        supplier = (
+            document.record.supplier
         )
+
+        metadata = {
+            "document_type": (
+                entity_type.value
+            ),
+            "extension": (
+                document.record.extension
+            ),
+            "source_path": (
+                document.record.path
+            ),
+            "ean_count": len(
+                eans
+            ),
+            "packaging_count": len(
+                packagings
+            ),
+        }
+
+        # Entité documentaire
+
+        entities.append(
+            BusinessEntity(
+                entity_type=entity_type.value,
+                name=source_document,
+                confidence=1.0,
+                source_documents=[
+                    source_document
+                ],
+                metadata=metadata,
+            )
+        )
+
+        # Entité fournisseur
+
+        if supplier:
+
+            entities.append(
+                BusinessEntity(
+                    entity_type=BusinessEntityType.SUPPLIER.value,
+                    name=supplier,
+                    confidence=1.0,
+                    source_documents=[
+                        source_document
+                    ],
+                    metadata=metadata,
+                )
+            )
 
         return entities

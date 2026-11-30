@@ -1,30 +1,25 @@
 class WeatherIntelligence:
 
-    def get_weather_signals(self):
+    def get_weather_signals(
+        self,
+        context=None,
+    ):
+        """
+        Les signaux météo doivent provenir
+        de sources réelles.
 
-        return [
-            {
-                "title": (
-                    "Conditions favorables "
-                    "aux terrasses"
-                ),
-                "impact": "CHR",
-                "importance": "haute",
-            },
-            {
-                "title": (
-                    "Hausse probable "
-                    "des ventes rosé"
-                ),
-                "impact": "Cavistes",
-                "importance": "moyenne",
-            },
-            {
-                "title": (
-                    "Opportunité "
-                    "événementielle locale"
-                ),
-                "impact": "CHR",
-                "importance": "haute",
-            },
-        ]
+        Sources futures :
+        - API météo
+        - géolocalisation utilisateur
+        - événements locaux
+        - données historiques
+        - intelligence territoriale NOVA
+
+        Aucun signal météo n'est généré
+        tant qu'aucune source réelle n'est
+        connectée.
+        """
+
+        signals = []
+
+        return signals
