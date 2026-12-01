@@ -8,11 +8,13 @@ import { getBrainAnalysis } from "./services/novaApi";
 import { getOffers } from "./services/offersService";
 
 import DashboardView from "./views/DashboardView";
+import KnowledgeView from "./views/KnowledgeView";
 import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
 import SuppliersView from "./views/SuppliersView";
 
 function App() {
+
   const [view, setView] =
     useState<NavigationView>(
       "dashboard"
@@ -30,8 +32,11 @@ function App() {
     useState(true);
 
   useEffect(() => {
+
     async function load() {
+
       try {
+
         const loadedOffers =
           await getOffers();
 
@@ -40,29 +45,42 @@ function App() {
         );
 
         try {
+
           const result =
             await getBrainAnalysis();
 
           setData(
             result
           );
+
         } catch {
+
           console.log(
             "Backend indisponible"
           );
+
         }
+
       } finally {
+
         setLoading(false);
+
       }
+
     }
 
     load();
+
   }, []);
 
   if (loading) {
+
     return (
+
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+
         <div className="text-center">
+
           <div className="text-5xl font-black text-white mb-4">
             NOVA Brain
           </div>
@@ -70,12 +88,17 @@ function App() {
           <div className="text-blue-400">
             Chargement...
           </div>
+
         </div>
+
       </div>
+
     );
+
   }
 
   return (
+
     <div className="min-h-screen bg-zinc-950 flex">
 
       <aside className="w-72 bg-gradient-to-b from-black via-zinc-950 to-slate-950 text-white border-r border-zinc-800 p-6">
@@ -92,20 +115,14 @@ function App() {
 
           <div className="h-px bg-zinc-800 my-6" />
 
-          <div className="text-xs uppercase tracking-[0.3em] text-blue-400">
-            Système opérationnel
-          </div>
-
         </div>
 
-        <nav className="space-y-3">
+        <nav className="space-y-2">
 
           <SidebarItem
-            icon="🏠"
             label="Centre de Décision"
             active={
-              view ===
-              "dashboard"
+              view === "dashboard"
             }
             onClick={() =>
               setView(
@@ -115,11 +132,21 @@ function App() {
           />
 
           <SidebarItem
-            icon="🚚"
+            label="Connaissances"
+            active={
+              view === "knowledge"
+            }
+            onClick={() =>
+              setView(
+                "knowledge"
+              )
+            }
+          />
+
+          <SidebarItem
             label="Offres"
             active={
-              view ===
-              "offers"
+              view === "offers"
             }
             onClick={() =>
               setView(
@@ -129,11 +156,9 @@ function App() {
           />
 
           <SidebarItem
-            icon="📁"
             label="Import"
             active={
-              view ===
-              "imports"
+              view === "imports"
             }
             onClick={() =>
               setView(
@@ -143,11 +168,9 @@ function App() {
           />
 
           <SidebarItem
-            icon="🏭"
             label="Fournisseurs"
             active={
-              view ===
-              "suppliers"
+              view === "suppliers"
             }
             onClick={() =>
               setView(
@@ -158,40 +181,18 @@ function App() {
 
         </nav>
 
-        <div className="mt-auto pt-10">
-
-          <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-4">
-
-            <div className="text-xs uppercase text-zinc-500 mb-2">
-              État
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500" />
-
-              <span className="text-sm text-zinc-300">
-                En ligne
-              </span>
-            </div>
-
-          </div>
-
-        </div>
-
       </aside>
 
       <main className="flex-1 overflow-y-auto bg-gradient-to-br from-zinc-100 via-slate-100 to-zinc-200 p-8">
 
-        {view ===
-          "dashboard" &&
+        {view === "dashboard" &&
           data && (
             <DashboardView
               data={data}
             />
           )}
 
-        {view ===
-          "dashboard" &&
+        {view === "dashboard" &&
           !data && (
             <div className="max-w-7xl mx-auto">
 
@@ -210,6 +211,10 @@ function App() {
             </div>
           )}
 
+        {view === "knowledge" && (
+          <KnowledgeView />
+        )}
+
         {view === "offers" && (
           <OffersView
             offers={offers}
@@ -227,38 +232,40 @@ function App() {
       </main>
 
     </div>
+
   );
+
 }
 
 function SidebarItem({
-  icon,
   label,
   active,
   onClick,
 }: {
-  icon: string;
   label: string;
   active?: boolean;
   onClick?: () => void;
 }) {
+
   return (
+
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-4 px-5 py-4 rounded-2xl text-left transition-all duration-200 ${
+      className={`w-full px-5 py-4 rounded-2xl text-left transition-all duration-200 ${
         active
           ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-lg"
           : "text-zinc-300 hover:bg-zinc-900 hover:text-white"
       }`}
     >
-      <span className="text-xl">
-        {icon}
-      </span>
 
       <span className="font-medium">
         {label}
       </span>
+
     </button>
+
   );
+
 }
 
 export default App;

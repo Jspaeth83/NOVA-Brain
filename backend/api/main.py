@@ -4,8 +4,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.api.routes.brain import (
     router as brain_router,
 )
+
 from backend.api.routes.import_routes import (
     router as import_router,
+)
+
+from backend.api.routes.offers import (
+    router as offers_router,
+)
+
+from backend.api.routes.suppliers import (
+    router as suppliers_router,
+)
+
+from backend.api.routes.knowledge import (
+    router as knowledge_router,
 )
 
 from backend.core.memory.business_memory import (
@@ -44,6 +57,18 @@ app.include_router(
 
 app.include_router(
     import_router
+)
+
+app.include_router(
+    offers_router
+)
+
+app.include_router(
+    suppliers_router
+)
+
+app.include_router(
+    knowledge_router
 )
 
 memory = BusinessMemory()

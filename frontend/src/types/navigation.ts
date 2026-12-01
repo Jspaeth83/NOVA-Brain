@@ -1,5 +1,6 @@
 export type NavigationView =
-    | "dashboard"
-    | "offers"
-    | "imports"
-    | "suppliers";
+  | "dashboard"
+  | "knowledge"
+  | "offers"
+  | "imports"
+  | "suppliers";

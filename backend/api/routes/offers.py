@@ -1,34 +1,48 @@
 from fastapi import APIRouter
 
+from backend.core.memory.universal_memory_builder_v3 import (
+    UniversalMemoryBuilderV3,
+)
+
 router = APIRouter()
+
+VAULT_PATH = "vault"
 
 
 @router.get("/offers")
 def get_offers():
 
-    return [
-        {
-            "supplier": "GSA",
-            "product": "La Ficelle",
-            "ean13": "3257731715001",
-            "price": 5.5,
-            "currency": "EUR",
-            "status": "active",
-        },
-        {
-            "supplier": "GSA",
-            "product": "La Ficelle MAGNUM",
-            "ean13": "3257731715018",
-            "price": 11.4,
-            "currency": "EUR",
-            "status": "active",
-        },
-        {
-            "supplier": "GSA",
-            "product": "Blanc Premier",
-            "ean13": "3257731637709",
-            "price": 5.9,
-            "currency": "EUR",
-            "status": "active",
-        },
-    ]
+    memory = (
+        UniversalMemoryBuilderV3(
+            VAULT_PATH
+        ).build()
+    )
+
+    offers = []
+
+    for product in memory.products:
+
+        offers.append(
+            {
+                "supplier": product.get(
+                    "supplier",
+                    "",
+                ),
+                "product": product.get(
+                    "name",
+                    "",
+                ),
+                "ean13": product.get(
+                    "ean",
+                    "",
+                ),
+                "price": product.get(
+                    "price",
+                    0,
+                ),
+                "currency": "EUR",
+                "status": "active",
+            }
+        )
+
+    return offers
