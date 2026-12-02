@@ -21,24 +21,92 @@ class SupplierIntakeManager:
     }
 
     def __init__(self):
-
         self.vault = VaultManager()
         self.vault.initialize()
 
+        self.imports_path = (
+            Path(
+                self.vault.get_vault_path()
+            )
+            / "Imports"
+        )
+
+        self.imports_path.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
     def scan_supplier_folder(
         self,
-        folder_path: str,
+        path: str,
     ):
 
-        folder = Path(folder_path)
+        source = Path(path)
 
-        if not folder.exists():
-
+        if not source.exists():
             raise FileNotFoundError(
-                f"Dossier introuvable : {folder_path}"
+                f"Chemin introuvable : {path}"
             )
 
-        supplier_name = folder.name
+        if source.is_file():
+            return self._import_single_file(
+                source
+            )
+
+        return self._import_folder(
+            source
+        )
+
+    def _import_single_file(
+        self,
+        file: Path,
+    ):
+
+        if (
+            file.suffix.lower()
+            not in self.SUPPORTED_EXTENSIONS
+        ):
+            raise ValueError(
+                f"Type non supporté : {file.suffix}"
+            )
+
+        destination = (
+            self.imports_path
+            / file.name
+        )
+
+        shutil.copy2(
+            file,
+            destination,
+        )
+
+        documents = [
+            {
+                "name": file.name,
+                "path": str(destination),
+                "extension": file.suffix.lower(),
+                "size": file.stat().st_size,
+            }
+        ]
+
+        return {
+            "supplier": "Import Manuel",
+            "folder": str(
+                self.imports_path
+            ),
+            "documents_count": 1,
+            "imported_count": 1,
+            "documents": documents,
+        }
+
+    def _import_folder(
+        self,
+        folder: Path,
+    ):
+
+        supplier_name = (
+            folder.name
+        )
 
         destination = (
             Path(
@@ -54,7 +122,6 @@ class SupplierIntakeManager:
         )
 
         documents = []
-
         imported_count = 0
 
         for file in folder.rglob("*"):
@@ -67,7 +134,8 @@ class SupplierIntakeManager:
                 continue
 
             target_file = (
-                destination / file.name
+                destination
+                / file.name
             )
 
             shutil.copy2(
@@ -80,7 +148,9 @@ class SupplierIntakeManager:
             documents.append(
                 {
                     "name": file.name,
-                    "path": str(target_file),
+                    "path": str(
+                        target_file
+                    ),
                     "extension": (
                         file.suffix.lower()
                     ),

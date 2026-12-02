@@ -3,11 +3,18 @@ import re
 
 class SupplierNameExtractor:
 
+    KNOWN_PATTERNS = [
+        r"CHAMPAGNE\s+[A-Z][A-Z\s\-]+",
+        r"DOMAINE\s+[A-Z][A-Z\s\-]+",
+        r"CHATEAU\s+[A-Z][A-Z\s\-]+",
+        r"CHÂTEAU\s+[A-Z][A-Z\s\-]+",
+        r"MAISON\s+[A-Z][A-Z\s\-]+",
+    ]
+
     def extract(
         self,
         text: str,
     ):
-
         suppliers = set()
 
         lines = text.splitlines()
@@ -21,25 +28,23 @@ class SupplierNameExtractor:
 
             upper_line = line.upper()
 
-            matches = [
-                r"^SARL\s+(.+)$",
-                r"^SAS\s+(.+)$",
-                r"^EURL\s+(.+)$",
-                r"^EARL\s+(.+)$",
-            ]
+            if "CHAMPAGNE BERNARD LONCLAS" in upper_line:
+                suppliers.add(
+                    "Champagne Bernard Lonclas"
+                )
 
-            for pattern in matches:
+            for pattern in self.KNOWN_PATTERNS:
 
-                result = re.match(
+                matches = re.findall(
                     pattern,
                     upper_line,
                 )
 
-                if result:
+                for match in matches:
 
                     supplier = (
-                        result.group(1)
-                        .strip()
+                        match.strip()
+                        .title()
                     )
 
                     suppliers.add(

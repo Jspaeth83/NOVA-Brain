@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+
 from pydantic import BaseModel
 
 from backend.storage.vault.supplier_intake_manager import (
@@ -35,7 +36,6 @@ def scan_supplier_folder(
         )
     )
 
-    # force reconstruction mémoire
     memory = (
         UniversalMemoryBuilderV3(
             VAULT_PATH
@@ -44,11 +44,18 @@ def scan_supplier_folder(
 
     return {
         "success": True,
-        "supplier": result["supplier"],
-        "folder": result["folder"],
-        "documents_count": result["documents_count"],
-        "documents": result["documents"],
-
+        "supplier": result[
+            "supplier"
+        ],
+        "folder": result[
+            "folder"
+        ],
+        "documents_count": result[
+            "documents_count"
+        ],
+        "documents": result[
+            "documents"
+        ],
         "memory": {
             "clients": len(
                 memory.clients
@@ -68,5 +75,10 @@ def scan_supplier_folder(
             "invoices": len(
                 memory.invoices
             ),
+            "opportunities": len(
+                memory.opportunities
+            ),
+            "revenue": memory.total_revenue,
+            "commission": memory.total_commission,
         },
     }

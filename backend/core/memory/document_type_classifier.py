@@ -7,57 +7,194 @@ class DocumentTypeClassifier:
 
         upper_text = text.upper()
 
+        score = {
+            "SUPPLIER": 0,
+            "PRICE_LIST": 0,
+            "ORDER": 0,
+            "COMMISSION_REPORT": 0,
+            "SALES_REPORT": 0,
+            "CLIENT_MATRIX": 0,
+            "CONTRACT": 0,
+            "OFFER": 0,
+            "CRM_EXPORT": 0,
+            "UNKNOWN": 0,
+        }
+
+        #
+        # FOURNISSEURS
+        #
+
         supplier_keywords = [
+            "DOMAINE",
+            "DOMAINES",
+            "CHATEAU",
+            "CHÂTEAU",
+            "MAISON",
+            "DISTILLERY",
+            "DISTILLING",
+            "EARL",
             "SARL",
             "SAS",
             "EURL",
-            "EARL",
-            "DISTILLERY",
-            "DISTILLING",
-            "DOMAINES",
-            "DOMAINE",
-            "CHATEAU",
-            "MAISON",
         ]
 
         for keyword in supplier_keywords:
-
             if keyword in upper_text:
-                return "SUPPLIER"
+                score["SUPPLIER"] += 1
+
+        #
+        # TARIFS / CATALOGUES
+        #
+
+        price_keywords = [
+            "TARIF",
+            "PRIX",
+            "PVC",
+            "HT",
+            "TTC",
+            "CATALOGUE",
+            "CUVÉE",
+            "CUVEE",
+            "EAN",
+        ]
+
+        for keyword in price_keywords:
+            if keyword in upper_text:
+                score["PRICE_LIST"] += 1
+
+        #
+        # COMMANDES
+        #
+
+        if "BON DE COMMANDE" in upper_text:
+            score["ORDER"] += 10
+
+        if "COMMANDE" in upper_text:
+            score["ORDER"] += 5
+
+        if "DATE DE COMMANDE" in upper_text:
+            score["ORDER"] += 10
+
+        #
+        # CONTRATS
+        #
+
+        if "CONTRAT" in upper_text:
+            score["CONTRACT"] += 10
+
+        if "MANDAT" in upper_text:
+            score["CONTRACT"] += 5
+
+        #
+        # OFFRES
+        #
+
+        if "OFFRE" in upper_text:
+            score["OFFER"] += 5
+
+        if "PROMOTION" in upper_text:
+            score["OFFER"] += 5
+
+        #
+        # RAPPORT COMMISSIONS
+        #
+
+        commission_signals = [
+            "COMMISSION",
+            "COMMISSIONS",
+            "TAUX DE COMMISSION",
+            "COMMISSION (€)",
+            "COMMISSION (%)",
+        ]
+
+        for signal in commission_signals:
+            if signal in upper_text:
+                score["COMMISSION_REPORT"] += 3
+
+        #
+        # RAPPORT COMMERCIAL
+        #
+
+        sales_signals = [
+            "CLIENT",
+            "FOURNISSEUR",
+            "CA BRUT",
+            "CHIFFRE D’AFFAIRES",
+            "CHIFFRE D'AFFAIRES",
+            "CA CUMULÉ",
+            "CA CUMULE",
+            "OBJECTIF",
+            "PILOTAGE COMMERCIAL",
+        ]
+
+        for signal in sales_signals:
+            if signal in upper_text:
+                score["SALES_REPORT"] += 2
+
+        #
+        # MATRICE CLIENTS
+        #
 
         if (
-            "TARIF" in upper_text
-            or "PRIX" in upper_text
-            or "PVC" in upper_text
-            or "HT" in upper_text
-            or "TTC" in upper_text
+            "CLIENTS ACTIFS" in upper_text
+            and "TOTAL CA" in upper_text
         ):
-            return "PRICE_LIST"
+            score["CLIENT_MATRIX"] += 20
 
-        if (
-            "BON DE COMMANDE" in upper_text
-            or "COMMANDE" in upper_text
-        ):
-            return "ORDER"
+        #
+        # EXPORT CRM
+        #
 
-        if (
-            "COMMISSION"
-            in upper_text
-        ):
-            return "COMMISSION"
+        crm_signals = [
+            "CLIENT",
+            "CONTACT",
+            "TÉLÉPHONE",
+            "TELEPHONE",
+            "EMAIL",
+            "@",
+        ]
 
-        if (
-            "CONTRAT"
-            in upper_text
-        ):
-            return "CONTRACT"
+        crm_hits = 0
 
-        if (
-            "OFFRE"
-            in upper_text
-            or "PROMOTION"
-            in upper_text
-        ):
-            return "OFFER"
+        for signal in crm_signals:
+            if signal in upper_text:
+                crm_hits += 1
 
-        return "UNKNOWN"
+        if crm_hits >= 4:
+            score["CRM_EXPORT"] += crm_hits
+
+        #
+        # TABLEAU COMMERCIAL STRUCTURÉ
+        #
+
+        commercial_columns = [
+            "CLIENT",
+            "FOURNISSEUR",
+            "CA BRUT",
+            "COMMISSION",
+        ]
+
+        column_count = 0
+
+        for column in commercial_columns:
+            if column in upper_text:
+                column_count += 1
+
+        if column_count >= 3:
+            score["SALES_REPORT"] += 25
+
+        #
+        # CHOIX FINAL
+        #
+
+        best_type = "UNKNOWN"
+        best_score = 0
+
+        for document_type, value in score.items():
+
+            if value > best_score:
+
+                best_score = value
+                best_type = document_type
+
+        return best_type

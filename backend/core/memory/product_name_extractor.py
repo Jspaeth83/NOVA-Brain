@@ -1,15 +1,15 @@
+import re
+
+
 class ProductNameExtractor:
 
     BLACKLIST = {
-        "VINS ROUGES",
-        "VINS ROSES",
-        "VINS ROSÉS",
-        "VINS BLANCS",
-        "MILLESIMES",
-        "MILLÉSIMES",
-        "TARIF",
         "TARIFS",
-        "GOÛTS ET SAVEURS D'AUJOURD'HUI",
+        "TARIF",
+        "PRIX",
+        "PRIX UNITAIRE HT",
+        "VOLUME",
+        "TARIFS PROFESSIONNELS",
     }
 
     def extract(
@@ -19,12 +19,13 @@ class ProductNameExtractor:
 
         names = []
 
-        for raw_line in text.splitlines():
+        lines = [
+            line.strip()
+            for line in text.splitlines()
+            if line.strip()
+        ]
 
-            line = raw_line.strip()
-
-            if not line:
-                continue
+        for line in lines:
 
             upper = line.upper()
 
@@ -34,41 +35,43 @@ class ProductNameExtractor:
             if "€" in line:
                 continue
 
-            if "@" in line:
+            if "HT" in upper:
                 continue
 
-            if len(line) < 4:
+            if re.fullmatch(
+                r"[\d\s,\.]+",
+                line,
+            ):
                 continue
 
-            if line.isupper() and len(line) > 50:
+            if len(line) < 3:
                 continue
 
             if any(
                 keyword in upper
                 for keyword in [
                     "TARIF",
-                    "FRANCO",
-                    "BOUTEILLES",
+                    "PRIX",
+                    "VOLUME",
                     "TEL",
                     "MAIL",
                     "WWW",
                     "HTTP",
+                    "JANVIER",
+                    "2026",
                 ]
             ):
                 continue
 
-            if any(
-                char.isdigit()
-                for char in line
-            ):
+            if len(line) > 80:
                 continue
 
             names.append(
-                line
+                line.title()
             )
 
-        return list(
-            dict.fromkeys(
-                names
-            )
+        names = list(
+            dict.fromkeys(names)
         )
+
+        return names

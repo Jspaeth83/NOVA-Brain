@@ -15,11 +15,27 @@ class UniversalMemoryPopulator:
         registry: DocumentEntityRegistry,
     ) -> BusinessMemory:
 
+        for client in registry.clients:
+
+            memory.add_client(
+                {
+                    "name": client,
+                }
+            )
+
         for supplier in registry.suppliers:
 
             memory.add_supplier(
                 {
                     "name": supplier,
+                }
+            )
+
+        for product in registry.products:
+
+            memory.add_product(
+                {
+                    "name": product,
                 }
             )
 
