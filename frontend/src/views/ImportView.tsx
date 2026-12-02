@@ -5,6 +5,8 @@ import {
   type ImportResult,
 } from "../services/importsService";
 
+import { open } from "@tauri-apps/plugin-dialog";
+
 export default function ImportView() {
 
   const [folderPath, setFolderPath] =
@@ -21,20 +23,57 @@ export default function ImportView() {
       null
     );
 
+  async function handleBrowse() {
+
+    try {
+
+      const selected =
+        await open({
+          directory: true,
+          multiple: false,
+        });
+
+      if (
+        typeof selected ===
+        "string"
+      ) {
+
+        setFolderPath(
+          selected
+        );
+
+      }
+
+    } catch (
+      error
+    ) {
+
+      console.error(
+        error
+      );
+
+    }
+
+  }
+
   async function handleScan() {
 
-    if (!folderPath.trim()) {
+    if (
+      !folderPath.trim()
+    ) {
 
       setError(
-        "Veuillez saisir un chemin de dossier."
+        "Veuillez sélectionner un dossier."
       );
 
       return;
+
     }
 
     try {
 
       setLoading(true);
+
       setError("");
 
       const response =
@@ -71,9 +110,9 @@ export default function ImportView() {
         </h1>
 
         <p className="text-xl text-zinc-300 max-w-4xl">
-          Importez un dossier métier.
+          Sélectionnez un dossier métier.
           NOVA analysera automatiquement
-          les documents et construira sa
+          son contenu et construira sa
           mémoire commerciale.
         </p>
 
@@ -81,33 +120,38 @@ export default function ImportView() {
 
       <div className="bg-white rounded-3xl p-8 shadow-lg">
 
-        <div className="mb-8">
+        <label className="block font-semibold mb-3">
 
-          <label className="block font-semibold mb-3">
+          Dossier à analyser
 
-            Chemin du dossier
+        </label>
 
-          </label>
+        <div className="flex gap-4 mb-8">
 
           <input
             type="text"
             value={folderPath}
-            onChange={(e) =>
-              setFolderPath(
-                e.target.value
-              )
-            }
-            placeholder="D:\NOVA\Suppliers\Nom du fournisseur"
-            className="w-full border border-zinc-300 rounded-2xl px-5 py-4 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            readOnly
+            className="flex-1 border border-zinc-300 rounded-2xl px-5 py-4 bg-zinc-50"
           />
+
+          <button
+
+            onClick={
+              handleBrowse
+            }
+
+            className="px-6 py-4 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition"
+
+          >
+
+            Parcourir...
+
+          </button>
 
         </div>
 
         <div className="border-2 border-dashed border-zinc-300 rounded-3xl p-16 text-center">
-
-          <div className="text-6xl mb-6">
-            📂
-          </div>
 
           <h2 className="text-3xl font-bold mb-4">
             Analyse documentaire
@@ -115,10 +159,9 @@ export default function ImportView() {
 
           <p className="text-zinc-500 max-w-2xl mx-auto mb-8">
             Catalogues, tarifs,
-            contrats, PDF,
-            Excel, Word,
-            documentations fournisseurs
-            et documents métier.
+            PDF, Excel, Word,
+            contrats et documents
+            fournisseurs.
           </p>
 
           <button
@@ -137,7 +180,7 @@ export default function ImportView() {
 
             {loading
               ? "Analyse en cours..."
-              : "Analyser le dossier"}
+              : "Analyser"}
 
           </button>
 
@@ -145,7 +188,7 @@ export default function ImportView() {
 
         {error && (
 
-          <div className="mt-6 bg-red-50 border border-red-200 text-red-600 rounded-2xl p-5">
+          <div className="mt-6 p-5 rounded-2xl bg-red-50 border border-red-200 text-red-600">
 
             {error}
 
@@ -162,7 +205,9 @@ export default function ImportView() {
           <div className="bg-green-50 border border-green-200 rounded-3xl p-8">
 
             <h2 className="text-2xl font-bold mb-4">
+
               Analyse terminée
+
             </h2>
 
             <div className="grid md:grid-cols-2 gap-4">
@@ -195,89 +240,9 @@ export default function ImportView() {
 
           </div>
 
-          <div className="bg-white rounded-3xl p-8 shadow-lg">
-
-            <h2 className="text-2xl font-bold mb-6">
-              Documents détectés
-            </h2>
-
-            <div className="space-y-3">
-
-              {result.documents.map(
-                (
-                  document,
-                  index
-                ) => (
-
-                  <div
-                    key={index}
-                    className="border border-zinc-200 rounded-2xl p-4"
-                  >
-
-                    <div className="font-semibold">
-                      {document.name}
-                    </div>
-
-                    <div className="text-sm text-zinc-500">
-                      {document.extension}
-                    </div>
-
-                  </div>
-
-                )
-              )}
-
-            </div>
-
-          </div>
-
         </div>
 
       )}
-
-      <div className="bg-zinc-900 text-white rounded-3xl p-10">
-
-        <h2 className="text-2xl font-bold mb-6">
-          Ce que NOVA fera automatiquement
-        </h2>
-
-        <div className="grid md:grid-cols-2 gap-4 text-zinc-300">
-
-          <div>
-            • Lecture des PDF
-          </div>
-
-          <div>
-            • Lecture des fichiers Excel
-          </div>
-
-          <div>
-            • Lecture des documents Word
-          </div>
-
-          <div>
-            • Identification des fournisseurs
-          </div>
-
-          <div>
-            • Détection des produits
-          </div>
-
-          <div>
-            • Détection des prix
-          </div>
-
-          <div>
-            • Construction de la mémoire
-          </div>
-
-          <div>
-            • Enrichissement de la connaissance
-          </div>
-
-        </div>
-
-      </div>
 
     </div>
 
