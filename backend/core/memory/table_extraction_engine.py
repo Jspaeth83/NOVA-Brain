@@ -1,24 +1,17 @@
 """
 Moteur d'extraction de tableaux generique.
 
-Aucun nom de client, fournisseur ou produit n'est connu a l'avance.
-Le role d'une colonne est deduit du SENS de son en-tete, puis
-confirme par la forme de ses valeurs.
+Le role d'une colonne est deduit du SENS de son en-tete, jamais
+d'un nom propre.
 
-Fonctionne sur toute source tabulaire :
-
-    - feuille Excel (liste de listes)
-    - tableau extrait d'un PDF
-    - tableau extrait d'un Word
-    - fichier CSV
+Fonctionne sur toute source tabulaire : Excel, CSV, tableau
+reconstruit depuis un PDF ou un Word.
 
 Garde-fous :
 
-    - une ligne sans client, sans fournisseur ET sans produit est
-      ignoree (lignes vides, lignes de mois seules) ;
-    - une ligne de totaux ("Total ...") est ignoree ;
-    - un tableau croise (clients en lignes, fournisseurs en
-      colonnes) n'est pas traite comme une liste de ventes.
+    - ligne sans client, sans fournisseur ET sans produit : ignoree
+    - ligne de totaux ("Total ...") : ignoree
+    - tableau croise sans colonne d'identite : ecarte
 """
 
 import re
@@ -80,11 +73,31 @@ class TableExtractionEngine:
             "tarif ht",
         ),
         "commission": (
+            "commission (\u20ac)",
+            "commission (eur)",
+            "commissions (\u20ac)",
             "commission",
             "commissions",
             "remise",
             "ristourne",
             "marge",
+        ),
+        "commission_manual": (
+            "commission manuelle",
+            "commission manuel",
+            "correction commission",
+        ),
+        "commission_paid": (
+            "commissions payees",
+            "commissions pay\u00e9es",
+            "commission payee",
+            "commission pay\u00e9e",
+            "paye",
+            "pay\u00e9",
+            "regle",
+            "r\u00e9gl\u00e9",
+            "encaisse",
+            "encaiss\u00e9",
         ),
         "commission_rate": (
             "commission (%)",
@@ -151,6 +164,23 @@ class TableExtractionEngine:
         ),
     }
 
+    #
+    # Ordre de reconnaissance : les roles les plus specifiques
+    # d'abord, pour que "Commission (\u20ac)" ne soit pas pris pour
+    # "Commission (%)", ni "Commissions Pay\u00e9es" pour "Commission".
+    #
+
+    PRIORITY = (
+        "commission_manual",
+        "commission_paid",
+        "commission_rate",
+        "commission",
+        "order_date",
+        "period",
+        "price",
+        "revenue",
+    )
+
     MIN_LABEL_LENGTH = 2
 
     TOTAL_MARKERS = (
@@ -178,10 +208,6 @@ class TableExtractionEngine:
 
         self.is_cross_table = False
 
-    #
-    # --------------------------------------------------
-    # Normalisation
-
     def normalize(
         self,
         value: Any,
@@ -207,10 +233,6 @@ class TableExtractionEngine:
             " ",
             text,
         ).strip()
-
-    #
-    # --------------------------------------------------
-    # Detection d'en-tete
 
     def _looks_like_header(
         self,
@@ -303,10 +325,6 @@ class TableExtractionEngine:
 
         return best_index
 
-    #
-    # --------------------------------------------------
-    # Role des colonnes
-
     def _map_columns(
         self,
         header: List[Any],
@@ -319,15 +337,27 @@ class TableExtractionEngine:
 
         mapping: Dict[str, int] = {}
 
-        ordered_roles = sorted(
-            self.COLUMN_ROLES.items(),
-            key=lambda item: max(
-                len(a) for a in item[1]
-            ),
-            reverse=True,
-        )
+        taken = set()
 
-        for role, aliases in ordered_roles:
+        #
+        # 1. correspondance exacte, roles prioritaires d'abord
+        #
+
+        ordered = [
+            role
+            for role in self.PRIORITY
+            if role in self.COLUMN_ROLES
+        ]
+
+        ordered += [
+            role
+            for role in self.COLUMN_ROLES
+            if role not in ordered
+        ]
+
+        for role in ordered:
+
+            aliases = self.COLUMN_ROLES[role]
 
             for alias in sorted(
                 aliases,
@@ -341,24 +371,30 @@ class TableExtractionEngine:
                     normalized
                 ):
 
-                    if not cell:
+                    if not cell or index in taken:
                         continue
 
-                    if role in mapping:
-                        break
-
                     if cell == wanted:
+
                         mapping[role] = index
+
+                        taken.add(index)
+
+                        break
 
                 if role in mapping:
                     break
 
-        for role, aliases in ordered_roles:
+        #
+        # 2. correspondance partielle pour les roles manquants
+        #
+
+        for role in ordered:
 
             if role in mapping:
                 continue
 
-            taken = set(mapping.values())
+            aliases = self.COLUMN_ROLES[role]
 
             for alias in sorted(
                 aliases,
@@ -387,10 +423,6 @@ class TableExtractionEngine:
                     break
 
         return mapping
-
-    #
-    # --------------------------------------------------
-    # Valeurs
 
     def _to_float(
         self,
@@ -558,10 +590,6 @@ class TableExtractionEngine:
 
         return text
 
-    #
-    # --------------------------------------------------
-    # Analyse d'une source
-
     def analyze(
         self,
         matrix: List[List[Any]],
@@ -592,12 +620,6 @@ class TableExtractionEngine:
 
         if not mapping:
             return []
-
-        #
-        # Tableau croise : aucun role d'identite reconnu mais
-        # plusieurs colonnes de montants. C'est une matrice
-        # clients x fournisseurs, pas une liste de ventes.
-        #
 
         has_identity_column = (
             "client" in mapping
@@ -696,6 +718,14 @@ class TableExtractionEngine:
             cell("commission_rate")
         )
 
+        manual = self._to_float(
+            cell("commission_manual")
+        )
+
+        paid_raw = cell("commission_paid")
+
+        paid = self._to_float(paid_raw)
+
         price = self._to_float(cell("price"))
 
         quantity = self._to_float(
@@ -743,6 +773,11 @@ class TableExtractionEngine:
             "revenue": revenue,
             "commission": commission,
             "commission_rate": rate,
+            "commission_manual": manual,
+            "commission_paid": paid,
+            "commission_paid_flag": (
+                paid is not None and paid == 1
+            ),
             "price": price,
             "quantity": quantity,
             "period": period,
