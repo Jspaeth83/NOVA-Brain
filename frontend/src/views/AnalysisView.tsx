@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { RefreshResult } from "../types/diagnostics";
 
@@ -76,12 +77,14 @@ export default function AnalysisView() {
       <Card title="Chiffres lus">
         <Row label="Chiffre d'affaires" value={money(result.revenue)} />
         <Row label="Commissions" value={money(result.commission)} />
+
         {result.reference_sheet && (
           <Row
             label="Feuille de reference"
             value={result.reference_sheet}
           />
         )}
+
         <Row
           label="Rapprochements declares"
           value={String(result.aliases_declared)}
@@ -100,9 +103,7 @@ export default function AnalysisView() {
               key={index}
               className="py-3 border-b border-zinc-100"
             >
-              <div className="font-medium">
-                {origin.document}
-              </div>
+              <div className="font-medium">{origin.document}</div>
 
               <div className="text-sm text-zinc-500">
                 Fournisseur :{" "}
@@ -179,8 +180,7 @@ export default function AnalysisView() {
             >
               <span className="font-semibold">{pair.alias}</span>
               {" ~ "}
-              <span>{pair.canonical}</span>
-              {" "}
+              <span>{pair.canonical}</span>{" "}
               <span className="text-zinc-400">
                 ({pair.ratio}
                 {pair.blocked_by ? ` - ${pair.blocked_by}` : ""})
@@ -256,11 +256,12 @@ function Card({
   children,
 }: {
   title: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="bg-white rounded-3xl p-8 shadow-sm">
       <h2 className="text-2xl font-bold mb-4">{title}</h2>
+
       {children}
     </div>
   );
@@ -276,6 +277,7 @@ function Row({
   return (
     <div className="flex justify-between py-3 border-b border-zinc-100">
       <span className="text-zinc-500">{label}</span>
+
       <span className="font-semibold">{value}</span>
     </div>
   );
@@ -291,6 +293,7 @@ function Stat({
   return (
     <div className="bg-white rounded-3xl p-6 shadow-sm">
       <div className="text-zinc-500 text-sm">{title}</div>
+
       <div className="text-3xl font-black mt-2">{value}</div>
     </div>
   );

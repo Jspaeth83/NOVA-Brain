@@ -13,6 +13,7 @@ import {
 
 import DashboardView from "./views/DashboardView";
 import ActionsView from "./views/ActionsView";
+import AnalysisView from "./views/AnalysisView";
 import KnowledgeView from "./views/KnowledgeView";
 import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
@@ -65,7 +66,8 @@ function App() {
       setStatus(
         `${result.sales} ligne(s) de vente, ` +
           `${result.clients} client(s), ` +
-          `${result.suppliers} fournisseur(s).`,
+          `${result.suppliers} fournisseur(s), ` +
+          `${result.products} produit(s).`,
       );
 
       setReloadKey((value) => value + 1);
@@ -108,6 +110,12 @@ function App() {
             label="Plan d'action"
             active={view === "actions"}
             onClick={() => setView("actions")}
+          />
+
+          <SidebarItem
+            label="Analyse"
+            active={view === "analysis"}
+            onClick={() => setView("analysis")}
           />
 
           <SidebarItem
@@ -174,6 +182,10 @@ function App() {
 
         {view === "actions" && (
           <ActionsView key={reloadKey} />
+        )}
+
+        {view === "analysis" && (
+          <AnalysisView key={reloadKey} />
         )}
 
         {view === "knowledge" && (
