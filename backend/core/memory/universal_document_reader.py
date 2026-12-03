@@ -9,11 +9,13 @@ Un seul chemin pour tous les formats :
     Word   -> idem
     TXT    -> idem
 
-Deux lectures complementaires sur les documents texte :
+ORIGINE DU DOCUMENT :
 
-    1. les tableaux (colonnes alignees) -> ventes et produits ;
-    2. les tarifs (libelle + prix en fin de ligne, fournisseur en
-       titre de section) -> produits.
+    Le fournisseur vient du CHEMIN (dossier Suppliers/Nom/...) ou,
+    a defaut, de l'EN-TETE du document (email, nom connu).
+
+    Les titres de section internes deviennent des MAISONS
+    rattachees a ce fournisseur, jamais des fournisseurs distincts.
 
 Un document fait uniquement d'images est SIGNALE, jamais ignore
 en silence : NOVA explique pourquoi il ne peut pas le lire.
@@ -26,6 +28,9 @@ from typing import List
 
 from backend.core.memory.business_memory import (
     BusinessMemory,
+)
+from backend.core.memory.document_origin_resolver import (
+    DocumentOriginResolver,
 )
 from backend.core.memory.price_list_reader import (
     PriceListReader,
@@ -69,6 +74,8 @@ class UniversalDocumentReader:
 
         self.prices = PriceListReader()
 
+        self.origin = DocumentOriginResolver()
+
         self.inspector = (
             UnreadableDocumentDetector()
         )
@@ -85,11 +92,15 @@ class UniversalDocumentReader:
             Dict[str, Any]
         ] = []
 
+        self.origins: List[
+            Dict[str, Any]
+        ] = []
+
         self.reference_sheet = ""
 
     #
     # --------------------------------------------------
-    # Excel : lecture puis selection de la feuille
+    # Excel
 
     def _excel_sheets(
         self,
@@ -278,7 +289,23 @@ class UniversalDocumentReader:
         memory: BusinessMemory,
         path: Path,
         content: str,
+        known_suppliers=None,
     ) -> None:
+
+        origin = self.origin.resolve(
+            path,
+            content or "",
+            known_suppliers,
+        )
+
+        self.origins.append(
+            {
+                "document": path.name,
+                "supplier": origin["supplier"],
+                "house": origin["house"],
+                "source": origin["source"],
+            }
+        )
 
         #
         # 1. tableaux reconstruits
@@ -295,6 +322,16 @@ class UniversalDocumentReader:
                 str(path),
             )
 
+            for row in rows:
+
+                if (
+                    not row.get("supplier")
+                    and origin["supplier"]
+                ):
+                    row["supplier"] = (
+                        origin["supplier"]
+                    )
+
             self._consume(
                 memory,
                 rows,
@@ -310,6 +347,8 @@ class UniversalDocumentReader:
         price_rows = self.prices.read(
             content or "",
             str(path),
+            supplier=origin["supplier"],
+            supplier_source=origin["source"],
         )
 
         if price_rows:
@@ -337,14 +376,11 @@ class UniversalDocumentReader:
                         "product",
                         "price",
                         "supplier",
+                        "house",
                     ],
                     "rows": added,
                 }
             )
-
-        #
-        # 3. document illisible ?
-        #
 
         info = self.inspector.inspect(
             path,
@@ -363,12 +399,13 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Construction de la memoire
+    # Construction
 
     def build_into(
         self,
         memory: BusinessMemory,
         documents,
+        known_suppliers=None,
     ) -> Dict[str, int]:
 
         for document in documents or []:
@@ -452,6 +489,7 @@ class UniversalDocumentReader:
                     memory,
                     path,
                     document.content or "",
+                    known_suppliers,
                 )
 
                 continue
