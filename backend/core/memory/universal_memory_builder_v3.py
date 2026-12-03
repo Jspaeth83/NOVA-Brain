@@ -105,6 +105,10 @@ class UniversalMemoryBuilderV3:
 
         self.documents_read = []
 
+        self.sheets_skipped = []
+
+        self.reference_sheet = ""
+
         self.portfolio = Portfolio(vault_path)
 
     #
@@ -195,8 +199,14 @@ class UniversalMemoryBuilderV3:
 
         registry.add_counts(counts)
 
-        mapping, pending = registry.resolve_all(
-            names
+        #
+        # Regime des LIEUX : clients et fournisseurs. Jamais le
+        # garde-fou produit, qui n'a pas de sens sur un nom de
+        # societe.
+        #
+
+        mapping, pending = (
+            registry.resolve_places(names)
         )
 
         self.pending_merges = pending
@@ -308,19 +318,53 @@ class UniversalMemoryBuilderV3:
 
         self.reader.report = []
 
+        self.reader.origins = []
+
+        self.reader.merges = []
+
+        self.reader.unreadable = []
+
+        known = [
+            item.get("name", "")
+            for item in memory.suppliers
+        ]
+
         result = self.reader.build_into(
             memory,
             documents,
+            known_suppliers=[
+                name
+                for name in known
+                if name
+            ],
         )
 
         self.excel_errors = list(
             self.reader.errors
         )
 
-        self.documents_read = [
-            entry
-            for entry in self.reader.report
-        ]
+        self.documents_read = list(
+            self.reader.report
+        )
+
+        self.reference_sheet = (
+            self.reader.reference_sheet
+        )
+
+        self.sheets_skipped = list(
+            self.reader.sheet_decisions
+        )
+
+        for origin in self.reader.origins:
+
+            if origin["supplier"]:
+
+                self.excel_errors.append(
+                    "Origine : "
+                    f"{origin['document']} "
+                    f"-> {origin['supplier']} "
+                    f"({origin['source']})"
+                )
 
         print(
             "[LECTURE]",
@@ -339,10 +383,9 @@ class UniversalMemoryBuilderV3:
                 "   ",
                 entry["document"],
                 "|",
-                f"lignes={entry['rows']}",
+                entry.get("kind", ""),
                 "|",
-                "colonnes=",
-                ",".join(entry["roles"]),
+                f"lignes={entry['rows']}",
             )
 
     def build(
@@ -393,7 +436,7 @@ class UniversalMemoryBuilderV3:
         )
 
         #
-        # Rapprochement des noms
+        # Rapprochement des noms de lieux
         #
 
         self._apply_registry(
@@ -424,10 +467,6 @@ class UniversalMemoryBuilderV3:
                 memory,
             )
         )
-
-        #
-        # Produits issus du pipeline dedie
-        #
 
         for product in (
             product_registry.all()
