@@ -1,86 +1,363 @@
+"""
+Plan d'action commercial quotidien.
+
+C'est la couche qui repond a : "Que dois-je faire aujourd'hui ?"
+
+Il transforme les detections reelles (opportunites, risques) en
+actions datees, priorisees, argumentees, avec un gain estime.
+
+Aucune action n'est produite sans donnee reelle a l'appui.
+"""
+
+from datetime import date
+from datetime import timedelta
+from typing import Any
+from typing import Dict
+from typing import List
+from typing import Optional
+
+
 class ActionPlanner:
 
-    def build_actions(
+    HIGH_IMPACT = 3000.0
+
+    MEDIUM_IMPACT = 1000.0
+
+    def build(
         self,
-        scored_customers,
-    ):
+        opportunities,
+        risks,
+        reference: Optional[date] = None,
+        portfolio=None,
+    ) -> Dict[str, Any]:
 
-        actions = []
+        today = reference or date.today()
 
-        for customer in scored_customers:
+        actions: List[Dict[str, Any]] = []
 
-            score = customer.get(
-                "score",
-                0,
-            )
+        for risk in risks or []:
 
-            days_since = customer.get(
-                "days_since",
-                0,
-            )
-
-            action = None
-
-            if (
-                days_since > 75
-                and score >= 30
-            ):
-
-                action = {
-                    "priority": "Haute",
-                    "client": customer[
-                        "client"
-                    ],
-                    "title": (
-                        "Relance client"
-                    ),
-                    "reason": (
-                        f"{days_since} jours "
-                        f"sans commande"
-                    ),
-                    "impact": round(
-                        customer[
-                            "revenue"
-                        ] * 0.15,
-                        2,
-                    ),
-                }
-
-            elif (
-                days_since > 45
-                and score >= 40
-            ):
-
-                action = {
-                    "priority": "Moyenne",
-                    "client": customer[
-                        "client"
-                    ],
-                    "title": (
-                        "Suivi commercial"
-                    ),
-                    "reason": (
-                        f"{days_since} jours "
-                        f"sans commande"
-                    ),
-                    "impact": round(
-                        customer[
-                            "revenue"
-                        ] * 0.10,
-                        2,
-                    ),
-                }
+            action = self._from_risk(risk, today, portfolio)
 
             if action:
-                actions.append(
-                    action
-                )
+                actions.append(action)
+
+        for opportunity in opportunities or []:
+
+            action = self._from_opportunity(
+                opportunity,
+                today,
+                portfolio,
+            )
+
+            if action:
+                actions.append(action)
 
         actions.sort(
-            key=lambda x: x[
-                "impact"
-            ],
+            key=lambda item: item["score"],
             reverse=True,
         )
 
-        return actions
+        for index, action in enumerate(actions, start=1):
+
+            action["rank"] = index
+
+        week = actions[:5]
+
+        return {
+            "week": {
+                "label": (
+                    "Semaine du "
+                    f"{today.strftime('%d/%m/%Y')}"
+                ),
+                "actions": week,
+                "count": len(week),
+            },
+            "all_actions": actions,
+            "total_actions": len(actions),
+            "priority_count": len(
+                [
+                    item
+                    for item in actions
+                    if item["priority"] == "haute"
+                ]
+            ),
+            "estimated_potential": round(
+                sum(
+                    item["potential"]
+                    for item in week
+                ),
+                2,
+            ),
+        }
+
+    def _in_portfolio(self, name, portfolio):
+
+        if not name or portfolio is None:
+            return False
+
+        return name in portfolio.map()
+
+    def _from_risk(self, risk, today, portfolio=None):
+
+        risk_type = risk.get("type", "")
+
+        severity = risk.get("severity", "eleve")
+
+        revenue = float(risk.get("revenue", 0) or 0)
+
+        if risk_type == "inactive_client":
+
+            months = risk.get("months_inactive", 0)
+
+            return self._action(
+                kind="visite",
+                target=risk.get("client", ""),
+                target_type="client",
+                title=(
+                    "Relancer "
+                    f"{risk.get('client', '')}"
+                ),
+                why=risk.get("detail", ""),
+                gesture=(
+                    "Appeler puis programmer une"
+                    " visite : aucun contact depuis "
+                    f"{months} mois."
+                ),
+                argument=self._argument_for(risk, "client"),
+                potential=revenue * 0.20,
+                priority=(
+                    "haute"
+                    if severity == "critique"
+                    else "moyenne"
+                ),
+                due=today + timedelta(days=3),
+            )
+
+        if risk_type == "supplier_dependency":
+
+            share = float(risk.get("share", 0) or 0)
+
+            supplier = risk.get("supplier", "")
+
+            return self._action(
+                kind="diversification",
+                target=supplier,
+                target_type="supplier",
+                title=(
+                    "Reduire la dependance a "
+                    f"{supplier}"
+                ),
+                why=risk.get("detail", ""),
+                gesture=(
+                    "Identifier deux fournisseurs"
+                    " alternatifs et leur demander"
+                    " une offre comparative."
+                ),
+                argument=self._argument_for(
+                    risk,
+                    "supplier",
+                ),
+                potential=revenue * 0.05,
+                priority=(
+                    "haute"
+                    if share >= 40
+                    or self._in_portfolio(
+                        supplier,
+                        portfolio,
+                    )
+                    else "moyenne"
+                ),
+                due=today + timedelta(days=7),
+            )
+
+        if risk_type == "client_concentration":
+
+            return self._action(
+                kind="fidelisation",
+                target=risk.get("client", ""),
+                target_type="client",
+                title=(
+                    "Securiser "
+                    f"{risk.get('client', '')}"
+                ),
+                why=risk.get("detail", ""),
+                gesture=(
+                    "Proposer un engagement annuel"
+                    " pour stabiliser cette part du CA."
+                ),
+                argument=self._argument_for(risk, "client"),
+                potential=revenue * 0.08,
+                priority="haute",
+                due=today + timedelta(days=10),
+            )
+
+        return None
+
+    def _from_opportunity(
+        self,
+        opportunity,
+        today,
+        portfolio=None,
+    ):
+
+        kind = opportunity.get("type", "")
+
+        impact = float(
+            opportunity.get("impact", 0) or 0
+        )
+
+        if kind == "supplier_growth":
+
+            growth = opportunity.get("growth", 0)
+
+            supplier = opportunity.get("supplier", "")
+
+            return self._action(
+                kind="developpement",
+                target=supplier,
+                target_type="supplier",
+                title=f"Capitaliser sur {supplier}",
+                why=opportunity.get("detail", ""),
+                gesture=(
+                    "Negocier des conditions et"
+                    " un volume pour accompagner"
+                    f" la croissance de {growth:.0f} %."
+                ),
+                argument=self._argument_for(
+                    opportunity,
+                    "supplier",
+                ),
+                potential=impact,
+                priority=(
+                    "haute"
+                    if self._in_portfolio(
+                        supplier,
+                        portfolio,
+                    )
+                    or impact >= self.HIGH_IMPACT
+                    else "moyenne"
+                ),
+                due=today + timedelta(days=5),
+            )
+
+        if kind == "client_potential":
+
+            return self._action(
+                kind="developpement",
+                target=opportunity.get("client", ""),
+                target_type="client",
+                title=(
+                    "Developper "
+                    f"{opportunity.get('client', '')}"
+                ),
+                why=opportunity.get("detail", ""),
+                gesture=(
+                    "Proposer les references non"
+                    " encore achetees par ce client."
+                ),
+                argument=self._argument_for(
+                    opportunity,
+                    "client",
+                ),
+                potential=impact,
+                priority=(
+                    "haute"
+                    if impact >= self.HIGH_IMPACT
+                    else "moyenne"
+                ),
+                due=today + timedelta(days=7),
+            )
+
+        if kind in (
+            "supplier_single_client",
+            "client_mono_supplier",
+        ):
+
+            return self._action(
+                kind="diversification",
+                target=opportunity.get("client", ""),
+                target_type="client",
+                title=opportunity.get("title", ""),
+                why=opportunity.get("detail", ""),
+                gesture=(
+                    "Presenter le catalogue complet"
+                    " pour elargir la relation."
+                ),
+                argument=self._argument_for(
+                    opportunity,
+                    "client",
+                ),
+                potential=impact,
+                priority=(
+                    "moyenne"
+                    if impact >= self.MEDIUM_IMPACT
+                    else "basse"
+                ),
+                due=today + timedelta(days=14),
+            )
+
+        return None
+
+    def _action(
+        self,
+        kind,
+        target,
+        target_type,
+        title,
+        why,
+        gesture,
+        argument,
+        potential,
+        priority,
+        due,
+    ):
+
+        score = potential
+
+        if priority == "haute":
+            score += 10000
+
+        elif priority == "moyenne":
+            score += 5000
+
+        return {
+            "kind": kind,
+            "target": target,
+            "target_type": target_type,
+            "title": title,
+            "why": why,
+            "gesture": gesture,
+            "argument": argument,
+            "potential": round(potential, 2),
+            "priority": priority,
+            "due": due.isoformat(),
+            "due_label": due.strftime("%d/%m/%Y"),
+            "score": round(score, 2),
+        }
+
+    def _argument_for(self, item, target_type):
+
+        revenue = float(item.get("revenue", 0) or 0)
+
+        share = float(item.get("share", 0) or 0)
+
+        if target_type == "client":
+
+            if share > 0:
+
+                return (
+                    "Ce client pese "
+                    f"{share:.1f} % du CA "
+                    f"({revenue:,.2f} EUR)."
+                )
+
+            return (
+                "CA concerne : "
+                f"{revenue:,.2f} EUR."
+            )
+
+        return (
+            "CA fournisseur : "
+            f"{revenue:,.2f} EUR."
+        )

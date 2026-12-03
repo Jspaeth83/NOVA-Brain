@@ -1,0 +1,12 @@
+{
+    "suppliers": [
+        {
+            "name": "Remplacer par le nom exact du fournisseur",
+            "role": "represente",
+            "priority": 1,
+            "brands": [
+                "Remplacer par la marque que tu portes"
+            ]
+        }
+    ]
+}
