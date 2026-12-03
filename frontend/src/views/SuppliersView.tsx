@@ -1,17 +1,46 @@
 import { useEffect, useState } from "react";
 
-import type { Supplier } from "../types/supplier";
+import type { SupplierRecord } from "../types/supplierRecord";
+
 import { getSuppliers } from "../services/suppliersService";
 
 export default function SuppliersView() {
 
-  const [suppliers, setSuppliers] =
-    useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState<
+    SupplierRecord[]
+  >([]);
+
+  const [error, setError] = useState("");
 
   useEffect(() => {
 
+    let active = true;
+
     getSuppliers()
-      .then(setSuppliers);
+      .then((value) => {
+
+        if (active) {
+          setSuppliers(value);
+        }
+
+      })
+      .catch((cause) => {
+
+        if (active) {
+
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Backend injoignable",
+          );
+
+        }
+
+      });
+
+    return () => {
+      active = false;
+    };
 
   }, []);
 
@@ -28,13 +57,12 @@ export default function SuppliersView() {
           </h1>
 
           <h2 className="text-3xl font-bold mb-6">
-            Aucun fournisseur identifié.
+            Aucun fournisseur identifie.
           </h2>
 
           <p className="text-xl text-zinc-300">
-            Commencez par importer un premier dossier métier.
-            NOVA détectera automatiquement les fournisseurs
-            et construira sa base de connaissances.
+            {error ||
+              "Commencez par importer un premier dossier metier. NOVA detectera automatiquement les fournisseurs."}
           </p>
 
         </div>
@@ -56,23 +84,21 @@ export default function SuppliersView() {
         </h1>
 
         <p className="text-zinc-300">
-          Fournisseurs identifiés dans la mémoire NOVA.
+          Fournisseurs identifies et CA associe.
         </p>
 
       </div>
 
       <div className="grid xl:grid-cols-3 lg:grid-cols-2 gap-6">
 
-        {suppliers.map(
-          (supplier) => (
+        {suppliers.map((supplier) => (
 
-            <SupplierCard
-              key={supplier.name}
-              supplier={supplier}
-            />
+          <SupplierCard
+            key={supplier.name}
+            supplier={supplier}
+          />
 
-          )
-        )}
+        ))}
 
       </div>
 
@@ -85,7 +111,7 @@ export default function SuppliersView() {
 function SupplierCard({
   supplier,
 }: {
-  supplier: Supplier;
+  supplier: SupplierRecord;
 }) {
 
   return (
@@ -98,13 +124,27 @@ function SupplierCard({
           {supplier.name}
         </h2>
 
+        <div className="text-zinc-500 text-sm mt-2">
+          {supplier.revenue.toLocaleString("fr-FR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}{" "}
+          EUR - {supplier.share.toFixed(1)} % du CA
+        </div>
+
       </div>
 
       <div className="grid grid-cols-2 gap-4">
 
         <MetricTile
-          title="Documents"
-          value={supplier.documents}
+          title="Commission"
+          value={supplier.commission.toLocaleString(
+            "fr-FR",
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            },
+          )}
         />
 
         <MetricTile
@@ -135,7 +175,7 @@ function MetricTile({
   value,
 }: {
   title: string;
-  value: number;
+  value: number | string;
 }) {
 
   return (
@@ -146,7 +186,7 @@ function MetricTile({
         {title}
       </div>
 
-      <div className="text-2xl font-black">
+      <div className="text-xl font-black">
         {value}
       </div>
 

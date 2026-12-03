@@ -5,28 +5,64 @@ import type { KnowledgeSummary } from "../types/knowledge";
 import { getKnowledgeSummary } from "../services/knowledgeService";
 
 export default function KnowledgeView() {
+
   const [summary, setSummary] =
-    useState<KnowledgeSummary | null>(
-      null
-    );
+    useState<KnowledgeSummary | null>(null);
+
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    getKnowledgeSummary().then(
-      setSummary
-    );
+
+    let active = true;
+
+    getKnowledgeSummary()
+      .then((value) => {
+
+        if (active) {
+          setSummary(value);
+        }
+
+      })
+      .catch((cause) => {
+
+        if (active) {
+
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Backend injoignable",
+          );
+
+        }
+
+      });
+
+    return () => {
+      active = false;
+    };
+
   }, []);
 
   if (!summary) {
+
     return (
+
       <div className="max-w-7xl mx-auto">
+
         <div className="bg-white rounded-3xl p-8 shadow-sm">
-          Chargement...
+
+          {error || "Chargement..."}
+
         </div>
+
       </div>
+
     );
+
   }
 
   return (
+
     <div className="max-w-7xl mx-auto space-y-8">
 
       <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
@@ -36,7 +72,7 @@ export default function KnowledgeView() {
         </h1>
 
         <p className="text-zinc-300">
-          Ce que NOVA Brain connaît actuellement.
+          Ce que NOVA Brain connait actuellement.
         </p>
 
       </div>
@@ -49,8 +85,8 @@ export default function KnowledgeView() {
         />
 
         <KnowledgeCard
-          title="Documents"
-          value={summary.documents}
+          title="Clients"
+          value={summary.clients}
         />
 
         <KnowledgeCard
@@ -59,13 +95,14 @@ export default function KnowledgeView() {
         />
 
         <KnowledgeCard
-          title="Offres"
-          value={summary.offers}
+          title="Lignes de vente"
+          value={summary.sales}
         />
 
         <KnowledgeCard
-          title="Contacts"
-          value={summary.contacts}
+          title="Commissions"
+          value={summary.commission}
+          money
         />
 
       </div>
@@ -73,21 +110,31 @@ export default function KnowledgeView() {
       <div className="bg-white rounded-3xl p-8 shadow-sm">
 
         <h2 className="text-2xl font-bold mb-6">
-          Mémoire NOVA
+          Memoire NOVA
         </h2>
 
         <div className="space-y-4 text-zinc-600">
 
           <p>
-            NOVA construit automatiquement sa connaissance à partir
-            des documents importés.
+            CA reel identifie :
+            {" "}
+            <span className="font-semibold text-zinc-900">
+              {summary.revenue.toLocaleString(
+                "fr-FR",
+                {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                },
+              )}{" "}
+              EUR
+            </span>
           </p>
 
           <p>
-            Les fournisseurs, produits, offres,
-            contacts et documents détectés deviennent
-            progressivement une mémoire exploitable
-            par le moteur d'analyse.
+            NOVA construit automatiquement sa
+            connaissance a partir des documents
+            importes (clients, fournisseurs,
+            CA, commissions).
           </p>
 
         </div>
@@ -95,27 +142,40 @@ export default function KnowledgeView() {
       </div>
 
     </div>
+
   );
+
 }
 
 function KnowledgeCard({
   title,
   value,
+  money,
 }: {
   title: string;
   value: number;
+  money?: boolean;
 }) {
+
   return (
+
     <div className="bg-white rounded-3xl p-6 shadow-sm hover:shadow-lg transition">
 
       <div className="text-zinc-500 text-sm">
         {title}
       </div>
 
-      <div className="text-4xl font-black mt-3">
-        {value}
+      <div className="text-3xl font-black mt-3">
+        {money
+          ? value.toLocaleString("fr-FR", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })
+          : value}
       </div>
 
     </div>
+
   );
+
 }

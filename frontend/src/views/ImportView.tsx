@@ -7,7 +7,12 @@ import {
 
 import { open } from "@tauri-apps/plugin-dialog";
 
-export default function ImportView() {
+export default function ImportView({
+  onImported,
+}: {
+  onImported?: () => void;
+}) {
+
   const [selectedPath, setSelectedPath] =
     useState("");
 
@@ -18,206 +23,254 @@ export default function ImportView() {
     useState("");
 
   const [result, setResult] =
-    useState<ImportResult | null>(
-      null,
-    );
+    useState<ImportResult | null>(null);
 
-  async function handleBrowseFolder() {
+  async function browse(
+    directory: boolean,
+  ) {
+
     try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-      });
 
-      if (
-        typeof selected === "string"
-      ) {
-        setSelectedPath(selected);
-      }
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  async function handleBrowseFile() {
-    try {
       const selected = await open({
-        directory: false,
+        directory,
         multiple: false,
-        filters: [
-          {
-            name: "Documents",
-            extensions: [
-              "pdf",
-              "xlsx",
-              "xls",
-              "doc",
-              "docx",
-              "csv",
-              "txt",
-              "eml",
-              "msg",
-              "ppt",
-              "pptx",
+        filters: directory
+          ? undefined
+          : [
+              {
+                name: "Documents",
+                extensions: [
+                  "pdf",
+                  "xlsx",
+                  "xls",
+                  "xlsm",
+                  "docx",
+                  "csv",
+                  "txt",
+                ],
+              },
             ],
-          },
-        ],
       });
 
-      if (
-        typeof selected === "string"
-      ) {
+      if (typeof selected === "string") {
         setSelectedPath(selected);
       }
-    } catch (error) {
-      console.error(error);
+
+    } catch (cause) {
+
+      console.error(cause);
+
     }
+
   }
 
   async function handleScan() {
-    if (
-      !selectedPath.trim()
-    ) {
+
+    if (!selectedPath.trim()) {
+
       setError(
-        "Veuillez sélectionner un fichier ou un dossier.",
+        "Veuillez selectionner un fichier ou un dossier.",
       );
+
       return;
+
     }
 
     try {
+
       setLoading(true);
       setError("");
 
-      const response =
-        await scanFolder(
-          selectedPath,
-        );
+      const response = await scanFolder(
+        selectedPath,
+      );
 
       setResult(response);
-    } catch {
+
+      if (onImported) {
+        onImported();
+      }
+
+    } catch (cause) {
+
       setError(
-        "Impossible d'analyser la sélection.",
+        cause instanceof Error
+          ? cause.message
+          : "Impossible d'analyser la selection.",
       );
+
     } finally {
+
       setLoading(false);
+
     }
+
   }
 
   return (
+
     <div className="max-w-7xl mx-auto space-y-8">
+
       <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-12 shadow-2xl">
+
         <h1 className="text-5xl font-black mb-6">
           Import
         </h1>
 
         <p className="text-xl text-zinc-300 max-w-4xl">
-          Sélectionnez un document
-          métier ou un dossier complet.
-          NOVA analysera
-          automatiquement son contenu
-          et enrichira sa mémoire.
+          Selectionnez un document metier ou un
+          dossier complet. NOVA analysera
+          automatiquement son contenu et enrichira
+          sa memoire.
         </p>
+
       </div>
 
       <div className="bg-white rounded-3xl p-8 shadow-lg">
+
         <label className="block font-semibold mb-3">
-          Fichier ou dossier à
-          analyser
+          Fichier ou dossier a analyser
         </label>
 
-        <div className="flex gap-4 mb-6">
-          <input
-            type="text"
-            value={selectedPath}
-            readOnly
-            className="flex-1 border border-zinc-300 rounded-2xl px-5 py-4 bg-zinc-50"
-          />
-        </div>
+        <input
+          type="text"
+          value={selectedPath}
+          readOnly
+          placeholder="Aucune selection"
+          className="w-full border border-zinc-300 rounded-2xl px-5 py-4 bg-zinc-50 mb-6"
+        />
 
         <div className="flex flex-wrap gap-4 mb-8">
+
           <button
-            onClick={
-              handleBrowseFile
-            }
+            onClick={() => browse(false)}
             className="px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition"
           >
             Importer un fichier
           </button>
 
           <button
-            onClick={
-              handleBrowseFolder
-            }
+            onClick={() => browse(true)}
             className="px-6 py-4 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition"
           >
             Importer un dossier
           </button>
-        </div>
-
-        <div className="border-2 border-dashed border-zinc-300 rounded-3xl p-16 text-center">
-          <h2 className="text-3xl font-bold mb-4">
-            Analyse documentaire
-          </h2>
-
-          <p className="text-zinc-500 max-w-2xl mx-auto mb-8">
-            PDF, Excel, Word,
-            catalogues, tarifs,
-            contrats, commandes,
-            factures et documents
-            fournisseurs.
-          </p>
 
           <button
             onClick={handleScan}
             disabled={loading}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-8 py-4 rounded-2xl transition disabled:opacity-50"
+            className="px-6 py-4 rounded-2xl bg-green-600 text-white hover:bg-green-700 transition disabled:opacity-50"
           >
             {loading
               ? "Analyse en cours..."
               : "Analyser"}
           </button>
+
         </div>
 
         {error && (
-          <div className="mt-6 p-5 rounded-2xl bg-red-50 border border-red-200 text-red-600">
+          <div className="p-5 rounded-2xl bg-red-50 border border-red-200 text-red-600">
             {error}
           </div>
         )}
+
       </div>
 
       {result && (
-        <div className="space-y-6">
-          <div className="bg-green-50 border border-green-200 rounded-3xl p-8">
-            <h2 className="text-2xl font-bold mb-4">
-              Analyse terminée
-            </h2>
 
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <div className="text-sm text-zinc-500">
-                  Fournisseur
-                </div>
+        <div className="bg-green-50 border border-green-200 rounded-3xl p-8">
 
-                <div className="font-semibold">
-                  {result.supplier}
-                </div>
-              </div>
+          <h2 className="text-2xl font-bold mb-6">
+            Analyse terminee
+          </h2>
 
-              <div>
-                <div className="text-sm text-zinc-500">
-                  Documents détectés
-                </div>
+          <div className="grid md:grid-cols-3 gap-6">
 
-                <div className="font-semibold">
-                  {
-                    result.documents_count
-                  }
-                </div>
-              </div>
-            </div>
+            <Info
+              label="Fournisseur"
+              value={result.supplier}
+            />
+
+            <Info
+              label="Documents detectes"
+              value={String(
+                result.documents_count,
+              )}
+            />
+
+            <Info
+              label="Dossier"
+              value={result.folder}
+            />
+
           </div>
+
+          {result.memory && (
+
+            <div className="grid md:grid-cols-4 gap-6 mt-8">
+
+              <Info
+                label="Clients"
+                value={String(
+                  result.memory.clients,
+                )}
+              />
+
+              <Info
+                label="Fournisseurs"
+                value={String(
+                  result.memory.suppliers,
+                )}
+              />
+
+              <Info
+                label="CA"
+                value={`${result.memory.revenue} EUR`}
+              />
+
+              <Info
+                label="Commissions"
+                value={
+                  `${result.memory.commission} EUR`
+                }
+              />
+
+            </div>
+
+          )}
+
         </div>
+
       )}
+
     </div>
+
   );
+
+}
+
+function Info({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+
+  return (
+
+    <div>
+
+      <div className="text-sm text-zinc-500">
+        {label}
+      </div>
+
+      <div className="font-semibold break-all">
+        {value}
+      </div>
+
+    </div>
+
+  );
+
 }
