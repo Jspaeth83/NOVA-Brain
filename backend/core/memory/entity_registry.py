@@ -9,17 +9,22 @@ Deux mecanismes :
 
 1. les alias declares par l'utilisateur (colonne "Saisie / alias"
    vers colonne "Fournisseur standard" du classeur) ;
-2. une normalisation automatique (casse, accents, ponctuation)
-   completee par une distance d'edition pour les fautes de frappe.
+2. un rapprochement automatique par normalisation (casse, accents,
+   ponctuation, espaces) puis distance d'edition, pour les fautes de
+   frappe du type LECLERC SAINT LOUIS / LECLERC SAINTT LOUIS.
 
-Regle anti-boucle : quand deux libelles se ressemblent autant dans
-un sens que dans l'autre (LECLERC SAINT LOUIS / LECLERC SAINTT
-LOUIS), c'est le LIBELLE LE PLUS FREQUENT dans les documents qui
-fait reference. L'autre devient son alias. Le resultat ne depend
-donc pas de l'ordre de lecture.
+Choix du nom de reference, dans cet ordre :
 
-Le referentiel n'invente jamais un rapprochement : au doute, il
-conserve les deux libelles et signale la paire a valider.
+    1. le libelle le plus frequent dans les documents ;
+    2. a frequence egale, celui qui n'a pas de lettre doublee
+       (SAINT est plus juste que SAINTT) ;
+    3. a egalite encore, le plus court.
+
+Le resultat ne depend donc jamais de l'ordre de lecture, et une
+faute de frappe ne devient pas le nom officiel par accident.
+
+Aucune fusion de lignes de vente : seuls les libelles sont
+rapproches.
 """
 
 import unicodedata
@@ -31,9 +36,9 @@ from typing import Tuple
 
 class EntityRegistry:
 
-    AUTO_MERGE_RATIO = 0.94
+    AUTO_MERGE_RATIO = 0.92
 
-    REVIEW_RATIO = 0.86
+    REVIEW_RATIO = 0.84
 
     def __init__(self):
 
@@ -45,13 +50,16 @@ class EntityRegistry:
 
         self.counts: Dict[str, int] = {}
 
+        self.reviewed: List[Dict[str, Any]] = []
+
     #
     # --------------------------------------------------
     # Frequences
-    # --------------------------------------------------
-    #
 
-    def add_counts(self, counts: Dict[str, int]) -> None:
+    def add_counts(
+        self,
+        counts: Dict[str, int],
+    ) -> None:
 
         for name, count in (counts or {}).items():
 
@@ -70,7 +78,6 @@ class EntityRegistry:
     #
     # --------------------------------------------------
     # Alias declares
-    #
 
     def declare_alias(
         self,
@@ -108,7 +115,11 @@ class EntityRegistry:
             ).strip()
 
             canonical = str(
-                row.get(canonical_key, "") or ""
+                row.get(
+                    canonical_key,
+                    "",
+                )
+                or ""
             ).strip()
 
             if not alias or not canonical:
@@ -129,16 +140,21 @@ class EntityRegistry:
     #
     # --------------------------------------------------
     # Normalisation
-    #
 
-    def normalize(self, value: Any) -> str:
+    def normalize(
+        self,
+        value: Any,
+    ) -> str:
 
         if value is None:
             return ""
 
         text = str(value).strip().upper()
 
-        text = unicodedata.normalize("NFKD", text)
+        text = unicodedata.normalize(
+            "NFKD",
+            text,
+        )
 
         text = "".join(
             c for c in text
@@ -167,10 +183,29 @@ class EntityRegistry:
 
         return "".join(parts).strip()
 
+    def _has_double_letter(
+        self,
+        name: str,
+    ) -> bool:
+
+        text = self.normalize(name)
+
+        for index in range(
+            len(text) - 1
+        ):
+
+            if (
+                text[index]
+                == text[index + 1]
+                and text[index].isalpha()
+            ):
+                return True
+
+        return False
+
     #
     # --------------------------------------------------
     # Similarite
-    #
 
     def similarity(
         self,
@@ -207,7 +242,9 @@ class EntityRegistry:
         if not right:
             return len(left)
 
-        previous = list(range(len(right) + 1))
+        previous = list(
+            range(len(right) + 1)
+        )
 
         for i, lc in enumerate(left, 1):
 
@@ -232,9 +269,11 @@ class EntityRegistry:
     #
     # --------------------------------------------------
     # Resolution
-    #
 
-    def resolve(self, value: Any) -> str:
+    def resolve(
+        self,
+        value: Any,
+    ) -> str:
 
         name = str(value or "").strip()
 
@@ -257,25 +296,38 @@ class EntityRegistry:
         """
         Renvoie (reference, alias).
 
-        A frequence egale, c'est le libelle le plus long qui fait
-        reference : un nom complet est plus explicite qu'une
-        abreviation, et le choix reste deterministe.
+        1. le plus frequent ;
+        2. puis celui sans lettre doublee ;
+        3. puis le plus court.
         """
 
         left_count = self.frequency(left)
 
         right_count = self.frequency(right)
 
-        if left_count > right_count:
+        if left_count != right_count:
 
-            return left, right
-
-        if right_count > left_count:
+            if left_count > right_count:
+                return left, right
 
             return right, left
 
-        if len(left) >= len(right):
+        left_double = self._has_double_letter(
+            left
+        )
 
+        right_double = self._has_double_letter(
+            right
+        )
+
+        if left_double != right_double:
+
+            if not left_double:
+                return left, right
+
+            return right, left
+
+        if len(left) <= len(right):
             return left, right
 
         return right, left
@@ -324,6 +376,8 @@ class EntityRegistry:
 
             return mapping, []
 
+        groups: Dict[str, List[str]] = {}
+
         for name in unique:
 
             key = self.normalize(name)
@@ -337,7 +391,10 @@ class EntityRegistry:
 
             for candidate in known:
 
-                if self.normalize(candidate) == key:
+                if (
+                    self.normalize(candidate)
+                    == key
+                ):
                     continue
 
                 ratio = self.similarity(
@@ -361,7 +418,10 @@ class EntityRegistry:
                     best,
                 )
 
-                self.declare_alias(alias, reference)
+                self.declare_alias(
+                    alias,
+                    reference,
+                )
 
                 mapping[name] = reference
 
@@ -369,6 +429,11 @@ class EntityRegistry:
 
                 if reference not in known:
                     known.append(reference)
+
+                groups.setdefault(
+                    reference,
+                    [],
+                ).append(alias)
 
             elif best_ratio >= self.REVIEW_RATIO:
 
@@ -382,5 +447,16 @@ class EntityRegistry:
                         ),
                     }
                 )
+
+        self.reviewed = [
+            {
+                "reference": reference,
+                "aliases": aliases,
+            }
+            for reference, aliases in (
+                sorted(groups.items())
+            )
+            if aliases
+        ]
 
         return mapping, self.pending
