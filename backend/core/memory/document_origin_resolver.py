@@ -1,30 +1,31 @@
 """
 Origine d'un document : fournisseur et maison.
 
-Le chemin est la source de verite, mais une arborescence reelle
-ne nomme pas toujours le fournisseur au premier niveau :
+Le chemin est la source de verite, et la correspondance passe par
+le REFERENTIEL de l'utilisateur, jamais par une liste codee en
+dur.
+
+Exemple reel :
 
     OneDrive/Fournisseurs/GMS/Go\u00fbts et Saveurs d'Aujourd'hui/
              Tarifs/Vins/Bourgogne/Burgondie 2026.pdf
 
-Ici le fournisseur est GSA, ecrit "Go\u00fbts et Saveurs
-d'Aujourd'hui" au troisieme niveau. Coder "GMS = GSA" serait une
-exception propre a un seul utilisateur.
+L'utilisateur a declare dans son classeur :
+
+    GOUTS ET SAVEURS D'AUJOURD'HUI -> GSA
+
+Le registre reconnait donc ce dossier comme GSA, malgre
+l'apostrophe et les accents.
 
 Regle appliquee :
 
-    1. on parcourt TOUS les dossiers du chemin, du plus profond
-       au plus haut ;
-    2. chacun est confronte au referentiel de l'utilisateur
-       (les alias declares dans son classeur), puis aux
-       fournisseurs deja connus ;
+    1. on parcourt les dossiers du plus profond au plus haut ;
+    2. chacun est confronte au REFERENTIEL (alias declares),
+       puis aux fournisseurs deja connus ;
     3. le premier qui correspond devient le fournisseur ;
-    4. les dossiers situes SOUS lui deviennent la maison ;
+    4. les dossiers sous lui deviennent la maison ;
     5. a defaut, l'en-tete du document est interroge ;
     6. les dossiers techniques ne sont jamais un fournisseur.
-
-C'est le referentiel de l'utilisateur qui tranche, pas une liste
-codee en dur. Aucun nom propre n'entre dans ce module.
 """
 
 import re
@@ -77,6 +78,7 @@ class DocumentOriginResolver:
         "territory",
         "followsources",
         "intelligencecache",
+        "gms",
     )
 
     EMAIL = re.compile(
@@ -132,99 +134,6 @@ class DocumentOriginResolver:
 
         return name
 
-    #
-    # --------------------------------------------------
-    # Reference : alias declares + fournisseurs connus
-
-    def _reference(
-        self,
-        registry=None,
-        known_suppliers=None,
-    ) -> Dict[str, str]:
-
-        reference: Dict[str, str] = {}
-
-        if known_suppliers:
-
-            for name in known_suppliers:
-
-                if not name:
-                    continue
-
-                reference[
-                    self._normalize(name)
-                ] = name
-
-        if registry is not None:
-
-            for key, canonical in (
-                registry.aliases.items()
-            ):
-
-                reference.setdefault(
-                    key,
-                    canonical,
-                )
-
-        return reference
-
-    def _match(
-        self,
-        folder: str,
-        reference: Dict[str, str],
-    ) -> str:
-
-        """
-        Confronte un dossier au referentiel.
-
-        Correspondance exacte d'abord, puis inclusion : le dossier
-        "Go\u00fbts et Saveurs d'Aujourd'hui" correspond a l'alias
-        "GOUTS ET SAVEURS D AUJOURD HUI".
-        """
-
-        if not folder or not reference:
-            return ""
-
-        key = self._normalize(folder)
-
-        if not key:
-            return ""
-
-        if key in reference:
-
-            return reference[key]
-
-        #
-        # Inclusion, du plus long alias au plus court, pour eviter
-        # qu'un alias court ne masque un alias precis.
-        #
-
-        for length in sorted(
-            {
-                len(candidate)
-                for candidate in reference
-                if len(candidate) >= 4
-            },
-            reverse=True,
-        ):
-
-            for candidate, canonical in (
-                reference.items()
-            ):
-
-                if len(candidate) != length:
-                    continue
-
-                if candidate in key:
-
-                    return canonical
-
-        return ""
-
-    #
-    # --------------------------------------------------
-    # Chemin
-
     def from_path(
         self,
         path: Any,
@@ -256,14 +165,19 @@ class DocumentOriginResolver:
 
             return empty
 
-        reference = self._reference(
-            registry,
-            known_suppliers,
-        )
+        known = {}
+
+        for name in known_suppliers or []:
+
+            if not name:
+                continue
+
+            known[
+                self._normalize(name)
+            ] = name
 
         #
-        # 1. On cherche, du plus profond au plus haut, un dossier
-        #    qui corresponde au referentiel.
+        # 1. du plus profond au plus haut, via le referentiel
         #
 
         for position in range(
@@ -282,18 +196,39 @@ class DocumentOriginResolver:
             if not cleaned:
                 continue
 
-            supplier = self._match(
-                cleaned,
-                reference,
-            )
+            supplier = ""
+
+            if registry is not None:
+
+                supplier = registry.resolve_folder(
+                    cleaned
+                )
+
+            if not supplier:
+
+                key = self._normalize(cleaned)
+
+                if key in known:
+
+                    supplier = known[key]
+
+                else:
+
+                    for candidate, name in (
+                        known.items()
+                    ):
+
+                        if (
+                            len(candidate) >= 4
+                            and candidate in key
+                        ):
+
+                            supplier = name
+
+                            break
 
             if not supplier:
                 continue
-
-            #
-            # La maison est le premier dossier non technique
-            # situe SOUS le fournisseur.
-            #
 
             house = ""
 
@@ -321,9 +256,8 @@ class DocumentOriginResolver:
             }
 
         #
-        # 2. Aucune correspondance : si un dossier racine de
-        #    fournisseurs existe, on prend le premier sous-dossier
-        #    non technique, faute de mieux.
+        # 2. a defaut, premier sous-dossier d'un dossier racine
+        #    de fournisseurs
         #
 
         for position, part in enumerate(
@@ -364,10 +298,6 @@ class DocumentOriginResolver:
 
         return empty
 
-    #
-    # --------------------------------------------------
-    # En-tete du document
-
     def from_content(
         self,
         content: str,
@@ -387,22 +317,35 @@ class DocumentOriginResolver:
 
             return empty
 
-        reference = self._reference(
-            registry,
-            known_suppliers,
-        )
+        known = {}
 
-        if not reference:
+        for name in known_suppliers or []:
+
+            if not name:
+                continue
+
+            known[
+                self._normalize(name)
+            ] = name
+
+        if registry is not None:
+
+            for key, canonical in (
+                registry.aliases.items()
+            ):
+
+                known.setdefault(
+                    key,
+                    canonical,
+                )
+
+        if not known:
 
             return empty
 
         head = "\n".join(
             content.splitlines()[:25]
         )
-
-        #
-        # 1. email de l'en-tete, rapproche du nom du fournisseur
-        #
 
         email = self.EMAIL.search(head)
 
@@ -413,7 +356,7 @@ class DocumentOriginResolver:
             ).replace(" ", "")
 
             for key, canonical in (
-                reference.items()
+                known.items()
             ):
 
                 token = key.replace(
@@ -429,10 +372,6 @@ class DocumentOriginResolver:
                         "source": "email",
                     }
 
-        #
-        # 2. nom connu present dans l'en-tete, le plus long
-        #
-
         normalized_head = self._normalize(
             head
         )
@@ -441,9 +380,7 @@ class DocumentOriginResolver:
 
         best_length = 0
 
-        for key, canonical in (
-            reference.items()
-        ):
+        for key, canonical in known.items():
 
             if len(key) < 3:
                 continue
@@ -466,10 +403,6 @@ class DocumentOriginResolver:
             }
 
         return empty
-
-    #
-    # --------------------------------------------------
-    # Resolution complete
 
     def resolve(
         self,

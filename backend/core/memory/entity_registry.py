@@ -1,31 +1,24 @@
 """
-Referentiel de rapprochement des noms.
+Registre de rapprochement des noms.
 
-DEUX REGIMES, et deux methodes SEPAREES, parce qu'un meme seuil
-ne peut pas servir aux deux cas :
+Regime des LIEUX (clients, fournisseurs, maisons) :
 
-    resolve_places()   -> clients, fournisseurs, maisons
-        Un lieu ne se distingue jamais par un millesime ni une
-        contenance. "CAVE D'AZE" et "Cave d'Azé" sont la meme
-        maison : similarite 1.0 apres normalisation, fusion sure.
-        Seuil : 0.92.
+    - normalisation (casse, accents, ponctuation) ;
+    - puis distance d'edition, seuil 0.92 ;
+    - le libelle le plus frequent fait reference, sinon celui
+      sans lettre doublee, sinon le plus court.
 
-    resolve_products() -> produits
-        "Fleurie 2022 rouge 75cl" et "Fleurie 2023 rouge 75cl"
-        ont une similarite de 0.96 mais sont DEUX produits :
-        deux millesimes, deux prix. Idem 37,5cl contre 75cl.
-        Le garde-fou millesime + contenance interdit la fusion.
+Regime des PRODUITS :
 
-Melanger les deux provoquait un comportement dependant de
-l'ordre des appels. Chaque famille a donc sa methode.
+    - garde-fou millesime + contenance : "Fleurie 2022 75cl" et
+      "Fleurie 2023 75cl" ne fusionnent JAMAIS (deux produits,
+      deux prix).
+    - seuls les alias declares s'appliquent.
 
-Regle de choix du nom de reference :
-    1. le libelle le plus frequent ;
-    2. puis celui sans lettre doublee (SAINT plutot que SAINTT) ;
-    3. puis le plus court.
-
-Aucune fusion de lignes de vente : seuls les libelles sont
-rapproches.
+Ajout : correspondance d'un nom de DOSSIER contre les alias
+declares. Un dossier "Go\u00fbts et Saveurs d'Aujourd'hui" doit
+retrouver l'alias "GOUTS ET SAVEURS D'AUJOURD'HUI". C'est le
+registre qui tranche, pas une liste codee en dur.
 """
 
 import re
@@ -42,12 +35,15 @@ class EntityRegistry:
 
     REVIEW_RATIO = 0.84
 
+    PRODUCT_MERGE_RATIO = 1.01
+
     #
-    # Au-dessus de 1.0 : aucune fusion automatique de produits.
-    # Seuls les alias declares par l'utilisateur s'appliquent.
+    # Pour les noms de dossier : tolerance plus large, car un
+    # dossier porte souvent des mots en plus. On reste prudent
+    # malgre tout : 0.90.
     #
 
-    PRODUCT_MERGE_RATIO = 1.01
+    FOLDER_RATIO = 0.90
 
     YEAR = re.compile(r"\b(19|20)\d{2}\b")
 
@@ -74,10 +70,7 @@ class EntityRegistry:
     # --------------------------------------------------
     # Frequences
 
-    def add_counts(
-        self,
-        counts: Dict[str, int],
-    ) -> None:
+    def add_counts(self, counts: Dict[str, int]) -> None:
 
         for name, count in (counts or {}).items():
 
@@ -322,7 +315,7 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Resolution simple
+    # Resolution
 
     def resolve(
         self,
@@ -340,6 +333,98 @@ class EntityRegistry:
             return self.aliases[key]
 
         return name
+
+    #
+    # --------------------------------------------------
+    # Dossier -> fournisseur
+
+    def resolve_folder(
+        self,
+        folder: str,
+    ) -> str:
+
+        """
+        Confronte un nom de dossier aux alias declares.
+
+        1. correspondance exacte apres normalisation ;
+        2. inclusion : l'alias est contenu dans le dossier ;
+        3. similarite elevee (0.90) ;
+        4. pour les alias de 4 lettres et plus seulement, afin
+           d'eviter qu'une abreviation ne capte un dossier.
+        """
+
+        name = str(folder or "").strip()
+
+        if not name:
+            return ""
+
+        key = self.normalize(name)
+
+        if not key:
+            return ""
+
+        if key in self.aliases:
+
+            return self.aliases[key]
+
+        if key in self.canonical:
+
+            return self.canonical[key]
+
+        #
+        # Inclusion, du plus long au plus court
+        #
+
+        for candidate in sorted(
+            self.aliases,
+            key=len,
+            reverse=True,
+        ):
+
+            if len(candidate) < 4:
+                continue
+
+            if candidate in key:
+
+                return self.aliases[
+                    candidate
+                ]
+
+        #
+        # Similarite
+        #
+
+        best = ""
+
+        best_ratio = 0.0
+
+        for candidate in sorted(
+            self.aliases,
+            key=len,
+            reverse=True,
+        ):
+
+            if len(candidate) < 4:
+                continue
+
+            ratio = self.similarity(
+                key,
+                candidate,
+            )
+
+            if ratio > best_ratio:
+
+                best = self.aliases[
+                    candidate
+                ]
+
+                best_ratio = ratio
+
+        if best_ratio >= self.FOLDER_RATIO:
+
+            return best
+
+        return ""
 
     def _preferred(
         self,
@@ -380,16 +465,13 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Rapprochement : lieux (clients, fournisseurs, maisons)
+    # Rapprochement : lieux
 
     def resolve_places(
         self,
         names: List[str],
         auto: bool = True,
-    ) -> Tuple[
-        Dict[str, str],
-        List[Dict[str, Any]],
-    ]:
+    ):
 
         return self._resolve(
             names,
@@ -406,10 +488,7 @@ class EntityRegistry:
         self,
         names: List[str],
         auto: bool = True,
-    ) -> Tuple[
-        Dict[str, str],
-        List[Dict[str, Any]],
-    ]:
+    ):
 
         return self._resolve(
             names,
@@ -417,9 +496,6 @@ class EntityRegistry:
             guard=True,
             ratio=self.PRODUCT_MERGE_RATIO,
         )
-
-    #
-    # Compatibilite : ancien nom, regime des lieux
 
     def resolve_all(
         self,
@@ -438,10 +514,7 @@ class EntityRegistry:
         auto: bool,
         guard: bool,
         ratio: float,
-    ) -> Tuple[
-        Dict[str, str],
-        List[Dict[str, Any]],
-    ]:
+    ):
 
         unique: List[str] = []
 
@@ -588,8 +661,8 @@ class EntityRegistry:
                             3,
                         ),
                         "reason": (
-                            "millesime ou "
-                            "contenance differents"
+                            "millesime ou contenance "
+                            "differents"
                         ),
                     }
                 )
