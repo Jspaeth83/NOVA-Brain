@@ -12,7 +12,13 @@ Fonctionne sur toute source tabulaire :
     - tableau extrait d'un Word
     - fichier CSV
 
-Sortie : des lignes typees, prettes a alimenter la memoire.
+Garde-fous :
+
+    - une ligne sans client, sans fournisseur ET sans produit est
+      ignoree (lignes vides, lignes de mois seules) ;
+    - une ligne de totaux ("Total ...") est ignoree ;
+    - un tableau croise (clients en lignes, fournisseurs en
+      colonnes) n'est pas traite comme une liste de ventes.
 """
 
 import re
@@ -24,11 +30,6 @@ from typing import Optional
 
 
 class TableExtractionEngine:
-
-    #
-    # Vocabulaire de colonnes. Chaque role porte ses synonymes.
-    # Aucun nom propre.
-    #
 
     COLUMN_ROLES = {
         "client": (
@@ -152,38 +153,64 @@ class TableExtractionEngine:
 
     MIN_LABEL_LENGTH = 2
 
+    TOTAL_MARKERS = (
+        "total",
+        "sous-total",
+        "sous total",
+        "somme",
+        "cumul",
+        "moyenne generale",
+    )
+
     def __init__(self):
 
         self.header_index = None
+
         self.mapping: Dict[str, int] = {}
+
         self.rows: List[Dict[str, Any]] = []
+
         self.score = 0.0
+
+        self.skipped_totals = 0
+
+        self.skipped_empty = 0
+
+        self.is_cross_table = False
 
     #
     # --------------------------------------------------
     # Normalisation
-    #
 
-    def normalize(self, value: Any) -> str:
+    def normalize(
+        self,
+        value: Any,
+    ) -> str:
 
         if value is None:
             return ""
 
         text = str(value).strip().upper()
 
-        text = unicodedata.normalize("NFKD", text)
+        text = unicodedata.normalize(
+            "NFKD",
+            text,
+        )
 
         text = "".join(
             c for c in text
             if not unicodedata.combining(c)
         )
 
-        return re.sub(r"\s+", " ", text).strip()
+        return re.sub(
+            r"\s+",
+            " ",
+            text,
+        ).strip()
 
     #
     # --------------------------------------------------
     # Detection d'en-tete
-    #
 
     def _looks_like_header(
         self,
@@ -193,7 +220,8 @@ class TableExtractionEngine:
         cells = [
             self.normalize(c)
             for c in row
-            if c is not None and str(c).strip()
+            if c is not None
+            and str(c).strip()
         ]
 
         if len(cells) < 2:
@@ -258,6 +286,7 @@ class TableExtractionEngine:
     ) -> int:
 
         best_index = 0
+
         best_score = -1.0
 
         for index, row in enumerate(
@@ -277,7 +306,6 @@ class TableExtractionEngine:
     #
     # --------------------------------------------------
     # Role des colonnes
-    #
 
     def _map_columns(
         self,
@@ -290,10 +318,6 @@ class TableExtractionEngine:
         ]
 
         mapping: Dict[str, int] = {}
-
-        #
-        # 1. correspondance exacte, du plus long au plus court
-        #
 
         ordered_roles = sorted(
             self.COLUMN_ROLES.items(),
@@ -328,10 +352,6 @@ class TableExtractionEngine:
 
                 if role in mapping:
                     break
-
-        #
-        # 2. correspondance partielle pour les roles manquants
-        #
 
         for role, aliases in ordered_roles:
 
@@ -446,31 +466,36 @@ class TableExtractionEngine:
 
         return text
 
+    def _is_total_row(
+        self,
+        raw: List[Any],
+    ) -> bool:
+
+        for cell in raw[:3]:
+
+            text = self._to_text(cell)
+
+            if not text:
+                continue
+
+            low = text.lower()
+
+            for marker in self.TOTAL_MARKERS:
+
+                if low.startswith(marker):
+                    return True
+
+        return False
+
     def _to_period(
         self,
         value: Any,
     ) -> str:
 
-        """
-        Normalise une date quelconque en periode AAAA-MM.
-
-        Formats couverts :
-
-            2026-12-01  2026/12
-            12/11/2026  01-2026
-
-        Toute autre valeur est renvoyee telle quelle, sans
-        interpretation hasardeuse.
-        """
-
         text = self._to_text(value)
 
         if not text:
             return ""
-
-        #
-        # AAAA-MM ou AAAA/MM en tete
-        #
 
         match = re.match(
             r"^(\d{4})[-/](\d{1,2})",
@@ -490,10 +515,6 @@ class TableExtractionEngine:
 
             return match.group(1)
 
-        #
-        # JJ/MM/AAAA ou J/M/AAAA
-        #
-
         match = re.match(
             r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})",
             text,
@@ -507,11 +528,6 @@ class TableExtractionEngine:
 
             year = match.group(3)
 
-            #
-            # Format US MM/JJ/AAAA : le second nombre
-            # ne peut pas etre un mois valide.
-            #
-
             if month > 12 and day <= 12:
 
                 month = day
@@ -521,10 +537,6 @@ class TableExtractionEngine:
                 return f"{year}-{month:02d}"
 
             return year
-
-        #
-        # MM/AAAA
-        #
 
         match = re.match(
             r"^(\d{1,2})[-/](\d{4})$",
@@ -549,7 +561,6 @@ class TableExtractionEngine:
     #
     # --------------------------------------------------
     # Analyse d'une source
-    #
 
     def analyze(
         self,
@@ -561,6 +572,9 @@ class TableExtractionEngine:
         self.mapping = {}
         self.rows = []
         self.score = 0.0
+        self.skipped_totals = 0
+        self.skipped_empty = 0
+        self.is_cross_table = False
 
         if not matrix:
             return []
@@ -579,6 +593,38 @@ class TableExtractionEngine:
         if not mapping:
             return []
 
+        #
+        # Tableau croise : aucun role d'identite reconnu mais
+        # plusieurs colonnes de montants. C'est une matrice
+        # clients x fournisseurs, pas une liste de ventes.
+        #
+
+        has_identity_column = (
+            "client" in mapping
+            or "supplier" in mapping
+            or "product" in mapping
+        )
+
+        money_columns = sum(
+            1
+            for role in (
+                "revenue",
+                "commission",
+                "price",
+                "objective",
+            )
+            if role in mapping
+        )
+
+        if (
+            not has_identity_column
+            and money_columns >= 1
+        ):
+
+            self.is_cross_table = True
+
+            return []
+
         self.header_index = header_index
 
         self.mapping = mapping
@@ -594,6 +640,12 @@ class TableExtractionEngine:
             if not raw:
                 continue
 
+            if self._is_total_row(raw):
+
+                self.skipped_totals += 1
+
+                continue
+
             row = self._build_row(
                 raw,
                 mapping,
@@ -601,7 +653,12 @@ class TableExtractionEngine:
             )
 
             if row:
+
                 rows.append(row)
+
+            else:
+
+                self.skipped_empty += 1
 
         self.rows = rows
 
@@ -663,11 +720,6 @@ class TableExtractionEngine:
             cell("order_date")
         )
 
-        #
-        # Une ligne sans identite ni montant n'a aucun sens :
-        # on l'ignore plutot que d'inventer.
-        #
-
         has_identity = bool(
             client or supplier or product
         )
@@ -700,10 +752,6 @@ class TableExtractionEngine:
             "source_document": source,
         }
 
-    #
-    # --------------------------------------------------
-    # Rapport
-
     def summary(self) -> Dict[str, Any]:
 
         return {
@@ -711,4 +759,13 @@ class TableExtractionEngine:
             "score": self.score,
             "roles": sorted(self.mapping),
             "rows": len(self.rows),
+            "totals_skipped": (
+                self.skipped_totals
+            ),
+            "empty_skipped": (
+                self.skipped_empty
+            ),
+            "cross_table": (
+                self.is_cross_table
+            ),
         }
