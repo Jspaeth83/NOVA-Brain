@@ -26,9 +26,8 @@ from typing import Optional
 class TableExtractionEngine:
 
     #
-    # Vocabulaire de colonnes.
-    #
-    # Chaque role porte ses synonymes. Aucun nom propre.
+    # Vocabulaire de colonnes. Chaque role porte ses synonymes.
+    # Aucun nom propre.
     #
 
     COLUMN_ROLES = {
@@ -62,6 +61,8 @@ class TableExtractionEngine:
             "libell\u00e9",
             "description",
             "prestation",
+            "cuvee",
+            "cuv\u00e9e",
         ),
         "revenue": (
             "ca brut",
@@ -70,6 +71,7 @@ class TableExtractionEngine:
             "chiffre d affaires",
             "montant ht",
             "total ht",
+            "montant total",
             "ca",
             "ca total",
             "montant",
@@ -188,11 +190,6 @@ class TableExtractionEngine:
         row: List[Any],
     ) -> float:
 
-        """
-        Renvoie la part de cellules qui ressemblent a un libelle
-        de colonne (texte court, pas un nombre, pas une date).
-        """
-
         cells = [
             self.normalize(c)
             for c in row
@@ -210,8 +207,8 @@ class TableExtractionEngine:
                 continue
 
             if re.fullmatch(
-                r"[-+]?[0-9\s.,\u20ac%]+LOCAL[a-z]*",
-                cell.lower(),
+                r"[-+]?[0-9\s.,\u20ac%]+",
+                cell,
             ):
                 continue
 
@@ -225,10 +222,7 @@ class TableExtractionEngine:
         row: List[Any],
     ) -> float:
 
-        if (
-            self._looks_like_header(row)
-            < 0.6
-        ):
+        if self._looks_like_header(row) < 0.6:
             return 0.0
 
         normalized = [
@@ -298,7 +292,7 @@ class TableExtractionEngine:
         mapping: Dict[str, int] = {}
 
         #
-        # 1. correspondance exacte, du plus specifique au plus general
+        # 1. correspondance exacte, du plus long au plus court
         #
 
         ordered_roles = sorted(
@@ -378,7 +372,10 @@ class TableExtractionEngine:
     # --------------------------------------------------
     # Valeurs
 
-    def _to_float(self, value: Any) -> Optional[float]:
+    def _to_float(
+        self,
+        value: Any,
+    ) -> Optional[float]:
 
         if value is None:
             return None
@@ -390,7 +387,7 @@ class TableExtractionEngine:
 
             number = float(value)
 
-            if number != number:  # NaN
+            if number != number:
                 return None
 
             return number
@@ -427,7 +424,10 @@ class TableExtractionEngine:
 
             return None
 
-    def _to_text(self, value: Any) -> str:
+    def _to_text(
+        self,
+        value: Any,
+    ) -> str:
 
         if value is None:
             return ""
@@ -446,7 +446,22 @@ class TableExtractionEngine:
 
         return text
 
-    def _to_period(self, value: Any) -> str:
+    def _to_period(
+        self,
+        value: Any,
+    ) -> str:
+
+        """
+        Normalise une date quelconque en periode AAAA-MM.
+
+        Formats couverts :
+
+            2026-12-01  2026/12
+            12/11/2026  01-2026
+
+        Toute autre valeur est renvoyee telle quelle, sans
+        interpretation hasardeuse.
+        """
 
         text = self._to_text(value)
 
@@ -454,7 +469,7 @@ class TableExtractionEngine:
             return ""
 
         #
-        # AAAA-MM deja present
+        # AAAA-MM ou AAAA/MM en tete
         #
 
         match = re.match(
@@ -464,26 +479,52 @@ class TableExtractionEngine:
 
         if match:
 
-            return (
-                f"{match.group(1)}-"
-                f"{int(match.group(2)):02d}"
-            )
+            month = int(match.group(2))
+
+            if 1 <= month <= 12:
+
+                return (
+                    f"{match.group(1)}-"
+                    f"{month:02d}"
+                )
+
+            return match.group(1)
 
         #
-        # JJ/MM/AAAA ou MM/AAAA
+        # JJ/MM/AAAA ou J/M/AAAA
         #
 
         match = re.match(
-            r"^\d{1,2}[-/](\d{1,2})[-/](\d{4})",
+            r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})",
             text,
         )
 
         if match:
 
-            return (
-                f"{match.group(3)}-"
-                f"{int(match.group(2)):02d}"
-            )
+            day = int(match.group(1))
+
+            month = int(match.group(2))
+
+            year = match.group(3)
+
+            #
+            # Format US MM/JJ/AAAA : le second nombre
+            # ne peut pas etre un mois valide.
+            #
+
+            if month > 12 and day <= 12:
+
+                month = day
+
+            if 1 <= month <= 12:
+
+                return f"{year}-{month:02d}"
+
+            return year
+
+        #
+        # MM/AAAA
+        #
 
         match = re.match(
             r"^(\d{1,2})[-/](\d{4})$",
@@ -492,10 +533,16 @@ class TableExtractionEngine:
 
         if match:
 
-            return (
-                f"{match.group(2)}-"
-                f"{int(match.group(1)):02d}"
-            )
+            month = int(match.group(1))
+
+            if 1 <= month <= 12:
+
+                return (
+                    f"{match.group(2)}-"
+                    f"{month:02d}"
+                )
+
+            return match.group(2)
 
         return text
 
@@ -594,7 +641,9 @@ class TableExtractionEngine:
 
         price = self._to_float(cell("price"))
 
-        quantity = self._to_float(cell("quantity"))
+        quantity = self._to_float(
+            cell("quantity")
+        )
 
         period = self._to_period(cell("period"))
 
@@ -615,7 +664,8 @@ class TableExtractionEngine:
         )
 
         #
-        # Une ligne sans identite ni montant n'a aucun sens.
+        # Une ligne sans identite ni montant n'a aucun sens :
+        # on l'ignore plutot que d'inventer.
         #
 
         has_identity = bool(
