@@ -89,8 +89,16 @@ class UniversalMemoryBuilderV3:
             BusinessFactOpportunityEngine()
         )
 
-        self.reader = (
-            UniversalDocumentReader()
+        #
+        # UN SEUL registre, partage avec le lecteur : deux
+        # registres separes provoquaient deux passes de
+        # rapprochement et un comptage incoherent.
+        #
+
+        self.registry = EntityRegistry()
+
+        self.reader = UniversalDocumentReader(
+            registry=self.registry
         )
 
         self.excel_errors = []
@@ -115,9 +123,7 @@ class UniversalMemoryBuilderV3:
     # --------------------------------------------------
     # Referentiel de rapprochement
 
-    def _build_registry(self, documents):
-
-        registry = EntityRegistry()
+    def _load_referential(self, documents) -> None:
 
         self.referential_errors = []
 
@@ -149,158 +155,72 @@ class UniversalMemoryBuilderV3:
             reader = ReferentialReader(path)
 
             self.aliases_declared += (
-                reader.load(registry)
+                reader.load(self.registry)
             )
 
             self.referential_errors.extend(
                 reader.errors
             )
 
-        return registry
-
-    def _apply_registry(
-        self,
-        memory: BusinessMemory,
-        registry: EntityRegistry,
-    ) -> None:
-
-        if not memory.sales:
-            return
-
-        counts = {}
-
-        names = []
-
-        for sale in memory.sales:
-
-            if sale.client:
-
-                names.append(sale.client)
-
-                counts[sale.client] = (
-                    counts.get(
-                        sale.client,
-                        0,
-                    )
-                    + 1
-                )
-
-            if sale.supplier:
-
-                names.append(sale.supplier)
-
-                counts[sale.supplier] = (
-                    counts.get(
-                        sale.supplier,
-                        0,
-                    )
-                    + 1
-                )
-
-        registry.add_counts(counts)
-
-        #
-        # Regime des LIEUX : clients et fournisseurs. Jamais le
-        # garde-fou produit, qui n'a pas de sens sur un nom de
-        # societe.
-        #
-
-        mapping, pending = (
-            registry.resolve_places(names)
-        )
-
-        self.pending_merges = pending
-
-        merged = {}
-
-        for sale in memory.sales:
-
-            original_client = sale.client
-
-            original_supplier = sale.supplier
-
-            if original_client:
-
-                sale.client = mapping.get(
-                    original_client,
-                    original_client,
-                )
-
-            if original_supplier:
-
-                sale.supplier = mapping.get(
-                    original_supplier,
-                    original_supplier,
-                )
-
-            if (
-                sale.client
-                and sale.client != original_client
-            ):
-
-                merged[
-                    original_client
-                ] = sale.client
-
-            if (
-                sale.supplier
-                and sale.supplier != original_supplier
-            ):
-
-                merged[
-                    original_supplier
-                ] = sale.supplier
-
-        self.merged = [
-            {
-                "alias": alias,
-                "canonical": canonical,
-            }
-            for alias, canonical in (
-                sorted(merged.items())
-            )
-        ]
-
-        self._rebuild_referentials(memory)
+    #
+    # --------------------------------------------------
+    # Listes clients et fournisseurs
 
     def _rebuild_referentials(
         self,
         memory: BusinessMemory,
     ) -> None:
 
-        clients = []
+        known_clients = {
+            name
+            for name in (
+                item.get("name", "")
+                for item in memory.clients
+            )
+            if name
+        }
 
-        seen_clients = set()
+        known_suppliers = {
+            name
+            for name in (
+                item.get("name", "")
+                for item in memory.suppliers
+            )
+            if name
+        }
 
-        for item in memory.clients:
+        #
+        # Les ventes font foi : ce sont elles qui portent les noms
+        # rapproches. On y ajoute ce que les documents non
+        # tabulaires avaient apporte.
+        #
 
-            name = item.get("name", "")
+        for sale in memory.sales:
 
-            if not name or name in seen_clients:
-                continue
+            if sale.client:
+                known_clients.add(sale.client)
 
-            seen_clients.add(name)
+            if sale.supplier:
+                known_suppliers.add(
+                    sale.supplier
+                )
 
-            clients.append(item)
+        for item in memory.products:
 
-        suppliers = []
+            supplier = item.get("supplier") or ""
 
-        seen_suppliers = set()
+            if supplier:
+                known_suppliers.add(supplier)
 
-        for item in memory.suppliers:
+        memory.clients = [
+            {"name": name}
+            for name in sorted(known_clients)
+        ]
 
-            name = item.get("name", "")
-
-            if not name or name in seen_suppliers:
-                continue
-
-            seen_suppliers.add(name)
-
-            suppliers.append(item)
-
-        memory.clients = clients
-
-        memory.suppliers = suppliers
+        memory.suppliers = [
+            {"name": name}
+            for name in sorted(known_suppliers)
+        ]
 
         memory.recompute_totals()
 
@@ -314,15 +234,7 @@ class UniversalMemoryBuilderV3:
         documents,
     ) -> None:
 
-        self.reader.errors = []
-
-        self.reader.report = []
-
-        self.reader.origins = []
-
-        self.reader.merges = []
-
-        self.reader.unreadable = []
+        self.reader.reset()
 
         known = [
             item.get("name", "")
@@ -355,6 +267,10 @@ class UniversalMemoryBuilderV3:
             self.reader.sheet_decisions
         )
 
+        self.merged = list(
+            self.reader.merges
+        )
+
         for origin in self.reader.origins:
 
             if origin["supplier"]:
@@ -366,6 +282,10 @@ class UniversalMemoryBuilderV3:
                     f"({origin['source']})"
                 )
 
+        self.pending_merges = (
+            self.reader.pending
+        )
+
         print(
             "[LECTURE]",
             f"ventes={result['sales']}",
@@ -375,18 +295,13 @@ class UniversalMemoryBuilderV3:
             f"ignore={result['ignored']}",
             "|",
             f"documents={len(self.documents_read)}",
+            "|",
+            f"fusions={len(self.merged)}",
         )
 
-        for entry in self.documents_read:
-
-            print(
-                "   ",
-                entry["document"],
-                "|",
-                entry.get("kind", ""),
-                "|",
-                f"lignes={entry['rows']}",
-            )
+    #
+    # --------------------------------------------------
+    # Construction
 
     def build(
         self,
@@ -401,9 +316,7 @@ class UniversalMemoryBuilderV3:
             )
         )
 
-        registry = self._build_registry(
-            documents
-        )
+        self._load_referential(documents)
 
         entity_registry = (
             self.entity_pipeline.process(
@@ -427,7 +340,8 @@ class UniversalMemoryBuilderV3:
         )
 
         #
-        # Tous formats : Excel, CSV, PDF, Word
+        # Lecture de tous les formats, avec rapprochement des
+        # lieux au passage (registre partage).
         #
 
         self._read_documents(
@@ -436,16 +350,15 @@ class UniversalMemoryBuilderV3:
         )
 
         #
-        # Rapprochement des noms de lieux
+        # Listes reconstruites depuis les ventes rapprochees.
         #
 
-        self._apply_registry(
-            memory,
-            registry,
+        self._rebuild_referentials(
+            memory
         )
 
         #
-        # Business facts (documents non tabulaires)
+        # Business facts
         #
 
         memory = (
