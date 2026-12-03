@@ -89,7 +89,27 @@ class ActionPlanner:
                 ),
                 2,
             ),
+            "kind_counts": self._kind_counts(
+                actions
+            ),
         }
+
+    def _kind_counts(
+        self,
+        actions,
+    ) -> Dict[str, int]:
+
+        counts: Dict[str, int] = {}
+
+        for action in actions:
+
+            kind = action["kind"]
+
+            counts[kind] = (
+                counts.get(kind, 0) + 1
+            )
+
+        return counts
 
     def _in_portfolio(self, name, portfolio):
 
