@@ -1,36 +1,30 @@
 """
-Choix de la bonne source dans un classeur.
+Choix de la source de ventes dans un classeur.
 
-Probleme resolu :
+Regle metier validee :
 
-    Un classeur contient souvent a la fois une SYNTHESE
-    (toutes les ventes sur une feuille) et le DETAIL
-    (une feuille par mois reprenant les memes ventes).
+    Une feuille de SYNTHESE fait reference. Quand elle existe,
+    les onglets mensuels sont des extraits : ils ne sont pas
+    relus, sinon chaque vente serait comptee deux fois.
 
-    Tout additionner compte chaque vente deux fois.
+    Aucune ligne n'est jamais fusionnee. Deux ventes qui se
+    ressemblent restent deux ventes : la date de commande prouve
+    qu'il s'agit de commandes differentes.
 
-Regle appliquee :
+Une feuille est consideree comme synthese si :
 
-    1. on lit chaque feuille candidate ;
-    2. on regroupe les feuilles qui se recouvrent (meme client,
-       meme fournisseur, meme montant, meme date) ;
-    3. dans chaque groupe, on garde LA feuille la plus complete,
-       les autres etant des extraits ;
-    4. les feuilles qui ne recouvrent rien sont conservees.
+    - elle porte a la fois une colonne d'identite client et une
+      colonne d'identite fournisseur ;
+    - elle est plus longue que les autres candidates ;
+    - son nom evoque une synthese (facultatif, renforce le choix).
 
-Aucune vente n'est supprimee sur critere arbitraire : deux
-feuilles ne sont regroupees que si elles portent des lignes
-identiques.
-
-Alternative offerte : une feuille nommee explicitement comme
-synthese ("synthese", "global", "total", "consolide") est
-prioritaire et fait ecarter ses extraits.
+Toutes les feuilles restantes qui ne portent que des ventes (donc
+couvertes par la synthese) sont ecartees avec leur motif.
 """
 
 from typing import Any
 from typing import Dict
 from typing import List
-from typing import Tuple
 
 
 class SheetSelector:
@@ -47,55 +41,57 @@ class SheetSelector:
         "cumul",
     )
 
-    def _fingerprint(
-        self,
-        row: Dict[str, Any],
-    ) -> Tuple:
+    MONTH_KEYWORDS = (
+        "janvier",
+        "fevrier",
+        "f\u00e9vrier",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "aout",
+        "ao\u00fbt",
+        "septembre",
+        "octobre",
+        "novembre",
+        "decembre",
+        "d\u00e9cembre",
+    )
 
-        return (
-            self._key(row.get("client")),
-            self._key(row.get("supplier")),
-            self._key(row.get("product")),
-            row.get("revenue"),
-            row.get("commission"),
-            self._key(row.get("order_date")),
-            self._key(row.get("period")),
+    def _is_month_sheet(self, name: str) -> bool:
+
+        low = (name or "").lower()
+
+        return any(
+            keyword in low
+            for keyword in self.MONTH_KEYWORDS
         )
 
-    def _key(self, value: Any) -> str:
+    def _is_summary_name(self, name: str) -> bool:
 
-        if value is None:
-            return ""
-
-        return str(value).strip().upper()
-
-    def _is_summary(self, sheet_name: str) -> bool:
-
-        low = (sheet_name or "").lower()
+        low = (name or "").lower()
 
         return any(
             keyword in low
             for keyword in self.SUMMARY_KEYWORDS
         )
 
+    def _has_identity_pair(self, rows) -> bool:
+
+        for row in rows[:5]:
+
+            if row.get("client") and row.get(
+                "supplier"
+            ):
+                return True
+
+        return False
+
     def select(
         self,
         sheets: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
-
-        """
-        sheets : liste de dictionnaires
-
-            {"name": nom de feuille, "rows": lignes extraites}
-
-        Renvoie :
-
-            {
-              "kept": [(name, rows), ...],
-              "skipped": [(name, reason), ...],
-              "duplicates_removed": int,
-            }
-        """
 
         candidates = [
             entry
@@ -108,160 +104,163 @@ class SheetSelector:
             return {
                 "kept": [],
                 "skipped": [],
-                "duplicates_removed": 0,
+                "reference": "",
             }
 
         #
-        # Empreintes par feuille
+        # 1. La synthese : identite client ET fournisseur,
+        #    la plus longue, avec bonus si le nom l'annonce.
         #
 
-        prints: Dict[str, set] = {}
+        scored = []
 
-        sizes: Dict[str, int] = {}
+        for entry in candidates:
+
+            rows = entry["rows"]
+
+            has_pair = self._has_identity_pair(
+                rows
+            )
+
+            name_bonus = (
+                1
+                if self._is_summary_name(
+                    entry["name"]
+                )
+                else 0
+            )
+
+            month_penalty = (
+                1
+                if self._is_month_sheet(
+                    entry["name"]
+                )
+                else 0
+            )
+
+            scored.append(
+                {
+                    "entry": entry,
+                    "has_pair": has_pair,
+                    "score": (
+                        (100000 if has_pair else 0)
+                        + name_bonus * 10000
+                        - month_penalty * 10000
+                        + len(rows)
+                    ),
+                }
+            )
+
+        scored.sort(
+            key=lambda item: item["score"],
+            reverse=True,
+        )
+
+        best = scored[0]
+
+        #
+        # La feuille de reference doit porter les deux identites.
+        # Sinon il n'y a pas de synthese : on garde tout.
+        #
+
+        if not best["has_pair"]:
+
+            return {
+                "kept": [
+                    {
+                        "name": entry["name"],
+                        "rows": entry["rows"],
+                        "covers": [],
+                        "summary": (
+                            self._is_summary_name(
+                                entry["name"]
+                            )
+                        ),
+                    }
+                    for entry in candidates
+                ],
+                "skipped": [],
+                "reference": "",
+            }
+
+        reference = best["entry"]
+
+        reference_name = reference["name"]
+
+        kept = [
+            {
+                "name": reference_name,
+                "rows": reference["rows"],
+                "covers": [],
+                "summary": (
+                    self._is_summary_name(
+                        reference_name
+                    )
+                ),
+            }
+        ]
+
+        skipped = []
 
         for entry in candidates:
 
             name = entry["name"]
 
-            rows = entry["rows"]
-
-            prints[name] = {
-                self._fingerprint(row)
-                for row in rows
-            }
-
-            sizes[name] = len(rows)
-
-        kept: List[Dict[str, Any]] = []
-
-        skipped: List[Dict[str, Any]] = []
-
-        consumed = set()
-
-        #
-        # 1. les feuilles de synthese passent en premier
-        #
-
-        ordered = sorted(
-            candidates,
-            key=lambda entry: (
-                not self._is_summary(
-                    entry["name"]
-                ),
-                -sizes[entry["name"]],
-            ),
-        )
-
-        for entry in ordered:
-
-            name = entry["name"]
-
-            if name in consumed:
+            if name == reference_name:
                 continue
 
             rows = entry["rows"]
 
-            fingerprint = prints[name]
-
             #
-            # On cherche d'autres feuilles couvertes par celle-ci
-            #
-            #
-            # couverte = toutes ses lignes existent ici
+            # Toute autre feuille portant des ventes est un extrait
+            # de la synthese : elle est ecartee. Aucune de ses
+            # lignes n'est fusionnee ni recopiee.
             #
 
-            covered = []
+            if self._has_identity_pair(rows):
 
-            for other in ordered:
+                reason = (
+                    "extrait de "
+                    f"{reference_name}"
+                )
 
-                other_name = other["name"]
+                if self._is_month_sheet(name):
 
-                if other_name == name:
-                    continue
-
-                if other_name in consumed:
-                    continue
-
-                other_print = prints[other_name]
-
-                if not other_print:
-                    continue
-
-                if other_print.issubset(fingerprint):
-
-                    covered.append(other_name)
-
-            kept.append(
-                {
-                    "name": name,
-                    "rows": rows,
-                    "covers": covered,
-                    "summary": (
-                        self._is_summary(name)
-                    ),
-                }
-            )
-
-            consumed.add(name)
-
-            for other_name in covered:
-
-                consumed.add(other_name)
+                    reason = (
+                        "onglet mensuel, "
+                        "extrait de "
+                        f"{reference_name}"
+                    )
 
                 skipped.append(
                     {
-                        "name": other_name,
-                        "reason": (
-                            "lignes deja comptees "
-                            f"par {name}"
-                        ),
+                        "name": name,
+                        "reason": reason,
+                        "rows": len(rows),
                     }
                 )
 
-        #
-        # 2. controle final : on retire les lignes strictement
-        #    identiques au sein des feuilles conservees.
-        #
+                continue
 
-        seen = set()
+            #
+            # Une feuille qui ne porte pas de ventes completes
+            # (annuaire clients, tarifs, objectifs) n'entre pas
+            # dans le perimetre du choix de source.
+            #
 
-        duplicates = 0
-
-        tightened = []
-
-        for entry in kept:
-
-            rows = []
-
-            for row in entry["rows"]:
-
-                fingerprint = self._fingerprint(
-                    row
-                )
-
-                if fingerprint in seen:
-
-                    duplicates += 1
-
-                    continue
-
-                seen.add(fingerprint)
-
-                rows.append(row)
-
-            tightened.append(
+            skipped.append(
                 {
-                    "name": entry["name"],
-                    "rows": rows,
-                    "covers": entry["covers"],
-                    "summary": entry[
-                        "summary"
-                    ],
+                    "name": name,
+                    "reason": (
+                        "pas une liste de ventes "
+                        "complete"
+                    ),
+                    "rows": len(rows),
                 }
             )
 
         return {
-            "kept": tightened,
+            "kept": kept,
             "skipped": skipped,
-            "duplicates_removed": duplicates,
+            "reference": reference_name,
         }
