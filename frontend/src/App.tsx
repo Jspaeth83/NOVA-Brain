@@ -16,14 +16,10 @@ import SuppliersView from "./views/SuppliersView";
 function App() {
 
   const [view, setView] =
-    useState<NavigationView>(
-      "dashboard"
-    );
+    useState<NavigationView>("dashboard");
 
   const [data, setData] =
-    useState<BrainAnalysis | null>(
-      null
-    );
+    useState<BrainAnalysis | null>(null);
 
   const [offers, setOffers] =
     useState<Offer[]>([]);
@@ -31,70 +27,81 @@ function App() {
   const [loading, setLoading] =
     useState(true);
 
+  const [error, setError] =
+    useState("");
+
+  const [reloadKey, setReloadKey] =
+    useState(0);
+
   useEffect(() => {
 
+    let active = true;
+
     async function load() {
+
+      setLoading(true);
+      setError("");
+
+      try {
+
+        const analysis =
+          await getBrainAnalysis();
+
+        if (!active) {
+          return;
+        }
+
+        setData(analysis);
+
+      } catch (cause) {
+
+        if (active) {
+
+          setData(null);
+
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Backend injoignable",
+          );
+
+        }
+
+      }
 
       try {
 
         const loadedOffers =
           await getOffers();
 
-        setOffers(
-          loadedOffers
-        );
-
-        try {
-
-          const result =
-            await getBrainAnalysis();
-
-          setData(
-            result
-          );
-
-        } catch {
-
-          console.log(
-            "Backend indisponible"
-          );
-
+        if (active) {
+          setOffers(loadedOffers);
         }
 
-      } finally {
+      } catch {
 
+        if (active) {
+          setOffers([]);
+        }
+
+      }
+
+      if (active) {
         setLoading(false);
-
       }
 
     }
 
     load();
 
-  }, []);
+    return () => {
+      active = false;
+    };
 
-  if (loading) {
+  }, [reloadKey]);
 
-    return (
-
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-
-        <div className="text-center">
-
-          <div className="text-5xl font-black text-white mb-4">
-            NOVA Brain
-          </div>
-
-          <div className="text-blue-400">
-            Chargement...
-          </div>
-
-        </div>
-
-      </div>
-
-    );
-
+  function refresh() {
+    setReloadKey((value) => value + 1);
   }
 
   return (
@@ -120,112 +127,75 @@ function App() {
         <nav className="space-y-2">
 
           <SidebarItem
-            label="Centre de Décision"
-            active={
-              view === "dashboard"
-            }
-            onClick={() =>
-              setView(
-                "dashboard"
-              )
-            }
+            label="Centre de Decision"
+            active={view === "dashboard"}
+            onClick={() => setView("dashboard")}
           />
 
           <SidebarItem
             label="Connaissances"
-            active={
-              view === "knowledge"
-            }
-            onClick={() =>
-              setView(
-                "knowledge"
-              )
-            }
+            active={view === "knowledge"}
+            onClick={() => setView("knowledge")}
           />
 
           <SidebarItem
             label="Offres"
-            active={
-              view === "offers"
-            }
-            onClick={() =>
-              setView(
-                "offers"
-              )
-            }
+            active={view === "offers"}
+            onClick={() => setView("offers")}
           />
 
           <SidebarItem
             label="Import"
-            active={
-              view === "imports"
-            }
-            onClick={() =>
-              setView(
-                "imports"
-              )
-            }
+            active={view === "imports"}
+            onClick={() => setView("imports")}
           />
 
           <SidebarItem
             label="Fournisseurs"
-            active={
-              view === "suppliers"
-            }
-            onClick={() =>
-              setView(
-                "suppliers"
-              )
-            }
+            active={view === "suppliers"}
+            onClick={() => setView("suppliers")}
           />
 
         </nav>
+
+        <button
+          onClick={refresh}
+          className="mt-10 w-full px-5 py-4 rounded-2xl bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+        >
+          Recharger les donnees
+        </button>
 
       </aside>
 
       <main className="flex-1 overflow-y-auto bg-gradient-to-br from-zinc-100 via-slate-100 to-zinc-200 p-8">
 
-        {view === "dashboard" &&
-          data && (
-            <DashboardView
-              data={data}
-            />
-          )}
-
-        {view === "dashboard" &&
-          !data && (
-            <div className="max-w-7xl mx-auto">
-
-              <div className="bg-white rounded-3xl p-10 shadow-lg">
-
-                <h1 className="text-4xl font-black mb-4">
-                  NOVA Brain
-                </h1>
-
-                <div className="text-red-500 font-medium">
-                  Impossible de joindre le backend
-                </div>
-
-              </div>
-
-            </div>
-          )}
-
-        {view === "knowledge" && (
-          <KnowledgeView />
+        {loading && (
+          <div className="max-w-7xl mx-auto bg-white rounded-3xl p-10 shadow-lg">
+            Chargement de l'analyse...
+          </div>
         )}
 
-        {view === "offers" && (
-          <OffersView
-            offers={offers}
+        {!loading && view === "dashboard" && (
+          <DashboardView
+            data={data}
+            error={error}
+            onRefresh={refresh}
           />
         )}
 
-        {view === "imports" && (
-          <ImportView />
+        {!loading && view === "knowledge" && (
+          <KnowledgeView />
         )}
 
-        {view === "suppliers" && (
+        {!loading && view === "offers" && (
+          <OffersView offers={offers} />
+        )}
+
+        {!loading && view === "imports" && (
+          <ImportView onImported={refresh} />
+        )}
+
+        {!loading && view === "suppliers" && (
           <SuppliersView />
         )}
 
