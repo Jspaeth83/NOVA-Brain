@@ -1,18 +1,10 @@
-const API_URL =
-    "http://127.0.0.1:8000";
+import type { BrainAnalysis } from "../types/brain";
+import { apiGet } from "./apiClient";
 
-export async function getBrainAnalysis() {
+export async function getBrainAnalysis(): Promise<BrainAnalysis> {
+  return apiGet<BrainAnalysis>("/brain/analyze");
+}
 
-    const response = await fetch(
-        `${API_URL}/brain/analyze`
-    );
-
-    if (!response.ok) {
-
-        throw new Error(
-            "Erreur API NOVA Brain"
-        );
-    }
-
-    return response.json();
+export async function getMemorySummary(): Promise<Record<string, unknown>> {
+  return apiGet<Record<string, unknown>>("/memory");
 }

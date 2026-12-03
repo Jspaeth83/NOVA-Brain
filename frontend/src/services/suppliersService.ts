@@ -1,11 +1,8 @@
-import type { Supplier } from "../types/supplier";
+import type { SupplierRecord } from "../types/supplierRecord";
+import { apiGet } from "./apiClient";
 
-export async function getSuppliers(): Promise<Supplier[]> {
-
-  const response = await fetch(
-    "http://127.0.0.1:8000/suppliers"
-  );
-
-  return response.json();
-
+export async function getSuppliers(): Promise<
+  SupplierRecord[]
+> {
+  return apiGet<SupplierRecord[]>("/suppliers");
 }

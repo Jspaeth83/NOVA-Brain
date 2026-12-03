@@ -1,7 +1,11 @@
 export interface KnowledgeSummary {
-    suppliers: number;
-    documents: number;
-    products: number;
-    offers: number;
-    contacts: number;
+  suppliers: number;
+  clients: number;
+  products: number;
+  documents: number;
+  offers: number;
+  contacts: number;
+  sales: number;
+  revenue: number;
+  commission: number;
 }

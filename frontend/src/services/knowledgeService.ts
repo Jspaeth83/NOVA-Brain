@@ -1,11 +1,8 @@
 import type { KnowledgeSummary } from "../types/knowledge";
+import { apiGet } from "./apiClient";
 
-export async function getKnowledgeSummary(): Promise<KnowledgeSummary> {
-
-  const response = await fetch(
-    "http://127.0.0.1:8000/knowledge"
-  );
-
-  return response.json();
-
+export async function getKnowledgeSummary(): Promise<
+  KnowledgeSummary
+> {
+  return apiGet<KnowledgeSummary>("/knowledge");
 }

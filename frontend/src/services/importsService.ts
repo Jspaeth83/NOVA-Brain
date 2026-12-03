@@ -1,51 +1,37 @@
-const API_URL =
-    "http://127.0.0.1:8000";
+import { apiPost } from "./apiClient";
+
+export interface ImportDocument {
+  name: string;
+  path: string;
+  extension: string;
+  size: number;
+}
+
+export interface ImportMemory {
+  clients: number;
+  suppliers: number;
+  products: number;
+  contracts: number;
+  orders: number;
+  invoices: number;
+  opportunities: number;
+  revenue: number;
+  commission: number;
+}
 
 export interface ImportResult {
-
-    success: boolean;
-
-    supplier: string;
-
-    folder: string;
-
-    documents_count: number;
-
-    documents: {
-        name: string;
-        path: string;
-        extension: string;
-        size: number;
-    }[];
-
+  success: boolean;
+  supplier: string;
+  folder: string;
+  documents_count: number;
+  documents: ImportDocument[];
+  memory?: ImportMemory;
 }
 
 export async function scanFolder(
-    folderPath: string,
+  folderPath: string,
 ): Promise<ImportResult> {
-
-    const response = await fetch(
-        `${API_URL}/import/scan`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type":
-                    "application/json",
-            },
-            body: JSON.stringify({
-                folder_path: folderPath,
-            }),
-        },
-    );
-
-    if (!response.ok) {
-
-        throw new Error(
-            "Erreur import NOVA",
-        );
-
-    }
-
-    return response.json();
-
+  return apiPost<ImportResult>("/import/scan", {
+    folder_path: folderPath,
+  });
 }
