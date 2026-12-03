@@ -29,6 +29,10 @@ from backend.api.routes.diagnostics import (
     router as diagnostics_router,
 )
 
+from backend.api.routes.commissions import (
+    router as commissions_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -76,6 +80,7 @@ app.include_router(suppliers_router)
 app.include_router(sales_router)
 app.include_router(actions_router)
 app.include_router(diagnostics_router)
+app.include_router(commissions_router)
 
 memory = BusinessMemory()
 
