@@ -3,17 +3,19 @@ Lecture universelle des documents metier.
 
 Un seul chemin pour tous les formats :
 
-    Excel  -> feuilles lues comme matrices
+    Excel  -> une seule feuille de reference (la synthese)
     CSV    -> lignes lues comme matrice
     PDF    -> texte extrait puis tableau reconstruit
     Word   -> texte extrait puis tableau reconstruit
 
-Le role de chaque colonne est deduit du sens de son en-tete, sans
-connaitre aucun nom propre. Chaque ligne reconnue est rangee dans
-la memoire selon son contenu (vente ou produit).
+Regle de source : quand un classeur contient une feuille de
+synthese et des onglets mensuels qui la reprennent, seule la
+synthese est lue. Aucune ligne n'est fusionnee : la date de
+commande prouve que deux ventes qui se ressemblent sont bien
+deux commandes.
 
-Aucune donnee n'est inventee : un document dont rien de tabulaire
-n'est reconnu ne produit rien, et l'erreur est tracee.
+Aucune donnee n'est inventee : un document dont rien de
+tabulaire n'est reconnu ne produit rien, et l'erreur est tracee.
 """
 
 from pathlib import Path
@@ -23,6 +25,9 @@ from typing import List
 
 from backend.core.memory.business_memory import (
     BusinessMemory,
+)
+from backend.core.memory.sheet_selector import (
+    SheetSelector,
 )
 from backend.core.memory.table_extraction_engine import (
     TableExtractionEngine,
@@ -39,7 +44,9 @@ class UniversalDocumentReader:
 
     EXCEL = (".xlsx", ".xlsm")
 
-    TEXT = (".pdf", ".docx", ".txt", ".csv")
+    CSV = (".csv",)
+
+    TEXT = (".pdf", ".docx", ".txt")
 
     MAX_ROWS = 5000
 
@@ -51,22 +58,30 @@ class UniversalDocumentReader:
 
         self.feeder = TableMemoryFeeder()
 
+        self.selector = SheetSelector()
+
         self.errors: List[str] = []
 
         self.report: List[Dict[str, Any]] = []
 
+        self.sheet_decisions: List[
+            Dict[str, Any]
+        ] = []
+
+        self.reference_sheet = ""
+
     #
     # --------------------------------------------------
-    # Sources tabulaires
+    # Excel : toutes les feuilles, puis selection
 
-    def _excel_matrices(
+    def _excel_sheets(
         self,
         path: Path,
-    ) -> List[List[List[Any]]]:
+    ) -> List[Dict[str, Any]]:
 
         import openpyxl
 
-        matrices = []
+        sheets: List[Dict[str, Any]] = []
 
         try:
 
@@ -99,8 +114,38 @@ class UniversalDocumentReader:
                 if len(matrix) >= self.MAX_ROWS:
                     break
 
-            if matrix:
-                matrices.append(matrix)
+            if not matrix:
+                continue
+
+            rows = self.engine.analyze(
+                matrix,
+                str(path),
+            )
+
+            summary = self.engine.summary()
+
+            sheets.append(
+                {
+                    "name": sheet,
+                    "rows": rows,
+                    "roles": summary["roles"],
+                    "totals_skipped": (
+                        summary[
+                            "totals_skipped"
+                        ]
+                    ),
+                    "empty_skipped": (
+                        summary[
+                            "empty_skipped"
+                        ]
+                    ),
+                    "cross_table": (
+                        summary[
+                            "cross_table"
+                        ]
+                    ),
+                }
+            )
 
         try:
 
@@ -110,7 +155,11 @@ class UniversalDocumentReader:
 
             pass
 
-        return matrices
+        return sheets
+
+    #
+    # --------------------------------------------------
+    # CSV
 
     def _delimiter(
         self,
@@ -142,7 +191,7 @@ class UniversalDocumentReader:
     def _csv_matrix(
         self,
         path: Path,
-    ) -> List[List[List[Any]]]:
+    ) -> List[List[Any]]:
 
         import csv
 
@@ -163,7 +212,7 @@ class UniversalDocumentReader:
                     ),
                 )
 
-                matrix = [
+                return [
                     list(row)
                     for row in reader
                 ]
@@ -175,17 +224,6 @@ class UniversalDocumentReader:
             )
 
             return []
-
-        return [matrix] if matrix else []
-
-    def _text_matrices(
-        self,
-        text: str,
-    ) -> List[List[List[Any]]]:
-
-        return self.builder.candidate_blocks(
-            text
-        )
 
     #
     # --------------------------------------------------
@@ -208,29 +246,135 @@ class UniversalDocumentReader:
 
             extension = path.suffix.lower()
 
+            matrices = []
+
             if extension in self.EXCEL:
 
-                matrices = self._excel_matrices(
+                sheets = self._excel_sheets(
                     path
                 )
 
-            elif extension == ".csv":
+                if not sheets:
+                    continue
 
-                matrices = self._csv_matrix(
-                    path
+                decision = self.selector.select(
+                    sheets
+                )
+
+                self.reference_sheet = (
+                    decision["reference"]
+                )
+
+                self.sheet_decisions = (
+                    decision["skipped"]
+                )
+
+                for entry in decision["kept"]:
+
+                    matrices.append(
+                        (
+                            entry["name"],
+                            entry["rows"],
+                        )
+                    )
+
+                #
+                # Traces des feuilles ecartees, et de leurs
+                # colonnes absentes de la synthese : ces
+                # informations sont signalees, jamais recuperees
+                # en doublant des ventes.
+                #
+
+                for entry in sheets:
+
+                    if entry["name"] == (
+                        self.reference_sheet
+                    ):
+                        continue
+
+                    if not entry["rows"]:
+                        continue
+
+                    extra_roles = [
+                        role
+                        for role in entry["roles"]
+                        if role not in (
+                            "client",
+                            "supplier",
+                            "revenue",
+                            "commission",
+                            "commission_rate",
+                            "period",
+                            "order_date",
+                        )
+                    ]
+
+                    if extra_roles:
+
+                        self.errors.append(
+                            f"{entry['name']} non lue "
+                            "(extrait de la synthese), "
+                            "colonnes propres : "
+                            + ", ".join(
+                                extra_roles
+                            )
+                        )
+
+            elif extension in self.CSV:
+
+                matrix = self._csv_matrix(path)
+
+                if not matrix:
+                    continue
+
+                matrices.append(
+                    (path.name, matrix)
                 )
 
             elif extension in self.TEXT:
 
-                matrices = self._text_matrices(
-                    document.content or ""
-                )
+                for block in (
+                    self.builder.candidate_blocks(
+                        document.content or ""
+                    )
+                ):
+
+                    rows = self.engine.analyze(
+                        block,
+                        str(path),
+                    )
+
+                    if rows:
+
+                        self.feeder.feed(
+                            memory,
+                            rows,
+                        )
+
+                        self.report.append(
+                            {
+                                "document": (
+                                    path.name
+                                ),
+                                "sheet": "",
+                                "roles": sorted(
+                                    self.engine.mapping
+                                ),
+                                "rows": len(rows),
+                            }
+                        )
+
+                continue
 
             else:
 
                 continue
 
-            for matrix in matrices:
+            #
+            # Excel et CSV : matrices issues de listes lues
+            #
+
+            for name, matrix in matrices:
 
                 rows = self.engine.analyze(
                     matrix,
@@ -247,9 +391,8 @@ class UniversalDocumentReader:
 
                 self.report.append(
                     {
-                        "document": (
-                            path.name
-                        ),
+                        "document": path.name,
+                        "sheet": name,
                         "roles": sorted(
                             self.engine.mapping
                         ),
