@@ -3,8 +3,10 @@ Plan d'action commercial quotidien.
 
 C'est la couche qui repond a : "Que dois-je faire aujourd'hui ?"
 
-Il transforme les detections reelles (opportunites, risques) en
-actions datees, priorisees, argumentees, avec un gain estime.
+L'agent commercial represente tous les fournisseurs presents dans
+ses ventes : un fournisseur a faible CA n'est donc pas moins
+prioritaire qu'un gros. La priorite se joue sur le POTENTIEL DE
+DEVELOPPEMENT, pas sur le montant deja realise.
 
 Aucune action n'est produite sans donnee reelle a l'appui.
 """
@@ -23,12 +25,15 @@ class ActionPlanner:
 
     MEDIUM_IMPACT = 1000.0
 
+    UNDERDEVELOPED_SHARE = 15.0
+
     def build(
         self,
         opportunities,
         risks,
         reference: Optional[date] = None,
         portfolio=None,
+        supplier_shares=None,
     ) -> Dict[str, Any]:
 
         today = reference or date.today()
@@ -37,7 +42,11 @@ class ActionPlanner:
 
         for risk in risks or []:
 
-            action = self._from_risk(risk, today, portfolio)
+            action = self._from_risk(
+                risk,
+                today,
+                portfolio,
+            )
 
             if action:
                 actions.append(action)
@@ -48,6 +57,7 @@ class ActionPlanner:
                 opportunity,
                 today,
                 portfolio,
+                supplier_shares or {},
             )
 
             if action:
@@ -111,24 +121,44 @@ class ActionPlanner:
 
         return counts
 
-    def _in_portfolio(self, name, portfolio):
+    def _in_portfolio(
+        self,
+        name,
+        portfolio,
+    ) -> bool:
 
-        if not name or portfolio is None:
+        if not name:
             return False
 
-        return name in portfolio.map()
+        if portfolio is None:
+            return False
 
-    def _from_risk(self, risk, today, portfolio=None):
+        return portfolio.contains(name)
+
+    def _from_risk(
+        self,
+        risk,
+        today,
+        portfolio=None,
+    ):
 
         risk_type = risk.get("type", "")
 
-        severity = risk.get("severity", "eleve")
+        severity = risk.get(
+            "severity",
+            "eleve",
+        )
 
-        revenue = float(risk.get("revenue", 0) or 0)
+        revenue = float(
+            risk.get("revenue", 0) or 0
+        )
 
         if risk_type == "inactive_client":
 
-            months = risk.get("months_inactive", 0)
+            months = risk.get(
+                "months_inactive",
+                0,
+            )
 
             return self._action(
                 kind="visite",
@@ -140,11 +170,14 @@ class ActionPlanner:
                 ),
                 why=risk.get("detail", ""),
                 gesture=(
-                    "Appeler puis programmer une"
-                    " visite : aucun contact depuis "
-                    f"{months} mois."
+                    "Appeler puis programmer "
+                    "une visite : aucun contact "
+                    f"depuis {months} mois."
                 ),
-                argument=self._argument_for(risk, "client"),
+                argument=self._argument_for(
+                    risk,
+                    "client",
+                ),
                 potential=revenue * 0.20,
                 priority=(
                     "haute"
@@ -156,23 +189,29 @@ class ActionPlanner:
 
         if risk_type == "supplier_dependency":
 
-            share = float(risk.get("share", 0) or 0)
+            share = float(
+                risk.get("share", 0) or 0
+            )
 
-            supplier = risk.get("supplier", "")
+            supplier = risk.get(
+                "supplier",
+                "",
+            )
 
             return self._action(
                 kind="diversification",
                 target=supplier,
                 target_type="supplier",
                 title=(
-                    "Reduire la dependance a "
-                    f"{supplier}"
+                    "Reduire la dependance "
+                    f"a {supplier}"
                 ),
                 why=risk.get("detail", ""),
                 gesture=(
-                    "Identifier deux fournisseurs"
-                    " alternatifs et leur demander"
-                    " une offre comparative."
+                    "Identifier deux "
+                    "fournisseurs alternatifs "
+                    "et leur demander une offre "
+                    "comparative."
                 ),
                 argument=self._argument_for(
                     risk,
@@ -203,10 +242,14 @@ class ActionPlanner:
                 ),
                 why=risk.get("detail", ""),
                 gesture=(
-                    "Proposer un engagement annuel"
-                    " pour stabiliser cette part du CA."
+                    "Proposer un engagement "
+                    "annuel pour stabiliser "
+                    "cette part du CA."
                 ),
-                argument=self._argument_for(risk, "client"),
+                argument=self._argument_for(
+                    risk,
+                    "client",
+                ),
                 potential=revenue * 0.08,
                 priority="haute",
                 due=today + timedelta(days=10),
@@ -219,30 +262,70 @@ class ActionPlanner:
         opportunity,
         today,
         portfolio=None,
+        supplier_shares=None,
     ):
 
         kind = opportunity.get("type", "")
 
         impact = float(
-            opportunity.get("impact", 0) or 0
+            opportunity.get("impact", 0)
+            or 0
+        )
+
+        supplier = opportunity.get(
+            "supplier",
+            "",
+        )
+
+        in_portfolio = self._in_portfolio(
+            supplier,
+            portfolio,
+        )
+
+        share = float(
+            (supplier_shares or {}).get(
+                supplier,
+                0.0,
+            )
+            or 0.0
+        )
+
+        #
+        # Un fournisseur represente qui pese peu est un
+        # fournisseur sous-exploite : c'est le premier gisement.
+        #
+
+        underdeveloped = (
+            in_portfolio
+            and 0 < share
+            < self.UNDERDEVELOPED_SHARE
         )
 
         if kind == "supplier_growth":
 
-            growth = opportunity.get("growth", 0)
-
-            supplier = opportunity.get("supplier", "")
+            growth = opportunity.get(
+                "growth",
+                0,
+            )
 
             return self._action(
                 kind="developpement",
                 target=supplier,
                 target_type="supplier",
-                title=f"Capitaliser sur {supplier}",
-                why=opportunity.get("detail", ""),
+                title=(
+                    "Capitaliser sur "
+                    f"{supplier}"
+                ),
+                why=opportunity.get(
+                    "detail",
+                    "",
+                ),
                 gesture=(
-                    "Negocier des conditions et"
-                    " un volume pour accompagner"
-                    f" la croissance de {growth:.0f} %."
+                    "Negocier des "
+                    "conditions et un volume "
+                    "pour accompagner la "
+                    "croissance de "
+                    f"{growth:.0f} %."
                 ),
                 argument=self._argument_for(
                     opportunity,
@@ -251,10 +334,7 @@ class ActionPlanner:
                 potential=impact,
                 priority=(
                     "haute"
-                    if self._in_portfolio(
-                        supplier,
-                        portfolio,
-                    )
+                    if in_portfolio
                     or impact >= self.HIGH_IMPACT
                     else "moyenne"
                 ),
@@ -265,16 +345,23 @@ class ActionPlanner:
 
             return self._action(
                 kind="developpement",
-                target=opportunity.get("client", ""),
+                target=opportunity.get(
+                    "client",
+                    "",
+                ),
                 target_type="client",
                 title=(
                     "Developper "
                     f"{opportunity.get('client', '')}"
                 ),
-                why=opportunity.get("detail", ""),
+                why=opportunity.get(
+                    "detail",
+                    "",
+                ),
                 gesture=(
-                    "Proposer les references non"
-                    " encore achetees par ce client."
+                    "Proposer les "
+                    "references non encore "
+                    "achetees par ce client."
                 ),
                 argument=self._argument_for(
                     opportunity,
@@ -296,13 +383,23 @@ class ActionPlanner:
 
             return self._action(
                 kind="diversification",
-                target=opportunity.get("client", ""),
+                target=opportunity.get(
+                    "client",
+                    "",
+                ),
                 target_type="client",
-                title=opportunity.get("title", ""),
-                why=opportunity.get("detail", ""),
+                title=opportunity.get(
+                    "title",
+                    "",
+                ),
+                why=opportunity.get(
+                    "detail",
+                    "",
+                ),
                 gesture=(
-                    "Presenter le catalogue complet"
-                    " pour elargir la relation."
+                    "Presenter le catalogue "
+                    "complet pour elargir "
+                    "la relation."
                 ),
                 argument=self._argument_for(
                     opportunity,
@@ -310,9 +407,15 @@ class ActionPlanner:
                 ),
                 potential=impact,
                 priority=(
-                    "moyenne"
-                    if impact >= self.MEDIUM_IMPACT
-                    else "basse"
+                    "haute"
+                    if in_portfolio
+                    and underdeveloped
+                    else (
+                        "moyenne"
+                        if impact
+                        >= self.MEDIUM_IMPACT
+                        else "basse"
+                    )
                 ),
                 due=today + timedelta(days=14),
             )
@@ -352,15 +455,25 @@ class ActionPlanner:
             "potential": round(potential, 2),
             "priority": priority,
             "due": due.isoformat(),
-            "due_label": due.strftime("%d/%m/%Y"),
+            "due_label": due.strftime(
+                "%d/%m/%Y"
+            ),
             "score": round(score, 2),
         }
 
-    def _argument_for(self, item, target_type):
+    def _argument_for(
+        self,
+        item,
+        target_type,
+    ) -> str:
 
-        revenue = float(item.get("revenue", 0) or 0)
+        revenue = float(
+            item.get("revenue", 0) or 0
+        )
 
-        share = float(item.get("share", 0) or 0)
+        share = float(
+            item.get("share", 0) or 0
+        )
 
         if target_type == "client":
 

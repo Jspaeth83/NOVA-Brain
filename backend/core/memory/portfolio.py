@@ -1,11 +1,19 @@
 """
-Portefeuille : les fournisseurs que TU representes.
+Portefeuille des fournisseurs representes.
 
-Sans cette information, NOVA ne peut pas prioriser justement : un
-fournisseur a 766 EUR peut etre strategique si c'est ta marque.
+Regle metier NOVA : l'agent commercial represente TOUS les
+fournisseurs qui figurent dans ses ventes. Il n'y a donc pas a
+distinguer un mandat d'un simple achat, ni a saisir une colonne
+supplementaire.
 
-Le portefeuille est declare par l'utilisateur dans
-vault/portefeuille.json et n'est jamais deduit d'un montant.
+Le portefeuille est donc deduit des documents eux-memes :
+
+    - tout fournisseur present dans les ventes est "represente" ;
+    - un fichier vault/portefeuille.json reste possible pour
+      preciser une marque et un niveau de priorite, mais il est
+      FACULTATIF et ne retire jamais un fournisseur.
+
+Aucun fournisseur n'est inventé : la liste vient des documents.
 """
 
 import json
@@ -19,15 +27,34 @@ class Portfolio:
 
     FILE_NAME = "portefeuille.json"
 
-    def __init__(self, vault_path: str = "vault"):
+    DEFAULT_ROLE = "represente"
 
-        self.path = Path(vault_path) / self.FILE_NAME
+    DEFAULT_PRIORITY = 2
 
-        self.suppliers: List[Dict[str, Any]] = []
+    def __init__(
+        self,
+        vault_path: str = "vault",
+    ):
+
+        self.path = Path(
+            vault_path
+        ) / self.FILE_NAME
+
+        self.declared: List[
+            Dict[str, Any]
+        ] = []
+
+        self.suppliers: List[
+            Dict[str, Any]
+        ] = []
 
         self._load()
 
-    def _load(self):
+    #
+    # --------------------------------------------------
+    # Fichier facultatif de precisions
+
+    def _load(self) -> None:
 
         if not self.path.exists():
             return
@@ -35,7 +62,9 @@ class Portfolio:
         try:
 
             content = json.loads(
-                self.path.read_text(encoding="utf-8")
+                self.path.read_text(
+                    encoding="utf-8"
+                )
             )
 
         except Exception:
@@ -44,61 +73,79 @@ class Portfolio:
 
         if isinstance(content, list):
 
-            suppliers = content
+            entries = content
 
         else:
 
-            suppliers = content.get("suppliers", [])
+            entries = content.get(
+                "suppliers",
+                [],
+            )
 
-        for entry in suppliers or []:
+        for entry in entries or []:
 
             if isinstance(entry, str):
 
-                self.suppliers.append(
+                self.declared.append(
                     {
                         "name": entry,
-                        "role": "represente",
-                        "priority": 2,
+                        "role": (
+                            self.DEFAULT_ROLE
+                        ),
+                        "priority": (
+                            self.DEFAULT_PRIORITY
+                        ),
                         "brands": [],
                     }
                 )
 
                 continue
 
-            name = str(entry.get("name", "") or "").strip()
+            name = str(
+                entry.get("name", "") or ""
+            ).strip()
 
             if not name:
                 continue
 
-            self.suppliers.append(
+            self.declared.append(
                 {
                     "name": name,
                     "role": str(
-                        entry.get("role", "represente")
+                        entry.get(
+                            "role",
+                            self.DEFAULT_ROLE,
+                        )
                     ),
                     "priority": int(
-                        entry.get("priority", 2) or 2
+                        entry.get(
+                            "priority",
+                            self.DEFAULT_PRIORITY,
+                        )
+                        or self.DEFAULT_PRIORITY
                     ),
-                    "brands": entry.get("brands", []),
+                    "brands": entry.get(
+                        "brands",
+                        [],
+                    ),
                 }
             )
 
-    def is_empty(self):
+    #
+    # --------------------------------------------------
+    # Construction depuis les ventes
 
-        return not self.suppliers
+    def build_from(
+        self,
+        revenue_by_supplier: Dict[str, float],
+    ) -> None:
 
-    def map(self):
-
-        return {
+        declared = {
             entry["name"]: entry
-            for entry in self.suppliers
+            for entry in self.declared
         }
 
-    def apply(self, revenue_by_supplier):
-
-        known = self.map()
-
-        rows = []
+        suppliers = []
 
         for supplier, revenue in sorted(
             revenue_by_supplier.items(),
@@ -106,47 +153,91 @@ class Portfolio:
             reverse=True,
         ):
 
-            entry = known.get(supplier)
+            extra = declared.get(supplier)
 
-            rows.append(
+            suppliers.append(
                 {
-                    "supplier": supplier,
+                    "name": supplier,
                     "revenue": round(revenue, 2),
-                    "in_portfolio": entry is not None,
                     "role": (
-                        entry["role"]
-                        if entry
-                        else "non declare"
+                        extra["role"]
+                        if extra
+                        else self.DEFAULT_ROLE
                     ),
                     "priority": (
-                        entry["priority"]
-                        if entry
-                        else 0
+                        extra["priority"]
+                        if extra
+                        else self.DEFAULT_PRIORITY
+                    ),
+                    "brands": (
+                        extra["brands"]
+                        if extra
+                        else []
                     ),
                 }
             )
 
-        return rows
+        self.suppliers = suppliers
 
-    def undeclared(self, revenue_by_supplier):
+    #
+    # --------------------------------------------------
+    # Lecture
 
-        known = self.map()
+    def is_empty(self) -> bool:
 
-        return [
-            supplier
-            for supplier in revenue_by_supplier
-            if supplier not in known
-        ]
+        return not self.suppliers
 
-    def template(self):
+    def map(self) -> Dict[str, Dict[str, Any]]:
+
+        return {
+            entry["name"]: entry
+            for entry in self.suppliers
+        }
+
+    def contains(self, name: str) -> bool:
+
+        if not name:
+            return False
+
+        return name in self.map()
+
+    def apply(
+        self,
+        revenue_by_supplier: Dict[str, float],
+    ) -> List[Dict[str, Any]]:
+
+        self.build_from(
+            revenue_by_supplier
+        )
+
+        return self.suppliers
+
+    def undeclared(
+        self,
+        revenue_by_supplier: Dict[str, float],
+    ) -> List[str]:
+
+        #
+        # Puisque le portefeuille est deduit des ventes, il n'y a
+        # jamais de fournisseur non declare. La methode reste pour
+        # compatibilite.
+        #
+
+        return []
+
+    def template(self) -> Dict[str, Any]:
 
         return {
             "suppliers": [
                 {
-                    "name": "Nom exact du fournisseur",
-                    "role": "represente",
+                    "name": (
+                        "Nom exact du fournisseur"
+                    ),
+                    "role": self.DEFAULT_ROLE,
                     "priority": 1,
-                    "brands": ["Marque que tu portes"],
+                    "brands": [
+                        "Marque portee, si utile"
+                    ],
                 }
             ]
         }
