@@ -22,6 +22,7 @@ from backend.core.memory.product_packaging_extractor import (
 class BusinessEntityExtractor:
 
     def __init__(self):
+
         self.detector = (
             BusinessEntityDetector()
         )
@@ -61,6 +62,7 @@ class BusinessEntityExtractor:
 
         source_document = (
             document.record.document
+            or ""
         )
 
         supplier = (
@@ -85,28 +87,90 @@ class BusinessEntityExtractor:
             ),
         }
 
-        # Entité documentaire
+        #
+        # Fournisseur
+        #
 
-        entities.append(
-            BusinessEntity(
-                entity_type=entity_type.value,
-                name=source_document,
-                confidence=1.0,
-                source_documents=[
-                    source_document
-                ],
-                metadata=metadata,
-            )
-        )
-
-        # Entité fournisseur
-
-        if supplier:
+        if (
+            supplier
+            and supplier.strip()
+        ):
 
             entities.append(
                 BusinessEntity(
-                    entity_type=BusinessEntityType.SUPPLIER.value,
-                    name=supplier,
+                    entity_type=(
+                        BusinessEntityType.SUPPLIER.value
+                    ),
+                    name=supplier.strip(),
+                    confidence=1.0,
+                    source_documents=[
+                        source_document
+                    ],
+                    metadata=metadata,
+                )
+            )
+
+        #
+        # Commandes
+        #
+
+        if (
+            entity_type
+            == BusinessEntityType.ORDER
+        ):
+
+            entities.append(
+                BusinessEntity(
+                    entity_type=(
+                        BusinessEntityType.ORDER.value
+                    ),
+                    name=source_document,
+                    confidence=1.0,
+                    source_documents=[
+                        source_document
+                    ],
+                    metadata=metadata,
+                )
+            )
+
+        #
+        # Contrats
+        #
+
+        if (
+            entity_type
+            == BusinessEntityType.CONTRACT
+        ):
+
+            entities.append(
+                BusinessEntity(
+                    entity_type=(
+                        BusinessEntityType.CONTRACT.value
+                    ),
+                    name=source_document,
+                    confidence=1.0,
+                    source_documents=[
+                        source_document
+                    ],
+                    metadata=metadata,
+                )
+            )
+
+        #
+        # Produits uniquement
+        #
+
+        if (
+            entity_type
+            == BusinessEntityType.PRODUCT
+        ):
+
+            entities.append(
+                BusinessEntity(
+                    entity_type=(
+                        BusinessEntityType.PRODUCT.value
+                    ),
+                    name=source_document,
                     confidence=1.0,
                     source_documents=[
                         source_document

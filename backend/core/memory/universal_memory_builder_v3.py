@@ -113,7 +113,7 @@ class UniversalMemoryBuilderV3:
         memory = BusinessMemory()
 
         #
-        # Entités métier
+        # Entités métier classiques
         #
 
         memory = (
@@ -142,15 +142,44 @@ class UniversalMemoryBuilderV3:
 
             try:
 
+                print(
+                    f"[EXCEL] Analyse : {document.record.path}"
+                )
+
                 excel_memory = (
                     ExcelMemoryBuilder(
                         document.record.path
                     ).build()
                 )
 
+                print(
+                    "[EXCEL] Clients :",
+                    len(
+                        excel_memory.clients
+                    ),
+                )
+
+                print(
+                    "[EXCEL] Fournisseurs :",
+                    len(
+                        excel_memory.suppliers
+                    ),
+                )
+
+                print(
+                    "[EXCEL] CA :",
+                    excel_memory.total_revenue,
+                )
+
+                print(
+                    "[EXCEL] Commission :",
+                    excel_memory.total_commission,
+                )
+
                 for client in (
                     excel_memory.clients
                 ):
+
                     memory.add_client(
                         client
                     )
@@ -158,31 +187,32 @@ class UniversalMemoryBuilderV3:
                 for supplier in (
                     excel_memory.suppliers
                 ):
+
                     memory.add_supplier(
                         supplier
                     )
 
-                if (
-                    excel_memory.total_revenue
-                    > memory.total_revenue
-                ):
-                    memory.total_revenue = (
-                        excel_memory.total_revenue
-                    )
+                memory.total_revenue = max(
+                    memory.total_revenue,
+                    excel_memory.total_revenue,
+                )
 
-                if (
-                    excel_memory.total_commission
-                    > memory.total_commission
-                ):
-                    memory.total_commission = (
-                        excel_memory.total_commission
-                    )
+                memory.total_commission = max(
+                    memory.total_commission,
+                    excel_memory.total_commission,
+                )
 
-            except Exception:
-                pass
+            except Exception as e:
+
+                print(
+                    "[EXCEL BUILDER ERROR]",
+                    document.record.path,
+                )
+
+                print(str(e))
 
         #
-        # Faits métier
+        # Business facts
         #
 
         memory = (

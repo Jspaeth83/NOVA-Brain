@@ -22,22 +22,34 @@ class BusinessFactMemoryInjector:
                 == BusinessFactType.REVENUE.value
             ):
 
-                memory.update_totals(
-                    revenue=float(
-                        fact.value
-                    )
+                value = float(
+                    fact.value
                 )
+
+                if (
+                    value >
+                    memory.total_revenue
+                ):
+                    memory.total_revenue = (
+                        value
+                    )
 
             elif (
                 fact.fact_type
                 == BusinessFactType.COMMISSION.value
             ):
 
-                memory.update_totals(
-                    commission=float(
-                        fact.value
-                    )
+                value = float(
+                    fact.value
                 )
+
+                if (
+                    value >
+                    memory.total_commission
+                ):
+                    memory.total_commission = (
+                        value
+                    )
 
             elif (
                 fact.fact_type
@@ -47,12 +59,10 @@ class BusinessFactMemoryInjector:
                 memory.add_objective(
                     {
                         "value": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
-                        "confidence": (
-                            fact.confidence
-                        ),
+                        "source_document":
+                            fact.source_document,
+                        "confidence":
+                            fact.confidence,
                     }
                 )
 
@@ -64,9 +74,8 @@ class BusinessFactMemoryInjector:
                 memory.add_order(
                     {
                         "value": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
+                        "source_document":
+                            fact.source_document,
                     }
                 )
 
@@ -78,9 +87,8 @@ class BusinessFactMemoryInjector:
                 memory.add_invoice(
                     {
                         "value": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
+                        "source_document":
+                            fact.source_document,
                     }
                 )
 
@@ -92,39 +100,33 @@ class BusinessFactMemoryInjector:
                 memory.add_contract(
                     {
                         "value": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
+                        "source_document":
+                            fact.source_document,
                     }
                 )
+
+            #
+            # IMPORTANT
+            # Les clients et fournisseurs
+            # viennent désormais du
+            # ExcelMemoryBuilder.
+            #
+            # On évite le double comptage.
+            #
 
             elif (
                 fact.fact_type
                 == BusinessFactType.CLIENT.value
             ):
 
-                memory.add_client(
-                    {
-                        "name": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
-                    }
-                )
+                continue
 
             elif (
                 fact.fact_type
                 == BusinessFactType.SUPPLIER.value
             ):
 
-                memory.add_supplier(
-                    {
-                        "name": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
-                    }
-                )
+                continue
 
             elif (
                 fact.fact_type
@@ -134,9 +136,8 @@ class BusinessFactMemoryInjector:
                 memory.add_product(
                     {
                         "name": fact.value,
-                        "source_document": (
-                            fact.source_document
-                        ),
+                        "source_document":
+                            fact.source_document,
                     }
                 )
 

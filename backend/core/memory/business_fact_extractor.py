@@ -30,7 +30,60 @@ class BusinessFactExtractor:
             document.record.path
         )
 
+        extension = (
+            document.record.extension
+            or ""
+        ).lower()
+
         upper_text = content.upper()
+
+        #
+        # IMPORTANT
+        #
+        # Les fichiers Excel métier
+        # sont désormais traités par :
+        #
+        # ExcelMemoryBuilder
+        #
+        # On évite donc toute
+        # reconstruction de :
+        #
+        # clients
+        # fournisseurs
+        # CA
+        # commissions
+        #
+        # qui provoque les doublons.
+        #
+
+        if extension in (
+            ".xlsx",
+            ".xlsm",
+            ".xls",
+        ):
+
+            if (
+                "CLIENT"
+                in upper_text
+                and "FOURNISSEUR"
+                in upper_text
+                and "CA BRUT"
+                in upper_text
+            ):
+
+                registry.add(
+                    BusinessFact(
+                        fact_type=BusinessFactType.ORDER.value,
+                        value="sales_table",
+                        source_document=source_document,
+                    )
+                )
+
+            return registry
+
+        #
+        # PDF / DOCX / TXT
+        #
 
         self._extract_revenue_facts(
             registry,
@@ -82,6 +135,7 @@ class BusinessFactExtractor:
             and "FOURNISSEUR" in text
             and "CA BRUT" in text
         ):
+
             registry.add(
                 BusinessFact(
                     fact_type=BusinessFactType.ORDER.value,
@@ -183,7 +237,6 @@ class BusinessFactExtractor:
             r"CA BRUT CUMULÉ\s+([0-9\s,\.]+)",
             r"CA BRUT CUMULE\s+([0-9\s,\.]+)",
             r"TOTAL\s+CA\s+\(€\)\s+([0-9\s,\.]+)",
-            r"CA\s*[:=]?\s*([0-9\s,\.]+)",
             r"CHIFFRE\s+D.?AFFAIRES\s*[:=]?\s*([0-9\s,\.]+)",
         ]
 
@@ -204,6 +257,7 @@ class BusinessFactExtractor:
                 )
 
                 if value > best_value:
+
                     best_value = value
 
         if best_value > 0:
@@ -226,8 +280,6 @@ class BusinessFactExtractor:
         patterns = [
             r"COMMISSIONS CUMULÉES\s+([0-9\s,\.]+)",
             r"COMMISSIONS CUMULEES\s+([0-9\s,\.]+)",
-            r"COMMISSIONS\s*[:=]?\s*([0-9\s,\.]+)",
-            r"COMMISSION\s*[:=]?\s*([0-9\s,\.]+)",
         ]
 
         best_value = 0.0
@@ -247,6 +299,7 @@ class BusinessFactExtractor:
                 )
 
                 if value > best_value:
+
                     best_value = value
 
         if best_value > 0:
@@ -316,5 +369,4 @@ class BusinessFactExtractor:
             )
 
         except Exception:
-
             return 0.0
