@@ -14,12 +14,14 @@ Le fournisseur n'est pas dans une colonne : il est en TITRE DE
 SECTION. Les lignes suivantes lui appartiennent jusqu'au titre
 suivant.
 
-Ce module reconstitue cela :
+Le module reconstitue cela :
 
     - une ligne terminee par un prix devient un produit ;
-    - une ligne courte, sans prix, ecrite en capitales ou
-      commencant par un mot d'exploitation (domaine, cave,
-      vignerons, clos) devient le fournisseur courant ;
+    - une ligne courte sans prix, en capitales ou portant un mot
+      d'exploitation (domaine, cave, vignerons, clos), devient le
+      fournisseur courant ;
+    - les rubriques de catalogue ("grands formats", "les domaines",
+      "magnums", "sélections") ne sont JAMAIS un fournisseur ;
     - les mentions de bruit (en-tete, adresse, mail, titre de
       tarif) ne deviennent jamais un fournisseur.
 
@@ -36,20 +38,11 @@ from typing import Optional
 
 class PriceListReader:
 
-    #
-    # Un prix : nombre a deux decimales en fin de ligne.
-    #
-
     PRICE_LINE = re.compile(
         r"^(?P<label>.*?)\s+"
         r"(?P<price>\d{1,4}(?:[.,]\d{2}))\s*"
-        r"(?P<unit>€|EUR)?\s*$"
+        r"(?P<unit>\u20ac|EUR)?\s*$"
     )
-
-    #
-    # Mots d'exploitation : un titre qui en porte un est un
-    # fournisseur.
-    #
 
     ESTATE_WORDS = (
         "domaine",
@@ -57,16 +50,15 @@ class PriceListReader:
         "vignerons",
         "vigneron",
         "clos",
-        "château",
+        "ch\u00e2teau",
         "chateau",
         "maison",
-        "maison de",
         "cellier",
-        "coopérative",
+        "coop\u00e9rative",
         "cooperative",
         "distillerie",
         "brasserie",
-        "négociant",
+        "n\u00e9gociant",
         "negociant",
         "earl",
         "scea",
@@ -75,8 +67,42 @@ class PriceListReader:
     )
 
     #
-    # Mentions de bruit : jamais un fournisseur, jamais un produit.
+    # Rubriques de catalogue : ce sont des classements, pas des
+    # maisons. Elles ne doivent jamais devenir un fournisseur.
     #
+
+    SECTION_WORDS = (
+        "grands formats",
+        "grand format",
+        "les domaines",
+        "les domaines ",
+        "magnums",
+        "magnum",
+        "s\u00e9lections",
+        "selections",
+        "s\u00e9lection",
+        "selection",
+        "les classiques",
+        "les originaux",
+        "exception",
+        "d\u00e9couvertes",
+        "decouvertes",
+        "th\u00e9saurus",
+        "thesaurus",
+        "les p\u00e9pites",
+        "les pepites",
+        "coffret",
+        "coffrets",
+        "nouveaut\u00e9s",
+        "nouveautes",
+        "promotions",
+        "les incontournables",
+        "nos coups de coeur",
+        "vins mousseux",
+        "vins tranquilles",
+        "cr\u00e8mes,",
+        "cr\u00e8mes et",
+    )
 
     NOISE = (
         "rue ",
@@ -89,10 +115,10 @@ class PriceListReader:
         "http",
         "www.",
         "tel ",
-        "tél ",
-        "tél:",
+        "t\u00e9l ",
+        "t\u00e9l:",
         "telephone",
-        "téléphone",
+        "t\u00e9l\u00e9phone",
         "siret",
         "tva ",
         "ape ",
@@ -105,50 +131,17 @@ class PriceListReader:
         "livraison",
         "minimum",
         "commande",
-        "validité",
+        "validit\u00e9",
         "validite",
-        "départ",
+        "d\u00e9part",
         "depart",
         "page ",
         "sommaire",
         "offre",
         "catalogue",
         "document",
-        "édito",
+        "\u00e9dito",
         "edito",
-    )
-
-    #
-    # Mots que l'on retrouve dans un libelle de produit.
-    #
-
-    PRODUCT_WORDS = (
-        "cl",
-        "blanc",
-        "rouge",
-        "rosé",
-        "rose",
-        "brut",
-        "bio",
-        "rouge",
-        "vintage",
-        "cuvée",
-        "cuvee",
-        "1er cru",
-        "premier cru",
-        "magnum",
-        "bouteille",
-        "bidon",
-        "pack",
-        "colis",
-        "kg",
-        "g ",
-        "l ",
-        "ml",
-        "pièce",
-        "piece",
-        "unité",
-        "unite",
     )
 
     MIN_TITLE_LENGTH = 3
@@ -157,7 +150,11 @@ class PriceListReader:
 
     def _clean(self, line: str) -> str:
 
-        return re.sub(r"\s+", " ", line or "").strip()
+        return re.sub(
+            r"\s+",
+            " ",
+            line or "",
+        ).strip()
 
     def _is_noise(self, line: str) -> bool:
 
@@ -168,7 +165,21 @@ class PriceListReader:
             for token in self.NOISE
         )
 
-    def _to_price(self, raw: str) -> Optional[float]:
+    def _is_section(self, line: str) -> bool:
+
+        low = line.lower().strip()
+
+        for word in self.SECTION_WORDS:
+
+            if low == word.strip():
+                return True
+
+            if low.startswith(word):
+                return True
+
+        return False
+
+    def _to_price(self, raw: str):
 
         text = raw.replace(",", ".")
 
@@ -185,10 +196,7 @@ class PriceListReader:
 
         return round(value, 2)
 
-    def _looks_like_estate(
-        self,
-        line: str,
-    ) -> bool:
+    def _looks_like_estate(self, line: str) -> bool:
 
         low = line.lower()
 
@@ -197,10 +205,6 @@ class PriceListReader:
             for word in self.ESTATE_WORDS
         ):
             return True
-
-        #
-        # Tout en capitales, sans prix, assez court : titre.
-        #
 
         letters = [
             c for c in line if c.isalpha()
@@ -223,15 +227,10 @@ class PriceListReader:
         label: str,
     ) -> Dict[str, Any]:
 
-        """
-        Separe un libelle en designation, contenance et couleur
-        quand c'est possible. Rien n'est invente : ce qui n'est pas
-        reconnu reste dans la designation.
-        """
-
         text = self._clean(label)
 
         volume = ""
+
         colour = ""
 
         match = re.search(
@@ -250,7 +249,7 @@ class PriceListReader:
         for candidate in (
             "blanc",
             "rouge",
-            "rosé",
+            "ros\u00e9",
             "rose",
         ):
 
@@ -293,6 +292,9 @@ class PriceListReader:
             if self._is_noise(line):
                 continue
 
+            if self._is_section(line):
+                continue
+
             match = self.PRICE_LINE.match(line)
 
             if match:
@@ -311,14 +313,13 @@ class PriceListReader:
                 if len(label) < self.MIN_TITLE_LENGTH:
                     continue
 
-                #
-                # Un libelle qui n'est qu'un titre n'est pas un
-                # produit : on le traite comme un titre.
-                #
+                if self._is_section(label):
+                    continue
 
-                if self._looks_like_estate(label) and len(
-                    label.split()
-                ) <= 3:
+                if (
+                    self._looks_like_estate(label)
+                    and len(label.split()) <= 3
+                ):
 
                     fournisseur = label
 
@@ -330,11 +331,9 @@ class PriceListReader:
                     {
                         "client": "",
                         "supplier": fournisseur,
-                        "product": (
-                            details[
-                                "designation"
-                            ]
-                        ),
+                        "product": details[
+                            "designation"
+                        ],
                         "price": price,
                         "volume": details[
                             "volume"
@@ -356,10 +355,6 @@ class PriceListReader:
                 )
 
                 continue
-
-            #
-            # Ligne sans prix : candidate au titre de fournisseur.
-            #
 
             if (
                 self.MIN_TITLE_LENGTH
