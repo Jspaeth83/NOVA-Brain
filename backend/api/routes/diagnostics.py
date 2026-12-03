@@ -1,9 +1,10 @@
 """
 Routes de diagnostic et de rechargement.
 
-/diagnostic repond a la question : "pourquoi NOVA ne voit rien ?"
-
-/refresh relance l'analyse du vault et renvoie ce qu'il a trouve.
+/diagnostic repond a : "pourquoi NOVA ne voit rien ?"
+/refresh relance l'analyse et rend compte de ce qu'il a lu :
+feuille de reference, documents, origine des fournisseurs, et
+libelles rapproches.
 """
 
 from pathlib import Path
@@ -127,11 +128,16 @@ def post_refresh():
 
     memory = builder.build()
 
+    reader = builder.reader
+
     return {
         "success": True,
         "clients": len(memory.clients),
         "suppliers": len(
             memory.suppliers
+        ),
+        "products": len(
+            memory.products
         ),
         "sales": len(
             getattr(memory, "sales", [])
@@ -143,7 +149,30 @@ def post_refresh():
         "aliases_declared": (
             builder.aliases_declared
         ),
-        "merged": builder.merged,
+        "reference_sheet": (
+            builder.reference_sheet
+        ),
+        "sheets_skipped": (
+            builder.sheets_skipped
+        ),
+        "documents_read": (
+            builder.documents_read
+        ),
+        "origins": getattr(
+            reader,
+            "origins",
+            [],
+        ),
+        "unreadable": getattr(
+            reader,
+            "unreadable",
+            [],
+        ),
+        "merged": getattr(
+            reader,
+            "merges",
+            [],
+        ),
         "pending_merges": (
             builder.pending_merges
         ),
