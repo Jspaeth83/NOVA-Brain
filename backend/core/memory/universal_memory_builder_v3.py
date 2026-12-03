@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from backend.core.memory.business_entity_pipeline import (
     BusinessEntityPipeline,
 )
@@ -28,10 +26,6 @@ from backend.core.memory.business_fact_opportunity_engine import (
     BusinessFactOpportunityEngine,
 )
 
-from backend.core.memory.excel_memory_builder import (
-    ExcelMemoryBuilder,
-)
-
 from backend.core.memory.entity_registry import (
     EntityRegistry,
 )
@@ -42,6 +36,10 @@ from backend.core.memory.referential_reader import (
 
 from backend.core.memory.portfolio import (
     Portfolio,
+)
+
+from backend.core.memory.universal_document_reader import (
+    UniversalDocumentReader,
 )
 
 from backend.storage.documents.document_intelligence_engine import (
@@ -91,6 +89,10 @@ class UniversalMemoryBuilderV3:
             BusinessFactOpportunityEngine()
         )
 
+        self.reader = (
+            UniversalDocumentReader()
+        )
+
         self.excel_errors = []
 
         self.referential_errors = []
@@ -101,12 +103,13 @@ class UniversalMemoryBuilderV3:
 
         self.pending_merges = []
 
+        self.documents_read = []
+
         self.portfolio = Portfolio(vault_path)
 
     #
     # --------------------------------------------------
     # Referentiel de rapprochement
-    #
 
     def _build_registry(self, documents):
 
@@ -160,15 +163,37 @@ class UniversalMemoryBuilderV3:
         if not memory.sales:
             return
 
+        counts = {}
+
         names = []
 
         for sale in memory.sales:
 
             if sale.client:
+
                 names.append(sale.client)
 
+                counts[sale.client] = (
+                    counts.get(
+                        sale.client,
+                        0,
+                    )
+                    + 1
+                )
+
             if sale.supplier:
+
                 names.append(sale.supplier)
+
+                counts[sale.supplier] = (
+                    counts.get(
+                        sale.supplier,
+                        0,
+                    )
+                    + 1
+                )
+
+        registry.add_counts(counts)
 
         mapping, pending = registry.resolve_all(
             names
@@ -241,10 +266,7 @@ class UniversalMemoryBuilderV3:
 
             name = item.get("name", "")
 
-            if not name:
-                continue
-
-            if name in seen_clients:
+            if not name or name in seen_clients:
                 continue
 
             seen_clients.add(name)
@@ -259,10 +281,7 @@ class UniversalMemoryBuilderV3:
 
             name = item.get("name", "")
 
-            if not name:
-                continue
-
-            if name in seen_suppliers:
+            if not name or name in seen_suppliers:
                 continue
 
             seen_suppliers.add(name)
@@ -277,72 +296,54 @@ class UniversalMemoryBuilderV3:
 
     #
     # --------------------------------------------------
-    # Excel metier
-    #
+    # Lecture des documents
 
-    def _load_excel(
+    def _read_documents(
         self,
         memory: BusinessMemory,
         documents,
     ) -> None:
 
-        for document in documents:
+        self.reader.errors = []
 
-            extension = (
-                document.record.extension
-                or ""
-            ).lower()
+        self.reader.report = []
 
-            if extension not in (
-                self.EXCEL_EXTENSIONS
-            ):
-                continue
+        result = self.reader.build_into(
+            memory,
+            documents,
+        )
 
-            path = Path(
-                document.record.path
-            )
+        self.excel_errors = list(
+            self.reader.errors
+        )
 
-            if not path.exists():
-                continue
+        self.documents_read = [
+            entry
+            for entry in self.reader.report
+        ]
 
-            builder = ExcelMemoryBuilder(
-                str(path)
-            )
+        print(
+            "[LECTURE]",
+            f"ventes={result['sales']}",
+            "|",
+            f"produits={result['products']}",
+            "|",
+            f"ignore={result['ignored']}",
+            "|",
+            f"documents={len(self.documents_read)}",
+        )
 
-            if not builder.supports():
-                continue
-
-            excel_memory = builder.build()
-
-            self.excel_errors.extend(
-                builder.errors
-            )
-
-            added = memory.add_sales(
-                excel_memory.sales
-            )
-
-            for client in excel_memory.clients:
-                memory.add_client(client)
-
-            for supplier in (
-                excel_memory.suppliers
-            ):
-                memory.add_supplier(supplier)
+        for entry in self.documents_read:
 
             print(
-                "[EXCEL]",
-                path.name,
+                "   ",
+                entry["document"],
                 "|",
-                f"lignes={added}",
+                f"lignes={entry['rows']}",
                 "|",
-                f"CA={excel_memory.total_revenue}",
-                "|",
-                "commissions=",
-                excel_memory.total_commission,
+                "colonnes=",
+                ",".join(entry["roles"]),
             )
-
-        memory.recompute_totals()
 
     def build(
         self,
@@ -382,15 +383,27 @@ class UniversalMemoryBuilderV3:
             )
         )
 
-        self._load_excel(
+        #
+        # Tous formats : Excel, CSV, PDF, Word
+        #
+
+        self._read_documents(
             memory,
             documents,
         )
+
+        #
+        # Rapprochement des noms
+        #
 
         self._apply_registry(
             memory,
             registry,
         )
+
+        #
+        # Business facts (documents non tabulaires)
+        #
 
         memory = (
             self.business_fact_engine.process(
@@ -411,6 +424,10 @@ class UniversalMemoryBuilderV3:
                 memory,
             )
         )
+
+        #
+        # Produits issus du pipeline dedie
+        #
 
         for product in (
             product_registry.all()
