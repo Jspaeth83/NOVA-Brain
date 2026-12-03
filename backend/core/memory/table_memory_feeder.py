@@ -5,8 +5,8 @@ Un seul chemin pour toutes les sources : Excel, PDF, Word, CSV.
 
 Chaque ligne reconnue est rangee selon son contenu reel :
 
-    - client + CA ou commission  -> ligne de vente
-    - produit + prix             -> fiche produit
+    - client + CA ou commission -> ligne de vente
+    - produit + prix            -> fiche produit
 
 Aucune valeur n'est inventee : une ligne sans identite ou sans
 montant est ignoree.
@@ -77,12 +77,10 @@ class TableMemoryFeeder:
         if not client:
             return False
 
-        has_amount = (
-            revenue is not None
-            or commission is not None
-        )
-
-        if not has_amount:
+        if (
+            revenue is None
+            and commission is None
+        ):
             return False
 
         added = memory.add_sale(
@@ -107,18 +105,20 @@ class TableMemoryFeeder:
                     ),
                     4,
                 ),
-                period=row.get("period")
-                or "",
-                order_date=row.get(
-                    "order_date",
-                    "",
-                )
-                or "",
-                source_document=row.get(
-                    "source_document",
-                    "",
-                )
-                or "",
+                period=(
+                    row.get("period") or ""
+                ),
+                order_date=(
+                    row.get("order_date")
+                    or ""
+                ),
+                source_document=(
+                    row.get(
+                        "source_document",
+                        "",
+                    )
+                    or ""
+                ),
             )
         )
 
@@ -160,12 +160,15 @@ class TableMemoryFeeder:
                 "supplier": supplier,
                 "ean": row.get("ean") or "",
                 "price": round(
-                    float(price), 2
+                    float(price),
+                    2,
                 ),
                 "packaging": (
                     row.get("packaging") or ""
                 ),
-                "quantity": row.get("quantity"),
+                "quantity": row.get(
+                    "quantity"
+                ),
                 "source_document": (
                     row.get(
                         "source_document",

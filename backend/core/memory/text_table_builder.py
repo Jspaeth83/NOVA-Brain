@@ -3,12 +3,12 @@ Reconstruction de tableaux a partir de texte brut.
 
 Le texte d'un PDF ou d'un Word arrive en lignes. Un tableau y
 apparait comme une suite de valeurs alignees a l'interieur d'une
-meme ligne, ou comme des lignes regulieres.
+meme ligne.
 
 Ce module detecte la structure sans rien connaitre du document :
 
     - il decoupe chaque ligne sur les separateurs visibles
-      (espaces multiples, tabulations, barres, points-virgules) ;
+      (tabulations, espaces multiples, barres, points-virgules) ;
     - il retient la largeur de ligne la plus frequente comme
       nombre de colonnes du tableau ;
     - il rend une matrice prete pour TableExtractionEngine.
@@ -35,7 +35,10 @@ class TextTableBuilder:
         r"\s*;\s*",
     )
 
-    def _split(self, line: str) -> List[str]:
+    def _split(
+        self,
+        line: str,
+    ) -> List[str]:
 
         for pattern in self.SEPARATORS:
 
@@ -84,10 +87,6 @@ class TextTableBuilder:
         if len(rows) < self.MIN_ROWS:
             return []
 
-        #
-        # Largeur dominante = nombre de colonnes du tableau.
-        #
-
         widths = {}
 
         for row in rows:
@@ -126,9 +125,10 @@ class TextTableBuilder:
     ) -> List[List[List[Any]]]:
 
         """
-        Renvoie plusieurs matrices candidates :
-        le tableau complet, puis les blocs separes par une ligne
-        vide, pour couvrir les documents a plusieurs tableaux.
+        Renvoie plusieurs matrices candidates : le tableau
+        complet, puis les blocs separes par une ligne vide. Cela
+        couvre les documents qui contiennent plusieurs tableaux
+        differents.
         """
 
         blocks: List[List[List[Any]]] = []
