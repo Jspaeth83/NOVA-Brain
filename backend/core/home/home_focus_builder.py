@@ -2,33 +2,29 @@ class HomeFocusBuilder:
 
     def build(
         self,
-        analysis,
+        sales=None,
     ):
 
-        recommendations = (
-            analysis.get(
-                "recommendations",
-                []
-            )
-        )
+        sales = sales or {}
 
         focus = []
 
-        for recommendation in (
-            recommendations[:3]
-        ):
+        for item in sales.get(
+            "opportunities",
+            [],
+        )[:3]:
 
             focus.append(
                 {
-                    "title": recommendation.get(
+                    "title": item.get(
                         "title",
                         "",
                     ),
-                    "reason": recommendation.get(
-                        "reason",
+                    "reason": item.get(
+                        "detail",
                         "",
                     ),
-                    "impact": recommendation.get(
+                    "impact": item.get(
                         "impact",
                         0,
                     ),

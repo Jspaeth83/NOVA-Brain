@@ -3,83 +3,155 @@ class HomeInsightBuilder:
     def build(
         self,
         memory,
-        analysis,
+        sales=None,
     ):
 
-        opportunities = len(
-            memory.opportunities
+        sales = sales or {}
+
+        total_revenue = sales.get(
+            "total_revenue",
+            getattr(
+                memory,
+                "total_revenue",
+                0,
+            ),
         )
 
-        recommendations = len(
-            analysis.get(
-                "recommendations",
-                [],
-            )
+        total_commission = sales.get(
+            "total_commission",
+            getattr(
+                memory,
+                "total_commission",
+                0,
+            ),
         )
 
-        risks = len(
-            analysis.get(
-                "clients_risque",
-                [],
-            )
-        )
+        risks = sales.get("risks", [])
 
-        revenue = (
-            memory.total_revenue
-        )
-
-        commission = (
-            memory.total_commission
+        opportunities = sales.get(
+            "opportunities",
+            [],
         )
 
         insights = []
 
-        if opportunities > 0:
+        if total_revenue > 0:
+
             insights.append(
-                f"{opportunities} opportunité(s) commerciale(s) détectée(s)."
+                "Chiffre d'affaires reel "
+                "identifie : "
+                f"{total_revenue:,.2f} \u20ac"
             )
 
-        if risks > 0:
+        if total_commission > 0:
+
             insights.append(
-                f"{risks} risque(s) client identifié(s)."
+                "Commissions reelles "
+                "identifiees : "
+                f"{total_commission:,.2f} "
+                f"\u20ac ({sales.get('commission_rate', 0):.2f} "
+                "% du CA)"
             )
 
-        if recommendations > 0:
+        clients = sales.get(
+            "top_clients",
+            [],
+        )
+
+        if clients:
+
+            first = clients[0]
+
             insights.append(
-                f"{recommendations} recommandation(s) prioritaire(s) disponible(s)."
+                "Premier client : "
+                f"{first.get('client', '')} "
+                f"({first.get('revenue', 0):,.2f} "
+                f"\u20ac, {first.get('share', 0):.1f} "
+                "% du CA)"
             )
 
-        if revenue > 0:
+        suppliers = sales.get(
+            "top_suppliers",
+            [],
+        )
+
+        if suppliers:
+
+            first = suppliers[0]
+
             insights.append(
-                f"Chiffre d'affaires identifié : {revenue:,.2f} €"
+                "Premier fournisseur : "
+                f"{first.get('supplier', '')} "
+                f"({first.get('revenue', 0):,.2f} "
+                f"\u20ac, {first.get('share', 0):.1f} "
+                "% du CA)"
             )
 
-        if commission > 0:
+        if risks:
+
             insights.append(
-                f"Commission identifiée : {commission:,.2f} €"
+                f"{len(risks)} risque(s) de "
+                "dependance detecte(s)."
+            )
+
+        if opportunities:
+
+            insights.append(
+                f"{len(opportunities)} "
+                "opportunite(s) reelle(s) "
+                "detectee(s)."
             )
 
         if not insights:
+
             insights.append(
-                "Les premières analyses sont en cours de construction."
+                "Importez un document "
+                "metier pour lancer "
+                "l'analyse."
+            )
+
+        health = 0
+
+        if total_revenue > 0:
+
+            health = 50
+
+            health += min(
+                30,
+                len(opportunities) * 5,
+            )
+
+            critical = len(
+                [
+                    risk
+                    for risk in risks
+                    if risk.get("severity")
+                    == "critique"
+                ]
+            )
+
+            health -= min(30, critical * 10)
+
+            health = max(
+                0,
+                min(100, health),
             )
 
         return {
             "headline": (
-                "Voici ce qui mérite votre attention."
+                "Voici ce qui merite "
+                "votre attention."
             ),
-            "opportunities": opportunities,
-            "recommendations": recommendations,
-            "risks": risks,
-            "revenue": revenue,
-            "commission": commission,
+            "transactions": sales.get(
+                "transactions",
+                0,
+            ),
+            "opportunities": len(
+                opportunities
+            ),
+            "risks": len(risks),
+            "revenue": total_revenue,
+            "commission": total_commission,
             "insights": insights,
-            "health_score": min(
-                100,
-                (
-                    opportunities * 5
-                    + recommendations * 3
-                    - risks * 2
-                ),
-            ),
+            "health_score": health,
         }

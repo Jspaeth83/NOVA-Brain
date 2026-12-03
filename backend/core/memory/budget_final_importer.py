@@ -5,6 +5,9 @@ import pandas as pd
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
+from backend.core.memory.sales_transaction import (
+    SalesTransaction,
+)
 
 
 class BudgetFinalImporter:
@@ -14,17 +17,27 @@ class BudgetFinalImporter:
         document,
     ) -> bool:
 
-        filename = (
-            document.record.document or ""
+        filename = str(
+            getattr(
+                document.record,
+                "document",
+                "",
+            )
+            or ""
         ).lower()
 
-        extension = (
-            document.record.extension or ""
+        extension = str(
+            getattr(
+                document.record,
+                "extension",
+                "",
+            )
+            or ""
         ).lower()
 
         return (
             "budget" in filename
-            and extension == ".xlsx"
+            and extension in (".xlsx", ".xlsm")
         )
 
     def populate(
@@ -33,55 +46,70 @@ class BudgetFinalImporter:
         documents,
     ) -> BusinessMemory:
 
-        for document in documents:
+        for document in documents or []:
 
-            if not self.supports(
-                document
-            ):
+            if not self.supports(document):
                 continue
 
-            workbook_path = (
-                Path(
-                    document.record.path
-                )
+            path = Path(
+                document.record.path
             )
 
-            if not workbook_path.exists():
+            if not path.exists():
                 continue
 
-            self._load_clients(
+            self._load_sheets(
                 memory,
-                workbook_path,
+                path,
             )
 
-            self._load_suppliers(
-                memory,
-                workbook_path,
-            )
+        memory.recompute_totals()
 
         return memory
 
-    def _load_clients(
+    def _load_sheets(
         self,
         memory: BusinessMemory,
         workbook_path: Path,
-    ):
+    ) -> None:
 
         try:
 
-            dataframe = pd.read_excel(
+            workbook = pd.ExcelFile(
                 workbook_path,
-                sheet_name="Clients",
                 engine="openpyxl",
             )
 
-            existing = {
-                c.get("name", "").lower()
-                for c in memory.clients
-            }
+        except Exception:
+            return
+
+        for sheet_name in workbook.sheet_names:
+
+            normalized = sheet_name.lower()
+
+            if "client" not in normalized:
+                if "commission" not in normalized:
+                    continue
+
+            try:
+
+                dataframe = pd.read_excel(
+                    workbook,
+                    sheet_name=sheet_name,
+                    engine="openpyxl",
+                    dtype=object,
+                )
+
+            except Exception:
+                continue
+
+            if dataframe.empty:
+                continue
+
+            column = dataframe.columns[0]
 
             for value in (
-                dataframe.iloc[:, 0]
+                dataframe[column]
                 .dropna()
                 .tolist()
             ):
@@ -91,85 +119,31 @@ class BudgetFinalImporter:
                 if not name:
                     continue
 
-                if (
-                    name.lower()
-                    in existing
+                if name.lower() in (
+                    "nan",
+                    "none",
+                    "nat",
                 ):
                     continue
 
-                memory.add_client(
-                    {
-                        "name": name,
-                        "source": (
-                            "budget_final"
-                        ),
-                    }
-                )
+                if "client" in normalized:
 
-        except Exception:
-            pass
-
-    def _load_suppliers(
-        self,
-        memory: BusinessMemory,
-        workbook_path: Path,
-    ):
-
-        try:
-
-            workbook = pd.ExcelFile(
-                workbook_path,
-                engine="openpyxl",
-            )
-
-            existing = {
-                s.get("name", "").lower()
-                for s in memory.suppliers
-            }
-
-            for sheet_name in (
-                workbook.sheet_names
-            ):
-
-                if (
-                    "commission"
-                    not in sheet_name.lower()
-                ):
-                    continue
-
-                dataframe = pd.read_excel(
-                    workbook_path,
-                    sheet_name=sheet_name,
-                    engine="openpyxl",
-                )
-
-                for value in (
-                    dataframe.iloc[:, 0]
-                    .dropna()
-                    .tolist()
-                ):
-
-                    supplier = (
-                        str(value).strip()
-                    )
-
-                    if not supplier:
-                        continue
-
-                    if (
-                        supplier.lower()
-                        in existing
-                    ):
-                        continue
-
-                    memory.add_supplier(
+                    memory.add_client(
                         {
-                            "name": supplier,
+                            "name": name,
                             "source": (
                                 "budget_final"
                             ),
                         }
                     )
 
-        except Exception:
-            pass
+                if "commission" in normalized:
+
+                    memory.add_supplier(
+                        {
+                            "name": name,
+                            "source": (
+                                "budget_final"
+                            ),
+                        }
+                    )

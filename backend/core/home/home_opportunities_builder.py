@@ -2,103 +2,41 @@ class HomeOpportunitiesBuilder:
 
     def build(
         self,
-        analysis,
+        sales=None,
     ):
+
+        sales = sales or {}
 
         opportunities = []
 
-        for client in (
-            analysis.get(
-                "clients_potentiel",
-                [],
-            )[:5]
-        ):
+        for item in sales.get(
+            "opportunities",
+            [],
+        )[:10]:
 
             opportunities.append(
                 {
-                    "type": "client",
-                    "title": (
-                        client.get(
-                            "client",
-                            "",
-                        )
+                    "type": item.get(
+                        "type",
+                        "",
                     ),
-                    "score": (
-                        client.get(
-                            "score",
-                            0,
-                        )
+                    "title": item.get(
+                        "title",
+                        "",
                     ),
-                    "revenue": (
-                        client.get(
-                            "revenue",
-                            0,
-                        )
+                    "detail": item.get(
+                        "detail",
+                        "",
+                    ),
+                    "impact": item.get(
+                        "impact",
+                        0,
+                    ),
+                    "revenue": item.get(
+                        "revenue",
+                        0,
                     ),
                 }
             )
 
-        for recommendation in (
-            analysis.get(
-                "recommendations",
-                [],
-            )[:5]
-        ):
-
-            opportunities.append(
-                {
-                    "type": (
-                        "recommendation"
-                    ),
-                    "title": (
-                        recommendation.get(
-                            "title",
-                            "",
-                        )
-                    ),
-                    "score": 80,
-                    "revenue": 0,
-                }
-            )
-
-        for opportunity in (
-            analysis.get(
-                "opportunities",
-                [],
-            )[:5]
-        ):
-
-            opportunities.append(
-                {
-                    "type": (
-                        "nova"
-                    ),
-                    "title": (
-                        opportunity.get(
-                            "title",
-                            "",
-                        )
-                    ),
-                    "score": (
-                        opportunity.get(
-                            "score",
-                            70,
-                        )
-                    ),
-                    "revenue": (
-                        opportunity.get(
-                            "value",
-                            0,
-                        )
-                    ),
-                }
-            )
-
-        opportunities.sort(
-            key=lambda x: (
-                x["score"]
-            ),
-            reverse=True,
-        )
-
-        return opportunities[:10]
+        return opportunities

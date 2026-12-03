@@ -5,33 +5,43 @@ class HomeMessageBuilder:
         home_dashboard,
     ):
 
-        opportunities = (
-            home_dashboard[
-                "home"
-            ][
-                "summary"
-            ]
+        home = home_dashboard["home"]
+
+        summary = home["summary"]
+
+        priority = home["priority"]
+
+        message = summary.get(
+            "message",
+            "",
         )
 
-        priority = (
-            home_dashboard[
-                "home"
-            ][
-                "priority"
-            ]
+        title = priority.get(
+            "title",
+            "",
         )
+
+        if title:
+
+            message = (
+                f"{message} Priorite "
+                f"actuelle : {title}."
+            )
+
+        sales = home.get("sales", {})
 
         return {
-
             "title": (
-                "Voici ce qui mérite "
+                "Voici ce qui merite "
                 "votre attention."
             ),
-
-            "message": (
-                f"{opportunities['message']} "
-                f"Priorité actuelle : "
-                f"{priority['title']}."
+            "message": message,
+            "revenue": sales.get(
+                "total_revenue",
+                0,
             ),
-
+            "commission": sales.get(
+                "total_commission",
+                0,
+            ),
         }

@@ -3,6 +3,10 @@ from typing import Any
 from typing import Dict
 from typing import List
 
+from backend.core.memory.sales_transaction import (
+    SalesTransaction,
+)
+
 
 class BusinessMemory:
 
@@ -22,16 +26,14 @@ class BusinessMemory:
         self.territories: List[Dict[str, Any]] = []
         self.objectives: List[Dict[str, Any]] = []
 
+        self.sales: List[
+            SalesTransaction
+        ] = []
+
         self.total_revenue: float = 0.0
         self.total_commission: float = 0.0
 
         self.created_at = datetime.now()
-
-    #
-    # --------------------------------------------------
-    # Déduplication
-    # --------------------------------------------------
-    #
 
     def _exists(
         self,
@@ -42,31 +44,21 @@ class BusinessMemory:
 
         for item in collection:
 
-            if (
-                item.get(field)
-                == value
-            ):
+            if item.get(field) == value:
                 return True
 
         return False
-
-    #
-    # --------------------------------------------------
-    # Référentiels
-    # --------------------------------------------------
-    #
 
     def add_client(
         self,
         client: Dict[str, Any],
     ) -> None:
 
-        name = (
-            client.get("name", "")
-            .strip()
-        )
+        name = str(
+            client.get("name", "") or ""
+        ).strip()
 
-        if not name:
+        if not name or name.lower() == "nan":
             return
 
         if self._exists(
@@ -76,21 +68,18 @@ class BusinessMemory:
         ):
             return
 
-        self.clients.append(
-            client
-        )
+        self.clients.append(client)
 
     def add_supplier(
         self,
         supplier: Dict[str, Any],
     ) -> None:
 
-        name = (
-            supplier.get("name", "")
-            .strip()
-        )
+        name = str(
+            supplier.get("name", "") or ""
+        ).strip()
 
-        if not name:
+        if not name or name.lower() == "nan":
             return
 
         if self._exists(
@@ -100,76 +89,82 @@ class BusinessMemory:
         ):
             return
 
-        self.suppliers.append(
-            supplier
-        )
+        self.suppliers.append(supplier)
 
     def add_product(
         self,
         product: Dict[str, Any],
     ) -> None:
 
-        name = (
-            product.get("name", "")
-            .strip()
-        )
+        name = str(
+            product.get("name", "") or ""
+        ).strip()
 
-        supplier = (
-            product.get(
-                "supplier",
-                "",
-            )
-            .strip()
-        )
+        supplier = str(
+            product.get("supplier", "") or ""
+        ).strip()
 
-        if not name:
+        if not name or name.lower() == "nan":
             return
 
-        for existing in (
-            self.products
-        ):
+        for existing in self.products:
 
             if (
-                existing.get(
-                    "name",
-                    "",
-                )
-                == name
-                and existing.get(
-                    "supplier",
-                    "",
-                )
-                == supplier
+                existing.get("name", "") == name
+                and existing.get("supplier", "") == supplier
             ):
                 return
 
-        self.products.append(
-            product
-        )
+        self.products.append(product)
 
-    #
-    # --------------------------------------------------
-    # Activité
-    # --------------------------------------------------
-    #
+    def add_sale(
+        self,
+        transaction: SalesTransaction,
+    ) -> bool:
+
+        if transaction is None:
+            return False
+
+        if not transaction.client:
+            return False
+
+        if (
+            transaction.revenue == 0
+            and transaction.commission == 0
+        ):
+            return False
+
+        self.sales.append(transaction)
+
+        return True
+
+    def add_sales(
+        self,
+        transactions,
+    ) -> int:
+
+        added = 0
+
+        for transaction in transactions or []:
+
+            if self.add_sale(transaction):
+                added += 1
+
+        return added
 
     def add_visit(
         self,
         visit: Dict[str, Any],
     ) -> None:
 
-        self.visits.append(
-            visit
-        )
+        self.visits.append(visit)
 
     def add_opportunity(
         self,
         opportunity: Dict[str, Any],
     ) -> None:
 
-        self.opportunities.append(
-            opportunity
-        )
+        self.opportunities.append(opportunity)
 
     def add_contract(
         self,
@@ -178,25 +173,18 @@ class BusinessMemory:
 
         name = (
             contract.get("name")
-            or contract.get(
-                "value"
-            )
+            or contract.get("value")
             or ""
         )
 
-        if (
-            name
-            and self._exists(
-                self.contracts,
-                "name",
-                name,
-            )
+        if name and self._exists(
+            self.contracts,
+            "name",
+            name,
         ):
             return
 
-        self.contracts.append(
-            contract
-        )
+        self.contracts.append(contract)
 
     def add_order(
         self,
@@ -205,25 +193,18 @@ class BusinessMemory:
 
         value = (
             order.get("name")
-            or order.get(
-                "value"
-            )
+            or order.get("value")
             or ""
         )
 
-        if (
-            value
-            and self._exists(
-                self.orders,
-                "value",
-                value,
-            )
+        if value and self._exists(
+            self.orders,
+            "value",
+            value,
         ):
             return
 
-        self.orders.append(
-            order
-        )
+        self.orders.append(order)
 
     def add_invoice(
         self,
@@ -232,64 +213,41 @@ class BusinessMemory:
 
         value = (
             invoice.get("name")
-            or invoice.get(
-                "value"
-            )
+            or invoice.get("value")
             or ""
         )
 
-        if (
-            value
-            and self._exists(
-                self.invoices,
-                "value",
-                value,
-            )
+        if value and self._exists(
+            self.invoices,
+            "value",
+            value,
         ):
             return
 
-        self.invoices.append(
-            invoice
-        )
+        self.invoices.append(invoice)
 
     def add_territory(
         self,
         territory: Dict[str, Any],
     ) -> None:
 
-        name = (
-            territory.get("name")
-            or ""
-        )
+        name = territory.get("name") or ""
 
-        if (
-            name
-            and self._exists(
-                self.territories,
-                "name",
-                name,
-            )
+        if name and self._exists(
+            self.territories,
+            "name",
+            name,
         ):
             return
 
-        self.territories.append(
-            territory
-        )
+        self.territories.append(territory)
 
     def add_objective(
         self,
         objective: Dict[str, Any],
     ) -> None:
 
-        self.objectives.append(
-            objective
-        )
-
-    #
-    # --------------------------------------------------
-    # Consolidation financière
-    # --------------------------------------------------
-    #
+        self.objectives.append(objective)
 
     def update_totals(
         self,
@@ -300,11 +258,23 @@ class BusinessMemory:
         self.total_revenue += revenue
         self.total_commission += commission
 
-    #
-    # --------------------------------------------------
-    # Analyse
-    # --------------------------------------------------
-    #
+    def recompute_totals(self) -> None:
+
+        self.total_revenue = round(
+            sum(
+                sale.revenue
+                for sale in self.sales
+            ),
+            2,
+        )
+
+        self.total_commission = round(
+            sum(
+                sale.commission
+                for sale in self.sales
+            ),
+            2,
+        )
 
     def revenue_by_client(
         self,
@@ -312,35 +282,20 @@ class BusinessMemory:
 
         result = {}
 
-        for opportunity in (
-            self.opportunities
-        ):
+        for sale in self.sales:
 
-            client = (
-                opportunity.get(
-                    "client"
-                )
-            )
-
-            if not client:
+            if not sale.client:
                 continue
 
-            revenue = float(
-                opportunity.get(
-                    "revenue",
-                    0,
-                )
+            result[sale.client] = (
+                result.get(sale.client, 0)
+                + sale.revenue
             )
 
-            result[client] = (
-                result.get(
-                    client,
-                    0,
-                )
-                + revenue
-            )
-
-        return result
+        return {
+            key: round(value, 2)
+            for key, value in result.items()
+        }
 
     def revenue_by_supplier(
         self,
@@ -348,128 +303,120 @@ class BusinessMemory:
 
         result = {}
 
-        for opportunity in (
-            self.opportunities
-        ):
+        for sale in self.sales:
 
-            supplier = (
-                opportunity.get(
-                    "supplier"
-                )
-            )
-
-            if not supplier:
+            if not sale.supplier:
                 continue
 
-            revenue = float(
-                opportunity.get(
-                    "revenue",
-                    0,
-                )
+            result[sale.supplier] = (
+                result.get(sale.supplier, 0)
+                + sale.revenue
             )
 
-            result[supplier] = (
-                result.get(
-                    supplier,
-                    0,
-                )
-                + revenue
+        return {
+            key: round(value, 2)
+            for key, value in result.items()
+        }
+
+    def _rank(
+        self,
+        values: Dict[str, float],
+        label: str,
+        limit: int,
+    ):
+
+        total = self.total_revenue
+
+        ranking = sorted(
+            values.items(),
+            key=lambda x: x[1],
+            reverse=True,
+        )
+
+        rows = []
+
+        for key, value in ranking[:limit]:
+
+            rows.append(
+                {
+                    label: key,
+                    "revenue": value,
+                    "share": (
+                        round(value / total * 100, 2)
+                        if total > 0
+                        else 0.0
+                    ),
+                }
             )
 
-        return result
+        return rows
 
     def top_clients(
         self,
         limit: int = 10,
     ):
 
-        revenues = (
-            self.revenue_by_client()
+        return self._rank(
+            self.revenue_by_client(),
+            "client",
+            limit,
         )
-
-        ranking = sorted(
-            revenues.items(),
-            key=lambda x: x[1],
-            reverse=True,
-        )
-
-        return [
-            {
-                "client": client,
-                "revenue": revenue,
-            }
-            for client, revenue in ranking[
-                :limit
-            ]
-        ]
 
     def top_suppliers(
         self,
         limit: int = 10,
     ):
 
-        revenues = (
-            self.revenue_by_supplier()
+        return self._rank(
+            self.revenue_by_supplier(),
+            "supplier",
+            limit,
         )
 
-        ranking = sorted(
-            revenues.items(),
-            key=lambda x: x[1],
-            reverse=True,
-        )
-
-        return [
-            {
-                "supplier": supplier,
-                "revenue": revenue,
-            }
-            for supplier, revenue in ranking[
-                :limit
-            ]
-        ]
-
-    #
-    # --------------------------------------------------
-    # Synthèse
-    # --------------------------------------------------
-    #
-
-    def get_summary(
+    def revenue_by_period(
         self,
-    ):
+    ) -> Dict[str, float]:
+
+        result = {}
+
+        for sale in self.sales:
+
+            if not sale.period:
+                continue
+
+            result[sale.period] = (
+                result.get(sale.period, 0)
+                + sale.revenue
+            )
 
         return {
-            "clients": len(
-                self.clients
-            ),
-            "suppliers": len(
-                self.suppliers
-            ),
-            "products": len(
-                self.products
-            ),
-            "visits": len(
-                self.visits
-            ),
+            key: round(value, 2)
+            for key, value in result.items()
+        }
+
+    def get_summary(self):
+
+        return {
+            "clients": len(self.clients),
+            "suppliers": len(self.suppliers),
+            "products": len(self.products),
+            "visits": len(self.visits),
             "opportunities": len(
                 self.opportunities
             ),
-            "contracts": len(
-                self.contracts
-            ),
-            "orders": len(
-                self.orders
-            ),
-            "invoices": len(
-                self.invoices
-            ),
+            "contracts": len(self.contracts),
+            "orders": len(self.orders),
+            "invoices": len(self.invoices),
             "territories": len(
                 self.territories
             ),
-            "objectives": len(
-                self.objectives
-            ),
+            "objectives": len(self.objectives),
+            "sales": len(self.sales),
             "total_revenue": self.total_revenue,
-            "total_commission": self.total_commission,
-            "created_at": self.created_at.isoformat(),
+            "total_commission": (
+                self.total_commission
+            ),
+            "created_at": (
+                self.created_at.isoformat()
+            ),
         }

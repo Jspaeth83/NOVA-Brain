@@ -3,125 +3,68 @@ class HomePriorityBuilder:
     def build(
         self,
         analysis,
+        sales=None,
     ):
 
-        priority = (
-            analysis.get(
-                "priorite_1"
-            )
-        )
-
-        recommendations = (
-            analysis.get(
-                "recommendations",
-                [],
-            )
-        )
-
-        risks = (
-            analysis.get(
-                "clients_risque",
-                [],
-            )
-        )
+        sales = sales or {}
 
         opportunities = (
-            analysis.get(
-                "opportunities",
-                [],
-            )
+            sales.get("opportunities", [])
         )
+
+        if opportunities:
+
+            best = max(
+                opportunities,
+                key=lambda item: item.get(
+                    "impact",
+                    0,
+                ),
+            )
+
+            return {
+                "title": best.get("title", ""),
+                "message": best.get(
+                    "detail",
+                    "",
+                ),
+                "impact": best.get(
+                    "impact",
+                    0,
+                ),
+                "source": "opportunity",
+            }
+
+        priority = analysis.get("priorite_1")
 
         if priority:
 
             return {
-                "title": (
-                    priority.get(
-                        "title",
-                        "",
-                    )
+                "title": priority.get(
+                    "title",
+                    "",
                 ),
-                "message": (
-                    priority.get(
-                        "reason",
-                        "",
-                    )
+                "message": priority.get(
+                    "reason",
+                    "",
                 ),
-                "impact": (
-                    priority.get(
-                        "impact",
-                        0,
-                    )
+                "impact": priority.get(
+                    "impact",
+                    0,
                 ),
-                "source": (
-                    "analysis"
-                ),
-            }
-
-        if opportunities:
-
-            first = (
-                opportunities[0]
-            )
-
-            return {
-                "title": (
-                    "Traiter l'opportunité prioritaire"
-                ),
-                "message": (
-                    first.get(
-                        "title",
-                        "Une opportunité nécessite votre attention.",
-                    )
-                ),
-                "impact": 80,
-                "source": (
-                    "opportunity"
-                ),
-            }
-
-        if risks:
-
-            return {
-                "title": (
-                    "Réduire les risques clients"
-                ),
-                "message": (
-                    f"{len(risks)} risque(s) "
-                    "identifié(s) nécessitent une analyse."
-                ),
-                "impact": 70,
-                "source": (
-                    "risk"
-                ),
-            }
-
-        if recommendations:
-
-            return {
-                "title": (
-                    "Appliquer les recommandations NOVA"
-                ),
-                "message": (
-                    f"{len(recommendations)} recommandation(s) "
-                    "sont disponibles."
-                ),
-                "impact": 60,
-                "source": (
-                    "recommendation"
-                ),
+                "source": "analysis",
             }
 
         return {
             "title": (
-                "Poursuivre l'analyse commerciale"
+                "Poursuivre l'analyse "
+                "commerciale"
             ),
             "message": (
-                "NOVA continue d'analyser "
-                "les informations disponibles."
+                "Importez de nouveaux "
+                "documents pour enrichir la "
+                "memoire metier."
             ),
             "impact": 0,
-            "source": (
-                "system"
-            ),
+            "source": "system",
         }

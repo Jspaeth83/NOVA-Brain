@@ -3,118 +3,84 @@ class HomeAlertsBuilder:
     def build(
         self,
         analysis,
+        sales=None,
     ):
+
+        sales = sales or {}
 
         alerts = []
 
-        risk_count = len(
-            analysis.get(
-                "clients_risque",
-                [],
-            )
-        )
-
-        if risk_count > 0:
+        for risk in sales.get("risks", [])[:5]:
 
             alerts.append(
                 {
-                    "level": "warning",
-                    "title": (
-                        "Clients à risque"
+                    "level": (
+                        "danger"
+                        if risk.get("severity")
+                        == "critique"
+                        else "warning"
                     ),
-                    "message": (
-                        f"{risk_count} client(s) "
-                        "nécessitent une attention."
+                    "title": risk.get(
+                        "title",
+                        "",
+                    ),
+                    "message": risk.get(
+                        "detail",
+                        "",
                     ),
                 }
             )
 
-        opportunity_count = len(
-            analysis.get(
-                "clients_potentiel",
-                [],
-            )
-        )
-
-        if opportunity_count > 0:
-
-            alerts.append(
-                {
-                    "level": "success",
-                    "title": (
-                        "Potentiel identifié"
-                    ),
-                    "message": (
-                        f"{opportunity_count} client(s) "
-                        "présentent un potentiel."
-                    ),
-                }
-            )
-
-        recommendations = len(
-            analysis.get(
-                "recommendations",
-                [],
-            )
-        )
-
-        if recommendations > 5:
+        if not sales.get("has_dates"):
 
             alerts.append(
                 {
                     "level": "info",
                     "title": (
-                        "Actions recommandées"
+                        "Analyse temporelle "
+                        "indisponible"
                     ),
                     "message": (
-                        f"{recommendations} actions "
-                        "sont proposées par NOVA."
+                        "Les documents importes "
+                        "ne contiennent pas de "
+                        "colonne de date : les "
+                        "clients inactifs et les "
+                        "croissances fournisseurs "
+                        "ne peuvent pas etre "
+                        "calcules."
                     ),
                 }
             )
 
-        opportunities = len(
-            analysis.get(
-                "opportunities",
-                [],
-            )
-        )
-
-        if opportunities == 0:
+        if not sales.get("transactions"):
 
             alerts.append(
                 {
-                    "level": "warning",
+                    "level": "info",
                     "title": (
-                        "Pipeline faible"
+                        "Aucune vente identifiee"
                     ),
                     "message": (
-                        "Aucune opportunité majeure "
-                        "n'est actuellement détectée."
+                        "Importez un classeur "
+                        "contenant les colonnes "
+                        "Client, Fournisseur, "
+                        "CA brut et Commission."
                     ),
                 }
             )
 
-        market_risks = (
-            analysis.get(
-                "market_risks",
-                [],
-            )
-        )
-
-        for risk in market_risks[:3]:
+        if not alerts:
 
             alerts.append(
                 {
-                    "level": "danger",
+                    "level": "success",
                     "title": (
-                        "Risque marché"
+                        "Aucun risque detecte"
                     ),
                     "message": (
-                        risk.get(
-                            "message",
-                            "",
-                        )
+                        "La repartition du CA "
+                        "ne presente pas de "
+                        "dependance majeure."
                     ),
                 }
             )

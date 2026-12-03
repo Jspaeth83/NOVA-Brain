@@ -38,6 +38,10 @@ from backend.core.home.home_startup_state_builder import (
     HomeStartupStateBuilder,
 )
 
+from backend.core.home.home_sales_payload_builder import (
+    HomeSalesPayloadBuilder,
+)
+
 
 class HomeEngine:
 
@@ -83,76 +87,70 @@ class HomeEngine:
             HomeStartupStateBuilder()
         )
 
+        self.sales_payload = (
+            HomeSalesPayloadBuilder()
+        )
+
     def build(
         self,
         memory,
         analysis,
     ):
 
+        sales = (
+            self.sales_payload.build(memory)
+        )
+
         result = {
-
             "startup": (
-                self.startup.build(
-                    memory,
-                )
+                self.startup.build(memory)
             ),
-
             "greeting": (
                 self.greeting.build()
             ),
-
             "summary": (
                 self.summary.build(
                     memory,
                     analysis,
                 )
             ),
-
             "priority": (
                 self.priority.build(
                     analysis,
+                    sales,
                 )
             ),
-
             "alerts": (
                 self.alerts.build(
                     analysis,
+                    sales,
                 )
             ),
-
             "opportunities": (
-                self.opportunities.build(
-                    analysis,
-                )
+                self.opportunities.build(sales)
             ),
-
             "focus": (
-                self.focus.build(
-                    analysis,
-                )
+                self.focus.build(sales)
             ),
-
             "forecast": (
                 self.forecast.build(
                     memory,
+                    sales,
                 )
             ),
-
             "insight": (
                 self.insight.build(
                     memory,
-                    analysis,
+                    sales,
                 )
             ),
-
+            "sales": sales,
         }
 
-        result[
-            "message"
-        ] = self.message.build(
-            {
-                "home": result,
-            }
+        result["message"] = (
+            self.message.build(
+                {"home": result}
+            )
         )
 
         return result

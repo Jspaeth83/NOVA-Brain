@@ -20,41 +20,27 @@ class HomeSummaryBuilder:
 
             return {
                 "title": (
-                    "Bienvenue dans NOVA Brain"
+                    "Bienvenue dans NOVA "
+                    "Brain"
                 ),
                 "message": (
-                    "Aucune donnée métier n'a "
-                    "encore été identifiée. "
-                    "Importez vos premiers "
-                    "documents pour démarrer."
+                    "Aucune donnee metier "
+                    "n'a encore ete "
+                    "identifiee. Importez vos "
+                    "premiers documents pour "
+                    "demarrer."
                 ),
                 "metrics": {},
             }
 
-        opportunities = len(
-            memory.opportunities
-        )
-
-        risks = len(
-            analysis.get(
-                "clients_risque",
-                [],
-            )
-        )
-
-        recommendations = len(
-            analysis.get(
-                "recommendations",
-                [],
-            )
-        )
-
-        revenue = (
-            memory.total_revenue
-        )
+        revenue = memory.total_revenue
 
         commission = (
             memory.total_commission
+        )
+
+        sales_count = len(
+            getattr(memory, "sales", [])
         )
 
         return {
@@ -62,11 +48,11 @@ class HomeSummaryBuilder:
                 "Vue d'ensemble commerciale"
             ),
             "message": (
-                f"J'ai identifié "
-                f"{opportunities} opportunité(s), "
-                f"{risks} risque(s) et "
-                f"{recommendations} "
-                f"recommandation(s)."
+                f"{sales_count} ligne(s) de "
+                f"vente analysee(s) : "
+                f"{revenue:,.2f} \u20ac de CA et "
+                f"{commission:,.2f} \u20ac de "
+                "commissions."
             ),
             "metrics": {
                 "clients": len(
@@ -84,18 +70,12 @@ class HomeSummaryBuilder:
                 "invoices": len(
                     memory.invoices
                 ),
-                "opportunities": (
-                    opportunities
-                ),
+                "sales": sales_count,
                 "revenue": revenue,
-                "commission": (
-                    commission
-                ),
+                "commission": commission,
             },
             "top_clients": (
-                memory.top_clients(
-                    limit=5
-                )
+                memory.top_clients(limit=5)
             ),
             "top_suppliers": (
                 memory.top_suppliers(

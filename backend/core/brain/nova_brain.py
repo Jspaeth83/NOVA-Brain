@@ -82,9 +82,29 @@ class NovaBrain:
         memory,
     ):
 
+        opportunities = []
+
+        for sale in getattr(
+            memory,
+            "sales",
+            [],
+        ):
+
+            opportunities.append(
+                {
+                    "client": sale.client,
+                    "supplier": (
+                        sale.supplier
+                    ),
+                    "revenue": (
+                        sale.revenue
+                    ),
+                }
+            )
+
         customers = (
             self.analytics.analyze(
-                memory.opportunities
+                opportunities
             )
         )
 
@@ -96,7 +116,7 @@ class NovaBrain:
 
         timeline = (
             self.timeline.analyze(
-                memory.opportunities
+                opportunities
             )
         )
 
@@ -157,8 +177,7 @@ class NovaBrain:
         clients_potentiel = [
             c
             for c in scored_customers
-            if c["segment"]
-            == "Potentiel"
+            if c["segment"] == "Potentiel"
         ][:10]
 
         market_signals = (
@@ -170,7 +189,8 @@ class NovaBrain:
         )
 
         seasonality_signals = (
-            self.seasonality.get_seasonal_signals()
+            self.seasonality
+            .get_seasonal_signals()
         )
 
         weather_signals = (
@@ -178,7 +198,8 @@ class NovaBrain:
         )
 
         competitive_signals = (
-            self.competitive.get_competitive_signals()
+            self.competitive
+            .get_competitive_signals()
         )
 
         recommendations = (
@@ -193,71 +214,53 @@ class NovaBrain:
         )
 
         analysis = {
-
             "priorite_1": priorite_1,
-
             "actions_semaine": actions,
-
-            "clients_risque": (
-                clients_risque
-            ),
-
+            "clients_risque": clients_risque,
             "clients_potentiel": (
                 clients_potentiel
             ),
-
-            "market_signals": (
-                market_signals
-            ),
-
+            "market_signals": market_signals,
             "market_opportunities": (
                 market_opportunities
             ),
-
             "seasonality_signals": (
                 seasonality_signals
             ),
-
             "weather_signals": (
                 weather_signals
             ),
-
             "competitive_signals": (
                 competitive_signals
             ),
-
             "recommendations": (
                 recommendations
             ),
-
             "resume_executif": {
-
                 "clients": len(
                     memory.clients
                 ),
-
                 "suppliers": len(
                     memory.suppliers
                 ),
-
                 "opportunities": len(
-                    memory.opportunities
+                    getattr(
+                        memory,
+                        "sales",
+                        [],
+                    )
                 ),
-
                 "revenue": getattr(
                     memory,
                     "total_revenue",
                     0,
                 ),
-
                 "commission": getattr(
                     memory,
                     "total_commission",
                     0,
                 ),
-
             },
-
         }
 
         analysis["home"] = (
