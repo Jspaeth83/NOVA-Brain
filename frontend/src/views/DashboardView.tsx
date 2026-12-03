@@ -1,657 +1,366 @@
-import {
-  AlertTriangle,
-  Lightbulb,
-  Target,
-  TrendingUp,
-} from "lucide-react";
+import { useEffect, useState } from "react";
 
-import type { ReactNode } from "react";
+import type { ActionItem, ActionPlan } from "../types/actions";
 
-import type { BrainAnalysis } from "../types/brain";
+import { getActionPlan } from "../services/actionsService";
 
 interface DashboardViewProps {
-  data: BrainAnalysis | null;
   error?: string;
   onRefresh?: () => void;
 }
 
+const KIND_LABEL: Record<string, string> = {
+  visite: "Visite",
+  developpement: "Developpement",
+  diversification: "Diversification",
+  fidelisation: "Fidelisation",
+};
+
 export default function DashboardView({
-  data,
   error,
   onRefresh,
 }: DashboardViewProps) {
+  const [plan, setPlan] = useState<ActionPlan | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState("");
 
-  if (!data) {
+  useEffect(() => {
+    let active = true;
 
+    getActionPlan()
+      .then((value) => {
+        if (active) {
+          setPlan(value);
+          setFailure("");
+        }
+      })
+      .catch((cause) => {
+        if (active) {
+          setFailure(
+            cause instanceof Error
+              ? cause.message
+              : "Backend injoignable",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [onRefresh]);
+
+  if (loading) {
     return (
-
-      <div className="max-w-7xl mx-auto">
-
-        <div className="bg-white rounded-3xl p-10 shadow-lg">
-
-          <h1 className="text-4xl font-black mb-4">
-            NOVA Brain
-          </h1>
-
-          <div className="text-red-500 font-medium mb-6">
-            {error ||
-              "Impossible de joindre le backend."}
-          </div>
-
-          <div className="text-zinc-600 space-y-3">
-
-            <p>
-              Verifiez que le backend FastAPI tourne
-              sur http://127.0.0.1:8000 :
-            </p>
-
-            <pre className="bg-zinc-950 text-zinc-100 rounded-2xl p-5 text-sm overflow-x-auto">
-              python -m uvicorn backend.api.main:app --reload
-            </pre>
-
-          </div>
-
-          {onRefresh && (
-            <button
-              onClick={onRefresh}
-              className="mt-6 px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition"
-            >
-              Reessayer
-            </button>
-          )}
-
-        </div>
-
+      <div className="max-w-5xl mx-auto bg-white rounded-3xl p-10 shadow-lg">
+        Analyse de vos documents...
       </div>
-
     );
-
   }
 
-  const startup = data.home?.startup;
-
-  if (startup?.mode === "startup") {
-
+  if (failure || !plan) {
     return (
+      <div className="max-w-5xl mx-auto bg-white rounded-3xl p-10 shadow-lg">
+        <h1 className="text-4xl font-black mb-4">NOVA Brain</h1>
 
+        <div className="text-red-500 font-medium mb-6">
+          {failure || error || "Backend injoignable."}
+        </div>
+
+        <p className="text-zinc-600 mb-4">
+          Verifiez que le backend tourne sur
+          http://127.0.0.1:8000 :
+        </p>
+
+        <pre className="bg-zinc-950 text-zinc-100 rounded-2xl p-5 text-sm overflow-x-auto">
+          python -m uvicorn backend.api.main:app --reload
+        </pre>
+
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            className="mt-6 px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition"
+          >
+            Reessayer
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (plan.total_actions === 0) {
+    return (
       <div className="max-w-5xl mx-auto space-y-8">
-
-        <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-16 shadow-2xl border border-zinc-800">
-
-          <h1 className="text-6xl font-black tracking-tight mb-12">
+        <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-16 shadow-2xl">
+          <h1 className="text-6xl font-black tracking-tight mb-10">
             NOVA Brain
           </h1>
 
-          <h2 className="text-4xl font-bold mb-8">
-            Commencez par importer un premier
-            dossier metier.
+          <h2 className="text-4xl font-bold mb-6">
+            Importez vos dossiers pour demarrer.
           </h2>
 
           <p className="text-xl text-zinc-300 leading-relaxed">
-            NOVA analysera automatiquement les
-            documents, identifiera les fournisseurs,
-            produits, tarifs, catalogues et
-            construira sa memoire commerciale.
+            NOVA lit vos Excel, PDF, Word et catalogues, construit sa
+            memoire commerciale, puis vous dit quoi faire. Aucune
+            action ne peut etre produite tant qu'aucun document n'est
+            present.
           </p>
-
         </div>
 
-        <div className="bg-zinc-900 text-white rounded-3xl p-10 border border-zinc-800">
-
-          <h2 className="text-3xl font-bold mb-8">
-            Mise en service
+        <div className="bg-white rounded-3xl p-10 shadow-sm">
+          <h2 className="text-2xl font-bold mb-6">
+            Comment proceder
           </h2>
 
-          <div className="space-y-6">
-
-            {startup.steps?.map((step) => (
-
-              <div
-                key={step.step}
-                className="flex items-center gap-5"
-              >
-
-                <span className="text-blue-400 font-black">
-                  {step.step}
-                </span>
-
-                <div className="font-semibold text-lg">
-                  {step.title}
-                </div>
-
-              </div>
-
-            ))}
-
-          </div>
-
+          <ol className="space-y-4 text-zinc-700 list-decimal list-inside">
+            <li>Ouvrez l'onglet Import.</li>
+            <li>
+              Selectionnez un dossier metier complet ou un document
+              isole.
+            </li>
+            <li>Lancez l'analyse : NOVA construit sa memoire.</li>
+            <li>
+              Revenez ici : votre plan d'action de la semaine
+              apparaitra.
+            </li>
+          </ol>
         </div>
-
       </div>
-
     );
-
   }
 
-  const sales = data.home?.sales;
-
-  const summary = data.resume_executif;
-
-  const insights = data.home?.insight;
-
-  const determinants = sales?.supplier_dependency ?? [];
-
-  const major = determinants.filter(
-    (row) => row.share >= 20,
-  );
-
   return (
-
-    <div className="max-w-7xl mx-auto space-y-6">
-
+    <div className="max-w-6xl mx-auto space-y-6">
       <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
-
-        <h1 className="text-5xl font-black">
-          NOVA Brain
-        </h1>
+        <h1 className="text-5xl font-black">NOVA Brain</h1>
 
         <p className="text-zinc-300 mt-3">
-          {data.home?.message?.message ||
-            "Analyse commerciale"}
+          Ce qu'il faut faire cette semaine.
         </p>
 
-        {sales?.reference_period && (
+        {plan.reference_period && (
           <p className="text-zinc-400 text-sm mt-2">
-            Periode de reference des analyses :{" "}
-            {sales.reference_period}
+            Derniere periode analysee : {plan.reference_period}
+            {plan.aliases_declared
+              ? ` - ${plan.aliases_declared} rapprochements declares`
+              : ""}
           </p>
         )}
-
       </div>
 
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5">
-
-        <MetricCard
-          title="Clients"
-          value={summary?.clients ?? 0}
+        <Stat
+          title="Actions identifiees"
+          value={plan.total_actions}
         />
 
-        <MetricCard
-          title="Fournisseurs"
-          value={summary?.suppliers ?? 0}
+        <Stat
+          title="Priorite haute"
+          value={plan.priority_count}
         />
 
-        <MetricCard
-          title="Lignes de vente"
-          value={sales?.transactions ?? 0}
+        <Stat
+          title="Visites a programmer"
+          value={plan.kind_counts.visite ?? 0}
         />
 
-        <MetricCard
-          title="Mois couverts"
-          value={sales?.period_count ?? 0}
+        <Stat
+          title="Potentiel de la semaine"
+          value={formatMoney(plan.estimated_potential)}
+          highlight
         />
-
       </div>
 
-      <div className="grid md:grid-cols-3 gap-5">
+      <div className="space-y-5">
+        <h2 className="text-2xl font-black text-zinc-800">
+          {plan.week.label} - vos 5 priorites
+        </h2>
 
-        <MetricCard
-          title="CA reel"
-          value={formatMoney(summary?.revenue ?? 0)}
-        />
-
-        <MetricCard
-          title="Commissions reelles"
-          value={formatMoney(
-            summary?.commission ?? 0,
-          )}
-        />
-
-        <MetricCard
-          title="Taux moyen"
-          value={`${(sales?.commission_rate ?? 0).toFixed(2)} %`}
-        />
-
+        {plan.week.actions.map((action) => (
+          <ActionCard key={action.rank} action={action} />
+        ))}
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-
-        <InfoCard title="Priorite" icon={<Target />}>
-
-          <div className="font-semibold">
-            {data.home?.priority?.title ||
-              "Aucune priorite"}
-          </div>
-
-          <div className="text-zinc-500 mt-2">
-            {data.home?.priority?.message ||
-              "Aucune action disponible"}
-          </div>
-
-        </InfoCard>
-
-        <InfoCard
-          title="Opportunites"
-          icon={<Lightbulb />}
-        >
-
-          {sales?.opportunities?.length ? (
-
-            sales.opportunities
-              .slice(0, 5)
-              .map((item, index) => (
-
-                <div
-                  key={index}
-                  className="py-3 border-b border-zinc-100"
-                >
-
-                  <div className="font-semibold">
-                    {item.title}
-                  </div>
-
-                  <div className="text-sm text-zinc-500">
-                    {item.detail}
-                  </div>
-
-                </div>
-
-              ))
-
-          ) : (
-
-            <div className="text-zinc-500">
-              Aucune opportunite detectee.
-            </div>
-
-          )}
-
-        </InfoCard>
-
-        <InfoCard
-          title="Insights"
-          icon={<TrendingUp />}
-        >
-
-          {insights?.insights?.length ? (
-
-            insights.insights.map((item, index) => (
-
-              <div
-                key={index}
-                className="py-3 border-b border-zinc-100 text-sm"
-              >
-                {item}
-              </div>
-
-            ))
-
-          ) : (
-
-            <div className="text-zinc-500">
-              Aucun insight disponible.
-            </div>
-
-          )}
-
-        </InfoCard>
-
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-6">
-
-        <RankCard
-          title="Top clients"
-          rows={(sales?.top_clients ?? []).map(
-            (row) => ({
-              label: row.client ?? "",
-              revenue: row.revenue,
-              share: row.share,
-            }),
-          )}
-        />
-
-        <RankCard
-          title="Top fournisseurs"
-          rows={(sales?.top_suppliers ?? []).map(
-            (row) => ({
-              label: row.supplier ?? "",
-              revenue: row.revenue,
-              share: row.share,
-            }),
-          )}
-        />
-
-      </div>
-
-      <div className="bg-white rounded-3xl p-8 shadow-sm">
-
-        <div className="flex items-center gap-3 mb-6">
-
-          <AlertTriangle size={22} />
-
-          <h2 className="text-2xl font-bold">
-            Alertes
+      {!plan.portfolio_declared && (
+        <div className="bg-amber-50 border border-amber-200 rounded-3xl p-8">
+          <h2 className="text-xl font-bold text-amber-800 mb-3">
+            Portefeuille non declare
           </h2>
 
+          <p className="text-amber-800">
+            NOVA ne sait pas encore quels fournisseurs vous
+            representez. Ajoutez une colonne <strong>Role</strong> dans
+            l'onglet "Referentiel fournisseurs" de votre classeur,
+            avec <code>represente</code> pour vos marques :
+            celles-ci remonteront en priorite haute meme si leur CA est
+            faible.
+          </p>
         </div>
+      )}
 
-        {data.home?.alerts?.length ? (
+      {(plan.pending_merges?.length ?? 0) > 0 && (
+        <div className="bg-white rounded-3xl p-8 shadow-sm">
+          <h2 className="text-xl font-bold mb-4">
+            Rapprochements a valider
+          </h2>
 
-          data.home.alerts.map((alert, index) => (
+          <p className="text-zinc-600 mb-4">
+            NOVA hesite entre ces libelles. Ajoutez la paire dans votre
+            referentiel pour trancher.
+          </p>
 
+          {plan.pending_merges?.map((pair, index) => (
             <div
               key={index}
-              className={`border-l-4 p-4 rounded-xl mb-4 ${levelClass(
-                alert.level,
-              )}`}
+              className="py-3 border-b border-zinc-100 text-sm"
             >
-
-              <div className="font-semibold">
-                {alert.title}
-              </div>
-
-              <div className="text-sm text-zinc-600">
-                {alert.message}
-              </div>
-
+              <span className="font-semibold">{pair.alias}</span>
+              {" vers "}
+              <span>{pair.canonical}</span>{" "}
+              <span className="text-zinc-400">
+                (similarite {pair.ratio})
+              </span>
             </div>
+          ))}
+        </div>
+      )}
 
-          ))
+      {(plan.merged?.length ?? 0) > 0 && (
+        <details className="bg-white rounded-3xl p-8 shadow-sm">
+          <summary className="font-bold cursor-pointer">
+            {plan.merged?.length} libelles consolides
+          </summary>
 
-        ) : (
-
-          <div className="text-zinc-500">
-            Aucune alerte active.
+          <div className="mt-4 space-y-2">
+            {plan.merged?.map((row, index) => (
+              <div
+                key={index}
+                className="text-sm py-2 border-b border-zinc-100"
+              >
+                <span className="text-zinc-500">{row.alias}</span>
+                {" vers "}
+                <span className="font-medium">{row.canonical}</span>
+              </div>
+            ))}
           </div>
+        </details>
+      )}
+    </div>
+  );
+}
 
-        )}
+function ActionCard({ action }: { action: ActionItem }) {
+  const kind = KIND_LABEL[action.kind] ?? action.kind;
 
+  return (
+    <div className="bg-white rounded-3xl p-8 shadow-sm border-l-4 border-blue-600">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <span className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-black">
+          {action.rank}
+        </span>
+
+        <span
+          className={`px-3 py-1 rounded-full text-xs font-semibold ${priorityClass(
+            action.priority,
+          )}`}
+        >
+          {action.priority}
+        </span>
+
+        <span className="px-3 py-1 rounded-full text-xs bg-zinc-100 text-zinc-700">
+          {kind}
+        </span>
+
+        <span className="text-sm text-zinc-500">
+          a faire avant le {action.due_label}
+        </span>
       </div>
 
-      <div className="bg-white rounded-3xl p-8 shadow-sm">
+      <h3 className="text-2xl font-bold mb-3">
+        {action.title}
+      </h3>
 
-        <h2 className="text-2xl font-bold mb-2">
-          Dependance fournisseur
-        </h2>
-
-        <p className="text-zinc-500 text-sm mb-6">
-          Part de chaque fournisseur dans le CA total.
-          Au dela de 40 %, la dependance est critique.
+      <div className="space-y-3 text-zinc-700">
+        <p>
+          <span className="font-semibold text-zinc-900">
+            Pourquoi :{" "}
+          </span>
+          {action.why}
         </p>
 
-        {determinants.length ? (
+        <p>
+          <span className="font-semibold text-zinc-900">
+            Ce qu'il faut faire :{" "}
+          </span>
+          {action.gesture}
+        </p>
 
-          <div className="space-y-3">
-
-            {determinants.map((row, index) => (
-
-              <div
-                key={index}
-                className="flex items-center gap-4"
-              >
-
-                <div className="w-56 font-medium truncate">
-                  {row.supplier}
-                </div>
-
-                <div className="flex-1 bg-zinc-100 rounded-full h-3">
-
-                  <div
-                    className={`h-3 rounded-full ${barClass(
-                      row.share,
-                    )}`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        row.share,
-                      )}%`,
-                    }}
-                  />
-
-                </div>
-
-                <div className="w-52 text-right text-sm text-zinc-600">
-                  {formatMoney(row.revenue)}
-                  {" - "}
-                  {row.share.toFixed(1)} %
-                  {" - "}
-                  {row.client_count} client(s)
-                </div>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        ) : (
-
-          <div className="text-zinc-500">
-            Aucune repartition disponible.
-          </div>
-
-        )}
-
-        {major.length > 0 && (
-
-          <div className="mt-6 p-5 rounded-2xl bg-red-50 border border-red-200 text-red-700">
-            {major.length} fournisseur(s) depassent 20 % du CA.
-            La concentration est le premier risque de
-            l'activite.
-          </div>
-
-        )}
-
+        <p>
+          <span className="font-semibold text-zinc-900">
+            Argument :{" "}
+          </span>
+          {action.argument}
+        </p>
       </div>
 
-      <div className="bg-white rounded-3xl p-8 shadow-sm">
-
-        <h2 className="text-2xl font-bold mb-6">
-          Risques detectes
-        </h2>
-
-        {sales?.risks?.length ? (
-
-          <div className="space-y-3">
-
-            {sales.risks.map((risk, index) => (
-
-              <div
-                key={index}
-                className={`border-l-4 p-4 rounded-xl ${levelClass(
-                  risk.severity === "critique"
-                    ? "danger"
-                    : "warning",
-                )}`}
-              >
-
-                <div className="font-semibold">
-                  {risk.title}
-                </div>
-
-                <div className="text-sm text-zinc-600">
-                  {risk.detail}
-                </div>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        ) : (
-
-          <div className="text-zinc-500">
-            Aucun risque detecte.
-          </div>
-
-        )}
-
+      <div className="mt-5 pt-5 border-t border-zinc-100 text-zinc-900">
+        Gain estime :{" "}
+        <span className="font-black">
+          {formatMoney(action.potential)}
+        </span>
       </div>
-
     </div>
-
   );
-
 }
 
-function levelClass(level: string) {
-
-  if (level === "danger") {
-    return "border-red-500 bg-red-50";
+function priorityClass(priority: string) {
+  if (priority === "haute") {
+    return "bg-red-100 text-red-700";
   }
 
-  if (level === "warning") {
-    return "border-amber-500 bg-amber-50";
+  if (priority === "moyenne") {
+    return "bg-amber-100 text-amber-700";
   }
 
-  if (level === "success") {
-    return "border-green-500 bg-green-50";
-  }
-
-  return "border-blue-500 bg-blue-50";
-
-}
-
-function barClass(share: number) {
-
-  if (share >= 40) {
-    return "bg-red-500";
-  }
-
-  if (share >= 25) {
-    return "bg-amber-500";
-  }
-
-  if (share >= 15) {
-    return "bg-blue-500";
-  }
-
-  return "bg-zinc-400";
-
+  return "bg-zinc-100 text-zinc-600";
 }
 
 function formatMoney(value: number) {
-
   return `${value.toLocaleString("fr-FR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })} EUR`;
-
 }
 
-function RankCard({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { label: string; revenue: number; share: number }[];
-}) {
-
-  return (
-
-    <div className="bg-white rounded-3xl p-8 shadow-sm">
-
-      <h2 className="text-2xl font-bold mb-6">
-        {title}
-      </h2>
-
-      {rows.length ? (
-
-        <div className="space-y-3">
-
-          {rows.map((row, index) => (
-
-            <div
-              key={`${row.label}-${index}`}
-              className="flex justify-between border-b border-zinc-100 pb-2"
-            >
-
-              <span className="font-medium truncate">
-                {row.label}
-              </span>
-
-              <span className="text-zinc-600 text-sm">
-                {formatMoney(row.revenue)}
-                {" - "}
-                {row.share.toFixed(1)} %
-              </span>
-
-            </div>
-
-          ))}
-
-        </div>
-
-      ) : (
-
-        <div className="text-zinc-500">
-          Aucune donnee de vente.
-        </div>
-
-      )}
-
-    </div>
-
-  );
-
-}
-
-function MetricCard({
+function Stat({
   title,
   value,
+  highlight,
 }: {
   title: string;
   value: string | number;
+  highlight?: boolean;
 }) {
-
   return (
+    <div
+      className={`rounded-3xl p-6 shadow-sm ${
+        highlight ? "bg-green-50" : "bg-white"
+      }`}
+    >
+      <div className="text-zinc-500 text-sm">{title}</div>
 
-    <div className="bg-white rounded-3xl p-6 shadow-sm hover:shadow-lg transition">
-
-      <div className="text-zinc-500 text-sm">
-        {title}
-      </div>
-
-      <div className="text-3xl font-black mt-2">
+      <div
+        className={`text-3xl font-black mt-2 ${
+          highlight ? "text-green-700" : ""
+        }`}
+      >
         {value}
       </div>
-
     </div>
-
   );
-
-}
-
-function InfoCard({
-  title,
-  icon,
-  children,
-}: {
-  title: string;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-
-  return (
-
-    <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-      <div className="flex items-center gap-3 mb-5">
-
-        {icon}
-
-        <h2 className="text-xl font-bold">
-          {title}
-        </h2>
-
-      </div>
-
-      {children}
-
-    </div>
-
-  );
-
 }

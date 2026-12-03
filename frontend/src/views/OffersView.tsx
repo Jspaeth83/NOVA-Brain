@@ -1,55 +1,80 @@
+import { useEffect, useState } from "react";
+
 import type { Offer } from "../types/offer";
 
-interface OffersViewProps {
-  offers: Offer[];
-}
+import { getOffers } from "../services/offersService";
 
-export default function OffersView({
-  offers,
-}: OffersViewProps) {
+export default function OffersView() {
 
-  const prices = offers.map(
-    (offer) => offer.price
-  );
+  const [offers, setOffers] =
+    useState<Offer[]>([]);
 
-  const minPrice =
-    prices.length > 0
-      ? Math.min(...prices)
-      : 0;
+  const [error, setError] = useState("");
 
-  const maxPrice =
-    prices.length > 0
-      ? Math.max(...prices)
-      : 0;
+  useEffect(() => {
 
-  const averagePrice =
-    prices.length > 0
-      ? prices.reduce(
-          (a, b) => a + b,
-          0,
-        ) / prices.length
-      : 0;
+    let active = true;
+
+    getOffers()
+      .then((value) => {
+
+        if (active) {
+          setOffers(value);
+        }
+
+      })
+      .catch((cause) => {
+
+        if (active) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Offres indisponibles.",
+          );
+        }
+
+      });
+
+    return () => {
+      active = false;
+    };
+
+  }, []);
+
+  if (error) {
+
+    return (
+
+      <div className="max-w-5xl mx-auto bg-white rounded-3xl p-10 shadow-sm">
+
+        <h1 className="text-4xl font-black mb-4">Offres</h1>
+
+        <div className="text-red-500">{error}</div>
+
+      </div>
+
+    );
+
+  }
 
   if (offers.length === 0) {
 
     return (
 
-      <div className="max-w-5xl mx-auto">
+      <div className="max-w-5xl mx-auto space-y-8">
 
         <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-16 shadow-2xl">
 
-          <h1 className="text-5xl font-black mb-8">
-            Offres
-          </h1>
+          <h1 className="text-5xl font-black mb-8">Offres</h1>
 
           <h2 className="text-3xl font-bold mb-6">
-            Aucune offre disponible.
+            Aucune offre detectee.
           </h2>
 
           <p className="text-xl text-zinc-300">
-            Les offres seront générées à partir des
-            catalogues, tarifs, promotions et documents
-            fournisseurs détectés par NOVA.
+            Les offres seront construites a partir des catalogues,
+            tarifs et documents fournisseurs importes. Aucun prix
+            n'est invente : sans document, la liste reste vide.
           </p>
 
         </div>
@@ -66,84 +91,41 @@ export default function OffersView({
 
       <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
 
-        <h1 className="text-5xl font-black mb-4">
-          Offres
-        </h1>
+        <h1 className="text-5xl font-black mb-4">Offres</h1>
 
         <p className="text-zinc-300">
-          Produits et opportunités commerciales détectés.
+          {offers.length} offre(s) construite(s) a partir des produits
+          importes.
         </p>
-
-      </div>
-
-      <div className="grid xl:grid-cols-4 md:grid-cols-2 gap-5">
-
-        <StatCard
-          title="Offres"
-          value={offers.length}
-        />
-
-        <StatCard
-          title="Prix mini"
-          value={`${minPrice.toFixed(2)} €`}
-        />
-
-        <StatCard
-          title="Prix moyen"
-          value={`${averagePrice.toFixed(2)} €`}
-        />
-
-        <StatCard
-          title="Prix maxi"
-          value={`${maxPrice.toFixed(2)} €`}
-        />
 
       </div>
 
       <div className="grid xl:grid-cols-2 gap-6">
 
-        {offers.map((offer) => (
+        {offers.map((offer, index) => (
 
           <div
-            key={`${offer.ean13}-${offer.product}`}
-            className="bg-white rounded-3xl p-6 shadow-sm hover:shadow-lg transition"
+            key={`${offer.ean13}-${index}`}
+            className="bg-white rounded-3xl p-6 shadow-sm"
           >
 
-            <div className="flex justify-between items-start mb-6">
-
-              <div>
-
-                <div className="text-sm text-zinc-500">
-                  Fournisseur
-                </div>
-
-                <div className="font-semibold">
-                  {offer.supplier}
-                </div>
-
-              </div>
-
-              <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-sm">
-                {offer.status}
-              </span>
-
+            <div className="text-sm text-zinc-500">
+              {offer.supplier}
             </div>
 
-            <h2 className="text-2xl font-bold mb-4">
+            <h2 className="text-2xl font-bold mt-1 mb-4">
               {offer.product}
             </h2>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="flex justify-between text-sm">
 
-              <InfoTile
-                label="EAN13"
-                value={offer.ean13}
-              />
+              <span className="text-zinc-500">
+                {offer.ean13 || "EAN inconnu"}
+              </span>
 
-              <InfoTile
-                label="Prix"
-                value={`${offer.price.toFixed(2)} ${offer.currency}`}
-              />
+              <span className="font-semibold">
+                {offer.price.toFixed(2)} {offer.currency}
+              </span>
 
             </div>
 
@@ -157,48 +139,4 @@ export default function OffersView({
 
   );
 
-}
-
-function StatCard({
-  title,
-  value,
-}: {
-  title: string;
-  value: string | number;
-}) {
-  return (
-    <div className="bg-white rounded-3xl p-6 shadow-sm">
-
-      <div className="text-sm text-zinc-500">
-        {title}
-      </div>
-
-      <div className="text-3xl font-black mt-2">
-        {value}
-      </div>
-
-    </div>
-  );
-}
-
-function InfoTile({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="bg-zinc-100 rounded-2xl p-4">
-
-      <div className="text-xs uppercase tracking-wide text-zinc-500 mb-2">
-        {label}
-      </div>
-
-      <div className="font-semibold break-all">
-        {value}
-      </div>
-
-    </div>
-  );
 }

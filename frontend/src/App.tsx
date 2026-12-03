@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { BrainAnalysis } from "./types/brain";
-import type { Offer } from "./types/offer";
 import type { NavigationView } from "./types/navigation";
-
-import { getBrainAnalysis } from "./services/novaApi";
-import { getOffers } from "./services/offersService";
 
 import DashboardView from "./views/DashboardView";
 import KnowledgeView from "./views/KnowledgeView";
@@ -18,87 +13,8 @@ function App() {
   const [view, setView] =
     useState<NavigationView>("dashboard");
 
-  const [data, setData] =
-    useState<BrainAnalysis | null>(null);
-
-  const [offers, setOffers] =
-    useState<Offer[]>([]);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [error, setError] =
-    useState("");
-
   const [reloadKey, setReloadKey] =
     useState(0);
-
-  useEffect(() => {
-
-    let active = true;
-
-    async function load() {
-
-      setLoading(true);
-      setError("");
-
-      try {
-
-        const analysis =
-          await getBrainAnalysis();
-
-        if (!active) {
-          return;
-        }
-
-        setData(analysis);
-
-      } catch (cause) {
-
-        if (active) {
-
-          setData(null);
-
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Backend injoignable",
-          );
-
-        }
-
-      }
-
-      try {
-
-        const loadedOffers =
-          await getOffers();
-
-        if (active) {
-          setOffers(loadedOffers);
-        }
-
-      } catch {
-
-        if (active) {
-          setOffers([]);
-        }
-
-      }
-
-      if (active) {
-        setLoading(false);
-      }
-
-    }
-
-    load();
-
-    return () => {
-      active = false;
-    };
-
-  }, [reloadKey]);
 
   function refresh() {
     setReloadKey((value) => value + 1);
@@ -169,34 +85,24 @@ function App() {
 
       <main className="flex-1 overflow-y-auto bg-gradient-to-br from-zinc-100 via-slate-100 to-zinc-200 p-8">
 
-        {loading && (
-          <div className="max-w-7xl mx-auto bg-white rounded-3xl p-10 shadow-lg">
-            Chargement de l'analyse...
-          </div>
+        {view === "dashboard" && (
+          <DashboardView onRefresh={refresh} />
         )}
 
-        {!loading && view === "dashboard" && (
-          <DashboardView
-            data={data}
-            error={error}
-            onRefresh={refresh}
-          />
+        {view === "knowledge" && (
+          <KnowledgeView key={reloadKey} />
         )}
 
-        {!loading && view === "knowledge" && (
-          <KnowledgeView />
+        {view === "offers" && (
+          <OffersView key={reloadKey} />
         )}
 
-        {!loading && view === "offers" && (
-          <OffersView offers={offers} />
+        {view === "imports" && (
+          <ImportView key={reloadKey} onImported={refresh} />
         )}
 
-        {!loading && view === "imports" && (
-          <ImportView onImported={refresh} />
-        )}
-
-        {!loading && view === "suppliers" && (
-          <SuppliersView />
+        {view === "suppliers" && (
+          <SuppliersView key={reloadKey} />
         )}
 
       </main>
