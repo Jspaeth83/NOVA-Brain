@@ -5,15 +5,18 @@ Un seul chemin pour tous les formats :
 
     Excel  -> une feuille de reference, choisie par SheetSelector
     CSV    -> lignes lues comme matrice
-    PDF    -> texte extrait puis tableau reconstruit
-    Word   -> texte extrait puis tableau reconstruit
+    PDF    -> tableaux reconstruits, puis tarifs en texte libre
+    Word   -> idem
+    TXT    -> idem
 
-Le role de chaque colonne est deduit du sens de son en-tete, sans
-connaitre aucun nom propre. Chaque ligne reconnue est rangee dans
-la memoire selon son contenu (vente ou produit).
+Deux lectures complementaires sur les documents texte :
 
-Aucune donnee n'est inventee : un document dont rien de tabulaire
-n'est reconnu ne produit rien, et l'erreur est tracee.
+    1. les tableaux (colonnes alignees) -> ventes et produits ;
+    2. les tarifs (libelle + prix en fin de ligne, fournisseur en
+       titre de section) -> produits.
+
+Un document fait uniquement d'images est SIGNALE, jamais ignore
+en silence : NOVA explique pourquoi il ne peut pas le lire.
 """
 
 from pathlib import Path
@@ -23,6 +26,9 @@ from typing import List
 
 from backend.core.memory.business_memory import (
     BusinessMemory,
+)
+from backend.core.memory.price_list_reader import (
+    PriceListReader,
 )
 from backend.core.memory.sheet_selector import (
     SheetSelector,
@@ -35,6 +41,9 @@ from backend.core.memory.table_memory_feeder import (
 )
 from backend.core.memory.text_table_builder import (
     TextTableBuilder,
+)
+from backend.core.memory.unreadable_document_detector import (
+    UnreadableDocumentDetector,
 )
 
 
@@ -58,6 +67,12 @@ class UniversalDocumentReader:
 
         self.selector = SheetSelector()
 
+        self.prices = PriceListReader()
+
+        self.inspector = (
+            UnreadableDocumentDetector()
+        )
+
         self.errors: List[str] = []
 
         self.report: List[Dict[str, Any]] = []
@@ -66,11 +81,15 @@ class UniversalDocumentReader:
             Dict[str, Any]
         ] = []
 
+        self.unreadable: List[
+            Dict[str, Any]
+        ] = []
+
         self.reference_sheet = ""
 
     #
     # --------------------------------------------------
-    # Excel : lecture de chaque feuille, puis selection
+    # Excel : lecture puis selection de la feuille
 
     def _excel_sheets(
         self,
@@ -221,7 +240,7 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Traitement d'une liste de lignes
+    # Traitement
 
     def _consume(
         self,
@@ -229,6 +248,7 @@ class UniversalDocumentReader:
         rows: List[Dict[str, Any]],
         document: str,
         sheet: str,
+        kind: str = "tableau",
     ) -> int:
 
         if not rows:
@@ -243,6 +263,7 @@ class UniversalDocumentReader:
             {
                 "document": document,
                 "sheet": sheet,
+                "kind": kind,
                 "roles": sorted(
                     self.engine.mapping
                 ),
@@ -251,6 +272,94 @@ class UniversalDocumentReader:
         )
 
         return len(rows)
+
+    def _read_text_document(
+        self,
+        memory: BusinessMemory,
+        path: Path,
+        content: str,
+    ) -> None:
+
+        #
+        # 1. tableaux reconstruits
+        #
+
+        for block in (
+            self.builder.candidate_blocks(
+                content or ""
+            )
+        ):
+
+            rows = self.engine.analyze(
+                block,
+                str(path),
+            )
+
+            self._consume(
+                memory,
+                rows,
+                path.name,
+                path.name,
+                "tableau",
+            )
+
+        #
+        # 2. tarifs en texte libre
+        #
+
+        price_rows = self.prices.read(
+            content or "",
+            str(path),
+        )
+
+        if price_rows:
+
+            before = (
+                self.feeder.products_added
+            )
+
+            self.feeder.feed(
+                memory,
+                price_rows,
+            )
+
+            added = (
+                self.feeder.products_added
+                - before
+            )
+
+            self.report.append(
+                {
+                    "document": path.name,
+                    "sheet": "",
+                    "kind": "tarif",
+                    "roles": [
+                        "product",
+                        "price",
+                        "supplier",
+                    ],
+                    "rows": added,
+                }
+            )
+
+        #
+        # 3. document illisible ?
+        #
+
+        info = self.inspector.inspect(
+            path,
+            content,
+        )
+
+        if not info["readable"]:
+
+            self.unreadable.append(info)
+
+            self.errors.append(
+                f"{path.name} : "
+                f"{info['reason']} "
+                f"{info['advice']}"
+            )
 
     #
     # --------------------------------------------------
@@ -272,10 +381,6 @@ class UniversalDocumentReader:
                 continue
 
             extension = path.suffix.lower()
-
-            #
-            # Excel : une seule feuille de reference
-            #
 
             if extension in self.EXCEL:
 
@@ -305,6 +410,7 @@ class UniversalDocumentReader:
                         entry["rows"],
                         path.name,
                         entry["name"],
+                        "feuille",
                     )
 
                 for entry in decision[
@@ -317,10 +423,6 @@ class UniversalDocumentReader:
                     )
 
                 continue
-
-            #
-            # CSV : matrice unique
-            #
 
             if extension in self.CSV:
 
@@ -339,33 +441,18 @@ class UniversalDocumentReader:
                     rows,
                     path.name,
                     path.name,
+                    "csv",
                 )
 
                 continue
 
-            #
-            # PDF, Word, texte : tableaux reconstruits
-            #
-
             if extension in self.TEXT:
 
-                for block in (
-                    self.builder.candidate_blocks(
-                        document.content or ""
-                    )
-                ):
-
-                    rows = self.engine.analyze(
-                        block,
-                        str(path),
-                    )
-
-                    self._consume(
-                        memory,
-                        rows,
-                        path.name,
-                        path.name,
-                    )
+                self._read_text_document(
+                    memory,
+                    path,
+                    document.content or "",
+                )
 
                 continue
 
