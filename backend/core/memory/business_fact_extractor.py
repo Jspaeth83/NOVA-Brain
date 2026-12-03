@@ -20,9 +20,7 @@ class BusinessFactExtractor:
         document,
     ) -> BusinessFactRegistry:
 
-        registry = (
-            BusinessFactRegistry()
-        )
+        registry = BusinessFactRegistry()
 
         content = (
             document.content or ""
@@ -31,6 +29,8 @@ class BusinessFactExtractor:
         source_document = (
             document.record.path
         )
+
+        upper_text = content.upper()
 
         self._extract_revenue_facts(
             registry,
@@ -50,7 +50,127 @@ class BusinessFactExtractor:
             source_document,
         )
 
+        self._extract_clients(
+            registry,
+            upper_text,
+            source_document,
+        )
+
+        self._extract_suppliers(
+            registry,
+            upper_text,
+            source_document,
+        )
+
+        self._extract_sales_table_facts(
+            registry,
+            upper_text,
+            source_document,
+        )
+
         return registry
+
+    def _extract_sales_table_facts(
+        self,
+        registry,
+        text,
+        source_document,
+    ):
+
+        if (
+            "CLIENT" in text
+            and "FOURNISSEUR" in text
+            and "CA BRUT" in text
+        ):
+            registry.add(
+                BusinessFact(
+                    fact_type=BusinessFactType.ORDER.value,
+                    value="sales_table",
+                    source_document=source_document,
+                )
+            )
+
+    def _extract_clients(
+        self,
+        registry,
+        text,
+        source_document,
+    ):
+
+        patterns = [
+            r"LECLERC\s+[A-Z\s\-]+",
+            r"INTERMARCHE\s+[A-Z\s\-]+",
+            r"INTERMARCHÉ\s+[A-Z\s\-]+",
+            r"HYPER\s+U\s+[A-Z\s\-]+",
+            r"SUPER\s+U\s+[A-Z\s\-]+",
+            r"CARREFOUR\s+[A-Z\s\-]+",
+            r"HOTEL\s+DE\s+LA\s+POSTE",
+            r"HÔTEL\s+DE\s+LA\s+POSTE",
+        ]
+
+        clients = set()
+
+        for pattern in patterns:
+
+            matches = re.findall(
+                pattern,
+                text,
+            )
+
+            for match in matches:
+
+                clients.add(
+                    match.strip()
+                )
+
+        for client in clients:
+
+            registry.add(
+                BusinessFact(
+                    fact_type=BusinessFactType.CLIENT.value,
+                    value=client,
+                    source_document=source_document,
+                )
+            )
+
+    def _extract_suppliers(
+        self,
+        registry,
+        text,
+        source_document,
+    ):
+
+        known_suppliers = [
+            "GSA",
+            "NOVA BY HORCHER",
+            "DRINK'EAT",
+            "LA GRANGE DES COPAINS",
+            "ST DISTRIBUTION",
+            "FRANÇOIS DUCROT",
+            "FRANCOIS DUCROT",
+            "TCH",
+            "TAKUMI SPIRIT",
+            "GRANGER",
+            "DOMAINE MARCOUX",
+            "ETHIC DRINKS",
+            "DOMAINE HAUT VENTENAC",
+            "SIR CHILL GIN",
+            "DRINKSAFE",
+            "OUCHE NANON",
+            "BDC",
+        ]
+
+        for supplier in known_suppliers:
+
+            if supplier in text:
+
+                registry.add(
+                    BusinessFact(
+                        fact_type=BusinessFactType.SUPPLIER.value,
+                        value=supplier,
+                        source_document=source_document,
+                    )
+                )
 
     def _extract_revenue_facts(
         self,
@@ -60,10 +180,14 @@ class BusinessFactExtractor:
     ):
 
         patterns = [
+            r"CA BRUT CUMULÉ\s+([0-9\s,\.]+)",
+            r"CA BRUT CUMULE\s+([0-9\s,\.]+)",
+            r"TOTAL\s+CA\s+\(€\)\s+([0-9\s,\.]+)",
             r"CA\s*[:=]?\s*([0-9\s,\.]+)",
-            r"chiffre\s+d.?affaires\s*[:=]?\s*([0-9\s,\.]+)",
-            r"revenue\s*[:=]?\s*([0-9\s,\.]+)",
+            r"CHIFFRE\s+D.?AFFAIRES\s*[:=]?\s*([0-9\s,\.]+)",
         ]
+
+        best_value = 0.0
 
         for pattern in patterns:
 
@@ -75,26 +199,22 @@ class BusinessFactExtractor:
 
             for match in matches:
 
-                value = (
-                    self._to_float(
-                        match
-                    )
+                value = self._to_float(
+                    match
                 )
 
-                if value <= 0:
-                    continue
+                if value > best_value:
+                    best_value = value
 
-                registry.add(
-                    BusinessFact(
-                        fact_type=(
-                            BusinessFactType.REVENUE.value
-                        ),
-                        value=value,
-                        source_document=(
-                            source_document
-                        ),
-                    )
+        if best_value > 0:
+
+            registry.add(
+                BusinessFact(
+                    fact_type=BusinessFactType.REVENUE.value,
+                    value=best_value,
+                    source_document=source_document,
                 )
+            )
 
     def _extract_commission_facts(
         self,
@@ -104,9 +224,13 @@ class BusinessFactExtractor:
     ):
 
         patterns = [
-            r"commission\s*[:=]?\s*([0-9\s,\.]+)",
-            r"commissions\s*[:=]?\s*([0-9\s,\.]+)",
+            r"COMMISSIONS CUMULÉES\s+([0-9\s,\.]+)",
+            r"COMMISSIONS CUMULEES\s+([0-9\s,\.]+)",
+            r"COMMISSIONS\s*[:=]?\s*([0-9\s,\.]+)",
+            r"COMMISSION\s*[:=]?\s*([0-9\s,\.]+)",
         ]
+
+        best_value = 0.0
 
         for pattern in patterns:
 
@@ -118,26 +242,22 @@ class BusinessFactExtractor:
 
             for match in matches:
 
-                value = (
-                    self._to_float(
-                        match
-                    )
+                value = self._to_float(
+                    match
                 )
 
-                if value <= 0:
-                    continue
+                if value > best_value:
+                    best_value = value
 
-                registry.add(
-                    BusinessFact(
-                        fact_type=(
-                            BusinessFactType.COMMISSION.value
-                        ),
-                        value=value,
-                        source_document=(
-                            source_document
-                        ),
-                    )
+        if best_value > 0:
+
+            registry.add(
+                BusinessFact(
+                    fact_type=BusinessFactType.COMMISSION.value,
+                    value=best_value,
+                    source_document=source_document,
                 )
+            )
 
     def _extract_objective_facts(
         self,
@@ -147,9 +267,9 @@ class BusinessFactExtractor:
     ):
 
         patterns = [
-            r"objectif\s*[:=]?\s*([0-9\s,\.]+)",
-            r"objectif\s+ca\s*[:=]?\s*([0-9\s,\.]+)",
-            r"objectif\s+annuel\s*[:=]?\s*([0-9\s,\.]+)",
+            r"OBJECTIF\s*[:=]?\s*([0-9\s,\.]+)",
+            r"OBJECTIF\s+CA\s*[:=]?\s*([0-9\s,\.]+)",
+            r"OBJECTIF\s+ANNUEL\s*[:=]?\s*([0-9\s,\.]+)",
         ]
 
         for pattern in patterns:
@@ -162,10 +282,8 @@ class BusinessFactExtractor:
 
             for match in matches:
 
-                value = (
-                    self._to_float(
-                        match
-                    )
+                value = self._to_float(
+                    match
                 )
 
                 if value <= 0:
@@ -173,13 +291,9 @@ class BusinessFactExtractor:
 
                 registry.add(
                     BusinessFact(
-                        fact_type=(
-                            BusinessFactType.OBJECTIVE.value
-                        ),
+                        fact_type=BusinessFactType.OBJECTIVE.value,
                         value=value,
-                        source_document=(
-                            source_document
-                        ),
+                        source_document=source_document,
                     )
                 )
 

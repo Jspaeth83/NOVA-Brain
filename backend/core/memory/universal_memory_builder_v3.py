@@ -34,6 +34,10 @@ from backend.core.memory.business_fact_opportunity_engine import (
     BusinessFactOpportunityEngine,
 )
 
+from backend.core.memory.excel_memory_builder import (
+    ExcelMemoryBuilder,
+)
+
 from backend.storage.documents.document_intelligence_engine import (
     DocumentIntelligenceEngine,
 )
@@ -45,6 +49,7 @@ class UniversalMemoryBuilderV3:
         self,
         vault_path: str,
     ):
+
         self.vault_path = vault_path
 
         self.document_engine = (
@@ -107,12 +112,78 @@ class UniversalMemoryBuilderV3:
 
         memory = BusinessMemory()
 
+        #
+        # Entités métier
+        #
+
         memory = (
             self.memory_populator.populate(
                 memory,
                 entity_registry,
             )
         )
+
+        #
+        # Excel métier
+        #
+
+        for document in documents:
+
+            extension = (
+                document.record.extension
+                or ""
+            ).lower()
+
+            if extension not in (
+                ".xlsx",
+                ".xlsm",
+            ):
+                continue
+
+            try:
+
+                excel_memory = (
+                    ExcelMemoryBuilder(
+                        document.record.path
+                    ).build()
+                )
+
+                for client in (
+                    excel_memory.clients
+                ):
+                    memory.add_client(
+                        client
+                    )
+
+                for supplier in (
+                    excel_memory.suppliers
+                ):
+                    memory.add_supplier(
+                        supplier
+                    )
+
+                if (
+                    excel_memory.total_revenue
+                    > memory.total_revenue
+                ):
+                    memory.total_revenue = (
+                        excel_memory.total_revenue
+                    )
+
+                if (
+                    excel_memory.total_commission
+                    > memory.total_commission
+                ):
+                    memory.total_commission = (
+                        excel_memory.total_commission
+                    )
+
+            except Exception:
+                pass
+
+        #
+        # Faits métier
+        #
 
         memory = (
             self.business_fact_engine.process(
@@ -134,7 +205,13 @@ class UniversalMemoryBuilderV3:
             )
         )
 
-        for product in product_registry.all():
+        #
+        # Produits
+        #
+
+        for product in (
+            product_registry.all()
+        ):
 
             memory.add_product(
                 {
