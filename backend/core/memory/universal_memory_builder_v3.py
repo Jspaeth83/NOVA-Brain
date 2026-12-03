@@ -1,17 +1,11 @@
+from pathlib import Path
+
 from backend.core.memory.business_entity_pipeline import (
     BusinessEntityPipeline,
 )
 
 from backend.core.memory.product_entity_pipeline import (
     ProductEntityPipeline,
-)
-
-from backend.core.memory.product_opportunity_builder import (
-    ProductOpportunityBuilder,
-)
-
-from backend.core.memory.opportunity_memory_injector import (
-    OpportunityMemoryInjector,
 )
 
 from backend.core.memory.business_memory import (
@@ -44,6 +38,11 @@ from backend.storage.documents.document_intelligence_engine import (
 
 
 class UniversalMemoryBuilderV3:
+
+    EXCEL_EXTENSIONS = (
+        ".xlsx",
+        ".xlsm",
+    )
 
     def __init__(
         self,
@@ -80,20 +79,81 @@ class UniversalMemoryBuilderV3:
             BusinessFactOpportunityEngine()
         )
 
-        self.opportunity_builder = (
-            ProductOpportunityBuilder()
-        )
+        self.excel_errors = []
 
-        self.opportunity_injector = (
-            OpportunityMemoryInjector()
-        )
+    def _load_excel(
+        self,
+        memory: BusinessMemory,
+        documents,
+    ) -> None:
+
+        for document in documents:
+
+            extension = (
+                document.record.extension
+                or ""
+            ).lower()
+
+            if extension not in (
+                self.EXCEL_EXTENSIONS
+            ):
+                continue
+
+            path = Path(
+                document.record.path
+            )
+
+            if not path.exists():
+                continue
+
+            builder = ExcelMemoryBuilder(
+                str(path)
+            )
+
+            if not builder.supports():
+                continue
+
+            excel_memory = builder.build()
+
+            self.excel_errors.extend(
+                builder.errors
+            )
+
+            added = memory.add_sales(
+                excel_memory.sales
+            )
+
+            for client in excel_memory.clients:
+                memory.add_client(client)
+
+            for supplier in (
+                excel_memory.suppliers
+            ):
+                memory.add_supplier(supplier)
+
+            print(
+                "[EXCEL]",
+                path.name,
+                "|",
+                f"lignes={added}",
+                "|",
+                f"CA={excel_memory.total_revenue}",
+                "|",
+                "commissions=",
+                excel_memory.total_commission,
+            )
+
+        memory.recompute_totals()
 
     def build(
         self,
     ) -> BusinessMemory:
 
+        self.excel_errors = []
+
         documents = (
-            self.document_engine.analyze_directory(
+            self.document_engine
+            .analyze_directory(
                 self.vault_path
             )
         )
@@ -112,10 +172,6 @@ class UniversalMemoryBuilderV3:
 
         memory = BusinessMemory()
 
-        #
-        # Entités métier classiques
-        #
-
         memory = (
             self.memory_populator.populate(
                 memory,
@@ -124,95 +180,16 @@ class UniversalMemoryBuilderV3:
         )
 
         #
-        # Excel métier
+        # Classeurs metier : ventes reelles
         #
 
-        for document in documents:
-
-            extension = (
-                document.record.extension
-                or ""
-            ).lower()
-
-            if extension not in (
-                ".xlsx",
-                ".xlsm",
-            ):
-                continue
-
-            try:
-
-                print(
-                    f"[EXCEL] Analyse : {document.record.path}"
-                )
-
-                excel_memory = (
-                    ExcelMemoryBuilder(
-                        document.record.path
-                    ).build()
-                )
-
-                print(
-                    "[EXCEL] Clients :",
-                    len(
-                        excel_memory.clients
-                    ),
-                )
-
-                print(
-                    "[EXCEL] Fournisseurs :",
-                    len(
-                        excel_memory.suppliers
-                    ),
-                )
-
-                print(
-                    "[EXCEL] CA :",
-                    excel_memory.total_revenue,
-                )
-
-                print(
-                    "[EXCEL] Commission :",
-                    excel_memory.total_commission,
-                )
-
-                for client in (
-                    excel_memory.clients
-                ):
-
-                    memory.add_client(
-                        client
-                    )
-
-                for supplier in (
-                    excel_memory.suppliers
-                ):
-
-                    memory.add_supplier(
-                        supplier
-                    )
-
-                memory.total_revenue = max(
-                    memory.total_revenue,
-                    excel_memory.total_revenue,
-                )
-
-                memory.total_commission = max(
-                    memory.total_commission,
-                    excel_memory.total_commission,
-                )
-
-            except Exception as e:
-
-                print(
-                    "[EXCEL BUILDER ERROR]",
-                    document.record.path,
-                )
-
-                print(str(e))
+        self._load_excel(
+            memory,
+            documents,
+        )
 
         #
-        # Business facts
+        # Business facts (documents non Excel)
         #
 
         memory = (
@@ -245,28 +222,22 @@ class UniversalMemoryBuilderV3:
 
             memory.add_product(
                 {
-                    "supplier": product.supplier,
+                    "supplier": (
+                        product.supplier
+                    ),
                     "name": product.name,
                     "ean": product.ean,
                     "price": product.price,
-                    "packaging": product.packaging,
+                    "packaging": (
+                        product.packaging
+                    ),
                     "source_document": (
-                        product.source_document
+                        product
+                        .source_document
                     ),
                 }
             )
 
-        opportunities = (
-            self.opportunity_builder.build(
-                memory.products
-            )
-        )
-
-        memory = (
-            self.opportunity_injector.inject(
-                memory,
-                opportunities,
-            )
-        )
+        memory.recompute_totals()
 
         return memory
