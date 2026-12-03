@@ -1,31 +1,18 @@
 """
 Lecture universelle des documents metier.
 
-Un seul chemin pour tous les formats :
-
-    Excel  -> une feuille de reference, choisie par SheetSelector
+    Excel  -> une feuille de reference (SheetSelector)
     CSV    -> lignes lues comme matrice
     PDF    -> tableaux reconstruits, puis tarifs en texte libre
     Word   -> idem
     TXT    -> idem
 
-ORIGINE DU DOCUMENT :
+ORIGINE : fournisseur deduit du CHEMIN (Suppliers/Nom/...), sinon
+          de l'EN-TETE (email, nom connu). Les titres de section
+          deviennent des MAISONS rattachees a ce fournisseur.
 
-    Le fournisseur vient du CHEMIN (dossier Suppliers/Nom/...) ou,
-    a defaut, de l'EN-TETE du document (email, nom connu).
-
-    Les titres de section internes deviennent des MAISONS
-    rattachees a ce fournisseur, jamais des fournisseurs distincts.
-
-RAPPROCHEMENT DES NOMS :
-
-    Les fournisseurs ET les maisons passent par le referentiel,
-    avec le regime sur (normalisation casse, accents,
-    ponctuation). Le regime prudent des produits (garde-fou
-    millesime / contenance) n'est jamais applique aux lieux.
-
-Un document fait uniquement d'images est SIGNALE, jamais ignore
-en silence.
+RAPPROCHEMENT : fournisseurs ET maisons passent par le referentiel
+                (regime sur : casse, accents, ponctuation).
 """
 
 from pathlib import Path
@@ -106,6 +93,10 @@ class UniversalDocumentReader:
 
         self.origins: List[
             Dict[str, Any]
+        ] = []
+
+        self.merges: List[
+            Dict[str, str]
         ] = []
 
         self.reference_sheet = ""
@@ -254,18 +245,12 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Traitement
+    # Rapprochement des noms
 
     def _harmonize(
         self,
         rows: List[Dict[str, Any]],
     ) -> Dict[str, str]:
-
-        """
-        Rapproche fournisseurs ET maisons par le referentiel.
-
-        Renvoie la table des fusions effectuees.
-        """
 
         if not rows:
             return {}
@@ -304,7 +289,7 @@ class UniversalDocumentReader:
         for pair in pending:
 
             self.errors.append(
-                f"Rapprochement a valider : "
+                "Rapprochement a valider : "
                 f"{pair['alias']} ~ "
                 f"{pair['canonical']}"
             )
@@ -334,7 +319,25 @@ class UniversalDocumentReader:
 
                     row[field] = resolved
 
+        for alias, canonical in merged.items():
+
+            if not any(
+                entry["alias"] == alias
+                for entry in self.merges
+            ):
+
+                self.merges.append(
+                    {
+                        "alias": alias,
+                        "canonical": canonical,
+                    }
+                )
+
         return merged
+
+    #
+    # --------------------------------------------------
+    # Traitement
 
     def _consume(
         self,
@@ -434,11 +437,6 @@ class UniversalDocumentReader:
             before = (
                 self.feeder.products_added
             )
-
-            self.feeder.feed(
-                memory,
-                price_rows,
-            ) if False else None
 
             merged = self._harmonize(
                 price_rows
