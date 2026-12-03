@@ -7,17 +7,15 @@ Lecture universelle des documents metier.
     Word   -> idem
     TXT    -> idem
 
-ORIGINE : fournisseur deduit du CHEMIN (Suppliers/Nom/...), sinon
-          de l'EN-TETE (email, nom connu). Les titres de section
-          deviennent des MAISONS rattachees a ce fournisseur.
+ORIGINE : le fournisseur est cherche dans TOUT le chemin, via le
+          REFERENTIEL de l'utilisateur (alias declares dans son
+          classeur). Exemple : un dossier "Go\u00fbts et Saveurs
+          d'Aujourd'hui" correspond a l'alias declare et devient
+          GSA, malgre l'apostrophe et les accents.
+          Les dossiers sous le fournisseur deviennent la maison.
 
-RAPPROCHEMENT : le registre est PARTAGE avec le constructeur de
-                memoire. Un seul registre, donc une seule passe,
-                donc un comptage coherent.
-
-Les lieux (fournisseurs, maisons) passent par le regime sur ;
-les produits passent par le regime prudent (garde-fou millesime
-et contenance).
+RAPPROCHEMENT : registre PARTAGE avec le constructeur de memoire.
+                Lieux -> regime sur ; produits -> regime prudent.
 """
 
 from pathlib import Path
@@ -395,10 +393,16 @@ class UniversalDocumentReader:
         known_suppliers=None,
     ) -> None:
 
+        #
+        # Le registre de l'utilisateur est transmis : c'est lui qui
+        # reconnait un dossier comme un fournisseur.
+        #
+
         origin = self.origin.resolve(
             path,
             content or "",
             known_suppliers,
+            self.registry,
         )
 
         self.origins.append(
