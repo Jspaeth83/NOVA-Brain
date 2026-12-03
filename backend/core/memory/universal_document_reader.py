@@ -11,8 +11,13 @@ ORIGINE : fournisseur deduit du CHEMIN (Suppliers/Nom/...), sinon
           de l'EN-TETE (email, nom connu). Les titres de section
           deviennent des MAISONS rattachees a ce fournisseur.
 
-RAPPROCHEMENT : fournisseurs ET maisons passent par le referentiel
-                (regime sur : casse, accents, ponctuation).
+RAPPROCHEMENT : le registre est PARTAGE avec le constructeur de
+                memoire. Un seul registre, donc une seule passe,
+                donc un comptage coherent.
+
+Les lieux (fournisseurs, maisons) passent par le regime sur ;
+les produits passent par le regime prudent (garde-fou millesime
+et contenance).
 """
 
 from pathlib import Path
@@ -59,7 +64,10 @@ class UniversalDocumentReader:
 
     MAX_ROWS = 5000
 
-    def __init__(self):
+    def __init__(
+        self,
+        registry: EntityRegistry | None = None,
+    ):
 
         self.engine = TableExtractionEngine()
 
@@ -73,11 +81,19 @@ class UniversalDocumentReader:
 
         self.origin = DocumentOriginResolver()
 
-        self.registry = EntityRegistry()
+        self.registry = (
+            registry
+            if registry is not None
+            else EntityRegistry()
+        )
 
         self.inspector = (
             UnreadableDocumentDetector()
         )
+
+        self.reset()
+
+    def reset(self) -> None:
 
         self.errors: List[str] = []
 
@@ -97,6 +113,10 @@ class UniversalDocumentReader:
 
         self.merges: List[
             Dict[str, str]
+        ] = []
+
+        self.pending: List[
+            Dict[str, Any]
         ] = []
 
         self.reference_sheet = ""
@@ -245,7 +265,7 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Rapprochement des noms
+    # Rapprochement des lieux
 
     def _harmonize(
         self,
@@ -283,16 +303,10 @@ class UniversalDocumentReader:
         self.registry.add_counts(counts)
 
         mapping, pending = (
-            self.registry.resolve_all(names)
+            self.registry.resolve_places(names)
         )
 
-        for pair in pending:
-
-            self.errors.append(
-                "Rapprochement a valider : "
-                f"{pair['alias']} ~ "
-                f"{pair['canonical']}"
-            )
+        self.pending = pending
 
         merged = {}
 
@@ -434,9 +448,7 @@ class UniversalDocumentReader:
 
         if price_rows:
 
-            before = (
-                self.feeder.products_added
-            )
+            before = self.feeder.products_added
 
             merged = self._harmonize(
                 price_rows
