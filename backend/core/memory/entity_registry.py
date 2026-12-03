@@ -1,32 +1,33 @@
 """
-Referentiel de rapprochement des noms (clients et fournisseurs).
+Referentiel de rapprochement des noms.
 
-But : une seule entite pour plusieurs ecritures.
+DEUX REGIMES, parce qu'un meme seuil ne peut pas servir aux deux
+cas :
 
-    GSA | GOUT ET SAVEURS D'AUJOURD'HUI -> GSA
+1. NOMS D'ENTITE (clients, fournisseurs, domaines)
+   "CAVE D'AZE" et "Cave d'Azé" sont la meme maison.
+   La casse, les accents et la ponctuation sont normalises, donc
+   la similarite vaut 1.0. La fusion est sure.
+   Seuil : 0.92.
 
-Deux mecanismes :
+2. NOMS DE PRODUIT
+   "Fleurie 2022 rouge 75cl" et "Fleurie 2023 rouge 75cl" ont
+   une similarite de 0.96 mais sont DEUX PRODUITS differents :
+   deux millesimes, deux prix.
+   Idem "37,5cl" et "75cl" : deux formats.
+   La fusion automatique est donc INTERDITE sur les produits :
+   seuls les alias declares par l'utilisateur s'appliquent.
 
-1. les alias declares par l'utilisateur (colonne "Saisie / alias"
-   vers colonne "Fournisseur standard" du classeur) ;
-2. un rapprochement automatique par normalisation (casse, accents,
-   ponctuation, espaces) puis distance d'edition, pour les fautes de
-   frappe du type LECLERC SAINT LOUIS / LECLERC SAINTT LOUIS.
-
-Choix du nom de reference, dans cet ordre :
-
-    1. le libelle le plus frequent dans les documents ;
-    2. a frequence egale, celui qui n'a pas de lettre doublee
-       (SAINT est plus juste que SAINTT) ;
-    3. a egalite encore, le plus court.
-
-Le resultat ne depend donc jamais de l'ordre de lecture, et une
-faute de frappe ne devient pas le nom officiel par accident.
+Regle de choix du nom de reference :
+    1. le libelle le plus frequent ;
+    2. puis celui sans lettre doublee (SAINT plutot que SAINTT) ;
+    3. puis le plus court.
 
 Aucune fusion de lignes de vente : seuls les libelles sont
 rapproches.
 """
 
+import re
 import unicodedata
 from typing import Any
 from typing import Dict
@@ -40,6 +41,20 @@ class EntityRegistry:
 
     REVIEW_RATIO = 0.84
 
+    PRODUCT_MERGE_RATIO = 1.01
+
+    #
+    # Marqueurs qui rendent deux libelles de produit distincts
+    # quoi qu'il arrive : millesime et contenance.
+    #
+
+    YEAR = re.compile(r"\b(19|20)\d{2}\b")
+
+    VOLUME = re.compile(
+        r"\b\d+(?:[.,]\d+)?\s*(cl|ml|l)\b",
+        re.IGNORECASE,
+    )
+
     def __init__(self):
 
         self.aliases: Dict[str, str] = {}
@@ -51,6 +66,8 @@ class EntityRegistry:
         self.counts: Dict[str, int] = {}
 
         self.reviewed: List[Dict[str, Any]] = []
+
+        self.merged: List[Dict[str, Any]] = []
 
     #
     # --------------------------------------------------
@@ -77,7 +94,7 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Alias declares
+    # Alias declares (valables partout, produits compris)
 
     def declare_alias(
         self,
@@ -195,13 +212,50 @@ class EntityRegistry:
         ):
 
             if (
-                text[index]
-                == text[index + 1]
+                text[index] == text[index + 1]
                 and text[index].isalpha()
             ):
                 return True
 
         return False
+
+    #
+    # --------------------------------------------------
+    # Produits : garde-fou
+
+    def _product_signature(
+        self,
+        name: str,
+    ) -> Tuple:
+
+        """
+        Signature qui distingue deux produits : millesime et
+        contenance. Deux libelles dont l'un de ces elements differe
+        ne sont jamais fusionnes.
+        """
+
+        text = self.normalize(name)
+
+        year = self.YEAR.search(text)
+
+        volume = self.VOLUME.search(text)
+
+        return (
+            year.group(0) if year else "",
+            volume.group(0) if volume else "",
+        )
+
+    def _product_conflict(
+        self,
+        left: str,
+        right: str,
+    ) -> bool:
+
+        a = self._product_signature(left)
+
+        b = self._product_signature(right)
+
+        return a != b
 
     #
     # --------------------------------------------------
@@ -225,7 +279,10 @@ class EntityRegistry:
 
         distance = self._levenshtein(a, b)
 
-        return 1 - distance / max(len(a), len(b))
+        return 1 - distance / max(
+            len(a),
+            len(b),
+        )
 
     def _levenshtein(
         self,
@@ -250,7 +307,10 @@ class EntityRegistry:
 
             current = [i]
 
-            for j, rc in enumerate(right, 1):
+            for j, rc in enumerate(
+                right,
+                1,
+            ):
 
                 cost = 0 if lc == rc else 1
 
@@ -293,14 +353,6 @@ class EntityRegistry:
         right: str,
     ) -> Tuple[str, str]:
 
-        """
-        Renvoie (reference, alias).
-
-        1. le plus frequent ;
-        2. puis celui sans lettre doublee ;
-        3. puis le plus court.
-        """
-
         left_count = self.frequency(left)
 
         right_count = self.frequency(right)
@@ -331,6 +383,10 @@ class EntityRegistry:
             return left, right
 
         return right, left
+
+    #
+    # --------------------------------------------------
+    # Rapprochement
 
     def resolve_all(
         self,
@@ -376,8 +432,6 @@ class EntityRegistry:
 
             return mapping, []
 
-        groups: Dict[str, List[str]] = {}
-
         for name in unique:
 
             key = self.normalize(name)
@@ -394,6 +448,17 @@ class EntityRegistry:
                 if (
                     self.normalize(candidate)
                     == key
+                ):
+                    continue
+
+                #
+                # Garde-fou produit : deux millesimes ou deux
+                # contenances differentes ne fusionnent jamais.
+                #
+
+                if self._product_conflict(
+                    name,
+                    candidate,
                 ):
                     continue
 
@@ -430,10 +495,16 @@ class EntityRegistry:
                 if reference not in known:
                     known.append(reference)
 
-                groups.setdefault(
-                    reference,
-                    [],
-                ).append(alias)
+                self.merged.append(
+                    {
+                        "alias": alias,
+                        "canonical": reference,
+                        "ratio": round(
+                            best_ratio,
+                            3,
+                        ),
+                    }
+                )
 
             elif best_ratio >= self.REVIEW_RATIO:
 
@@ -445,18 +516,41 @@ class EntityRegistry:
                             best_ratio,
                             3,
                         ),
+                        "blocked_by": (
+                            "millesime ou contenance "
+                            "differents"
+                            if self._product_conflict(
+                                name,
+                                best,
+                            )
+                            else ""
+                        ),
                     }
                 )
 
-        self.reviewed = [
-            {
-                "reference": reference,
-                "aliases": aliases,
-            }
-            for reference, aliases in (
-                sorted(groups.items())
-            )
-            if aliases
-        ]
+        return mapping, self.pending
+
+    #
+    # --------------------------------------------------
+    # Rapprochement des produits : prudent
+
+    def resolve_products(
+        self,
+        names: List[str],
+    ) -> Tuple[
+        Dict[str, str],
+        List[Dict[str, Any]],
+    ]:
+
+        mapping: Dict[str, str] = {}
+
+        for name in names or []:
+
+            if not name:
+                continue
+
+            resolved = self.resolve(name)
+
+            mapping[name] = resolved
 
         return mapping, self.pending
