@@ -3,19 +3,17 @@ Lecture universelle des documents metier.
 
 Un seul chemin pour tous les formats :
 
-    Excel  -> une seule feuille de reference (la synthese)
+    Excel  -> une feuille de reference, choisie par SheetSelector
     CSV    -> lignes lues comme matrice
     PDF    -> texte extrait puis tableau reconstruit
     Word   -> texte extrait puis tableau reconstruit
 
-Regle de source : quand un classeur contient une feuille de
-synthese et des onglets mensuels qui la reprennent, seule la
-synthese est lue. Aucune ligne n'est fusionnee : la date de
-commande prouve que deux ventes qui se ressemblent sont bien
-deux commandes.
+Le role de chaque colonne est deduit du sens de son en-tete, sans
+connaitre aucun nom propre. Chaque ligne reconnue est rangee dans
+la memoire selon son contenu (vente ou produit).
 
-Aucune donnee n'est inventee : un document dont rien de
-tabulaire n'est reconnu ne produit rien, et l'erreur est tracee.
+Aucune donnee n'est inventee : un document dont rien de tabulaire
+n'est reconnu ne produit rien, et l'erreur est tracee.
 """
 
 from pathlib import Path
@@ -72,7 +70,7 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Excel : toutes les feuilles, puis selection
+    # Excel : lecture de chaque feuille, puis selection
 
     def _excel_sheets(
         self,
@@ -124,26 +122,22 @@ class UniversalDocumentReader:
 
             summary = self.engine.summary()
 
+            if not rows:
+
+                if summary["cross_table"]:
+
+                    self.errors.append(
+                        f"{sheet} : tableau croise, "
+                        "pas une liste de ventes"
+                    )
+
+                continue
+
             sheets.append(
                 {
                     "name": sheet,
                     "rows": rows,
                     "roles": summary["roles"],
-                    "totals_skipped": (
-                        summary[
-                            "totals_skipped"
-                        ]
-                    ),
-                    "empty_skipped": (
-                        summary[
-                            "empty_skipped"
-                        ]
-                    ),
-                    "cross_table": (
-                        summary[
-                            "cross_table"
-                        ]
-                    ),
                 }
             )
 
@@ -227,6 +221,39 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
+    # Traitement d'une liste de lignes
+
+    def _consume(
+        self,
+        memory: BusinessMemory,
+        rows: List[Dict[str, Any]],
+        document: str,
+        sheet: str,
+    ) -> int:
+
+        if not rows:
+            return 0
+
+        self.feeder.feed(
+            memory,
+            rows,
+        )
+
+        self.report.append(
+            {
+                "document": document,
+                "sheet": sheet,
+                "roles": sorted(
+                    self.engine.mapping
+                ),
+                "rows": len(rows),
+            }
+        )
+
+        return len(rows)
+
+    #
+    # --------------------------------------------------
     # Construction de la memoire
 
     def build_into(
@@ -246,7 +273,9 @@ class UniversalDocumentReader:
 
             extension = path.suffix.lower()
 
-            matrices = []
+            #
+            # Excel : une seule feuille de reference
+            #
 
             if extension in self.EXCEL:
 
@@ -271,67 +300,54 @@ class UniversalDocumentReader:
 
                 for entry in decision["kept"]:
 
-                    matrices.append(
-                        (
-                            entry["name"],
-                            entry["rows"],
-                        )
+                    self._consume(
+                        memory,
+                        entry["rows"],
+                        path.name,
+                        entry["name"],
                     )
 
-                #
-                # Traces des feuilles ecartees, et de leurs
-                # colonnes absentes de la synthese : ces
-                # informations sont signalees, jamais recuperees
-                # en doublant des ventes.
-                #
+                for entry in decision[
+                    "skipped"
+                ]:
 
-                for entry in sheets:
+                    self.errors.append(
+                        f"{entry['name']} non "
+                        f"lue : {entry['reason']}"
+                    )
 
-                    if entry["name"] == (
-                        self.reference_sheet
-                    ):
-                        continue
+                continue
 
-                    if not entry["rows"]:
-                        continue
+            #
+            # CSV : matrice unique
+            #
 
-                    extra_roles = [
-                        role
-                        for role in entry["roles"]
-                        if role not in (
-                            "client",
-                            "supplier",
-                            "revenue",
-                            "commission",
-                            "commission_rate",
-                            "period",
-                            "order_date",
-                        )
-                    ]
-
-                    if extra_roles:
-
-                        self.errors.append(
-                            f"{entry['name']} non lue "
-                            "(extrait de la synthese), "
-                            "colonnes propres : "
-                            + ", ".join(
-                                extra_roles
-                            )
-                        )
-
-            elif extension in self.CSV:
+            if extension in self.CSV:
 
                 matrix = self._csv_matrix(path)
 
                 if not matrix:
                     continue
 
-                matrices.append(
-                    (path.name, matrix)
+                rows = self.engine.analyze(
+                    matrix,
+                    str(path),
                 )
 
-            elif extension in self.TEXT:
+                self._consume(
+                    memory,
+                    rows,
+                    path.name,
+                    path.name,
+                )
+
+                continue
+
+            #
+            # PDF, Word, texte : tableaux reconstruits
+            #
+
+            if extension in self.TEXT:
 
                 for block in (
                     self.builder.candidate_blocks(
@@ -344,61 +360,14 @@ class UniversalDocumentReader:
                         str(path),
                     )
 
-                    if rows:
-
-                        self.feeder.feed(
-                            memory,
-                            rows,
-                        )
-
-                        self.report.append(
-                            {
-                                "document": (
-                                    path.name
-                                ),
-                                "sheet": "",
-                                "roles": sorted(
-                                    self.engine.mapping
-                                ),
-                                "rows": len(rows),
-                            }
-                        )
+                    self._consume(
+                        memory,
+                        rows,
+                        path.name,
+                        path.name,
+                    )
 
                 continue
-
-            else:
-
-                continue
-
-            #
-            # Excel et CSV : matrices issues de listes lues
-            #
-
-            for name, matrix in matrices:
-
-                rows = self.engine.analyze(
-                    matrix,
-                    str(path),
-                )
-
-                if not rows:
-                    continue
-
-                self.feeder.feed(
-                    memory,
-                    rows,
-                )
-
-                self.report.append(
-                    {
-                        "document": path.name,
-                        "sheet": name,
-                        "roles": sorted(
-                            self.engine.mapping
-                        ),
-                        "rows": len(rows),
-                    }
-                )
 
         memory.recompute_totals()
 
