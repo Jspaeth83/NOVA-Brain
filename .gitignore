@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Environnement et secrets
+.env
+.env.*
+*.local
+
+# Documents metier NOVA (donnees clients reelles)
+vault/
+!vault/.gitkeep
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+
+# Tauri / Rust
+frontend/src-tauri/target/
+
+# Editeurs et OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Dumps generes par l'outillage
+docs/archive/
