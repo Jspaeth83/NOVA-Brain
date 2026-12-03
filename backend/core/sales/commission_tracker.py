@@ -1,26 +1,22 @@
 """
-Suivi des commissions reglees.
+Suivi des commissions et de leur encaissement.
 
-Certains fournisseurs paient leurs commissions au fil de l'eau.
-La colonne de reglement existe dans les onglets mensuels, pas
-toujours dans la feuille de synthese.
+Modele metier :
 
-Ce module lit cette colonne SEPAREMENT des ventes : il ne touche
-jamais au chiffre d'affaires ni au compte des ventes. Il expose,
-par fournisseur et par mois :
+    - une facture pro forma est enregistree a sa date de reception ;
+    - la facture de commission est emise quand le client paie ;
+    - dans les onglets mensuels, la colonne de reglement porte :
+          1        -> facture encaissee
+          montant  -> montant regle
+          vide     -> encore a percevoir
+    - la commande impayee est decoupee et collee au mois suivant.
 
-    - le total des commissions de la synthese
-    - le total regle, quand il est chiffre
-    - le nombre de lignes marquees comme reglees
-
-Aucun statut n'est invente : la forme de la colonne varie d'un
-document a l'autre, le moteur restitue ce qu'il lit et rien de
-plus.
+Ce module NE TOUCHE JAMAIS au chiffre d'affaires ni au compte des
+ventes. Il lit les onglets mensuels uniquement pour le reglement.
 """
 
 import re
 from collections import defaultdict
-from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
@@ -58,20 +54,24 @@ class CommissionTracker:
         "p\u00e9riode",
     )
 
+    COMMISSION_ALIASES = (
+        "commission (\u20ac)",
+        "commission (eur)",
+        "commission",
+    )
+
     def _normalize(self, value: Any) -> str:
 
         if value is None:
             return ""
 
-        text = str(value).strip().lower()
+        return re.sub(
+            r"\s+",
+            " ",
+            str(value).strip().lower(),
+        )
 
-        return re.sub(r"\s+", " ", text)
-
-    def _find_column(
-        self,
-        header: List[Any],
-        aliases,
-    ):
+    def _find_column(self, header, aliases):
 
         for index, cell in enumerate(header):
 
@@ -178,7 +178,9 @@ class CommissionTracker:
 
         paid_by_supplier = defaultdict(float)
 
-        flagged_by_supplier = defaultdict(int)
+        settled_lines = defaultdict(int)
+
+        pending_lines = defaultdict(int)
 
         manual_by_supplier = defaultdict(float)
 
@@ -219,7 +221,8 @@ class CommissionTracker:
                 cells = list(row)
 
                 if not any(
-                    c is not None and str(c).strip()
+                    c is not None
+                    and str(c).strip()
                     for c in cells
                 ):
                     continue
@@ -244,6 +247,9 @@ class CommissionTracker:
                 self.PAID_ALIASES,
             )
 
+            if paid_index is None:
+                continue
+
             manual_index = self._find_column(
                 header,
                 self.MANUAL_ALIASES,
@@ -254,23 +260,31 @@ class CommissionTracker:
                 self.PERIOD_ALIASES,
             )
 
+            commission_index = self._find_column(
+                header,
+                self.COMMISSION_ALIASES,
+            )
+
             month = ""
 
-            found_paid = False
+            month_paid = 0.0
+
+            month_pending = 0.0
+
+            month_settled_lines = 0
 
             for row in iterator:
 
                 cells = list(row)
 
                 if not any(
-                    c is not None and str(c).strip()
+                    c is not None
+                    and str(c).strip()
                     for c in cells
                 ):
                     continue
 
-                if period_index is not None and (
-                    not month
-                ):
+                if period_index is not None and not month:
 
                     if period_index < len(cells):
 
@@ -288,56 +302,94 @@ class CommissionTracker:
                 if not supplier:
                     continue
 
-                if paid_index is not None:
+                commission = self._to_float(
+                    cells[commission_index]
+                    if commission_index is not None
+                    and commission_index < len(cells)
+                    else None
+                ) or 0.0
 
-                    value = self._to_float(
-                        cells[paid_index]
-                        if paid_index
-                        < len(cells)
-                        else None
-                    )
+                value = self._to_float(
+                    cells[paid_index]
+                    if paid_index < len(cells)
+                    else None
+                )
 
-                    if value is not None:
+                #
+                # 1 = facture encaissee.
+                # Montant > 1 = montant regle.
+                # Rien = encore a percevoir.
+                #
 
-                        found_paid = True
+                if value is not None and value == 1:
 
-                        if value == 1:
+                    paid_by_supplier[
+                        supplier
+                    ] += commission
 
-                            flagged_by_supplier[
-                                supplier
-                            ] += 1
+                    settled_lines[
+                        supplier
+                    ] += 1
 
-                        elif value > 1:
+                    month_settled_lines += 1
 
-                            paid_by_supplier[
-                                supplier
-                            ] += value
+                    month_paid += commission
+
+                elif value is not None and value > 1:
+
+                    paid_by_supplier[
+                        supplier
+                    ] += value
+
+                    settled_lines[
+                        supplier
+                    ] += 1
+
+                    month_settled_lines += 1
+
+                    month_paid += value
+
+                else:
+
+                    pending_lines[
+                        supplier
+                    ] += 1
+
+                    month_pending += commission
 
                 if manual_index is not None:
 
-                    value = self._to_float(
+                    manual = self._to_float(
                         cells[manual_index]
                         if manual_index
                         < len(cells)
                         else None
                     )
 
-                    if value:
+                    if manual:
 
                         manual_by_supplier[
                             supplier
-                        ] += value
+                        ] += manual
 
-            if paid_index is not None:
+            if month or month_settled_lines:
 
                 per_month[sheet] = {
-                    "has_payment_column": (
-                        found_paid
+                    "month": month or sheet,
+                    "paid": round(
+                        month_paid,
+                        2,
                     ),
-                    "month": month,
+                    "pending": round(
+                        month_pending,
+                        2,
+                    ),
+                    "settled_lines": (
+                        month_settled_lines
+                    ),
                 }
 
-                sheets.append(sheet)
+            sheets.append(sheet)
 
         try:
 
@@ -354,8 +406,11 @@ class CommissionTracker:
                     paid_by_supplier.items()
                 )
             },
-            "flagged_by_supplier": dict(
-                flagged_by_supplier
+            "settled_lines": dict(
+                settled_lines
+            ),
+            "pending_lines": dict(
+                pending_lines
             ),
             "manual_by_supplier": {
                 key: round(value, 2)
@@ -392,11 +447,11 @@ class CommissionTracker:
 
         payments = {
             "paid_by_supplier": {},
-            "flagged_by_supplier": {},
+            "settled_lines": {},
+            "pending_lines": {},
             "manual_by_supplier": {},
             "sheets_with_payment": [],
             "per_month": {},
-            "error": "",
         }
 
         if workbook_path:
@@ -419,29 +474,28 @@ class CommissionTracker:
                 "paid_by_supplier"
             ].get(supplier, 0.0)
 
-            flagged = payments[
-                "flagged_by_supplier"
-            ].get(supplier, 0)
-
-            manual = payments[
-                "manual_by_supplier"
-            ].get(supplier, 0.0)
-
             rows.append(
                 {
                     "supplier": supplier,
                     "lines": lines[supplier],
                     "commission": amount,
                     "commission_manual": (
-                        manual
+                        payments[
+                            "manual_by_supplier"
+                        ].get(supplier, 0.0)
                     ),
-                    "commission_paid": (
-                        settled
+                    "settled": settled,
+                    "settled_lines": (
+                        payments[
+                            "settled_lines"
+                        ].get(supplier, 0)
                     ),
-                    "commission_paid_lines": (
-                        flagged
+                    "pending_lines": (
+                        payments[
+                            "pending_lines"
+                        ].get(supplier, 0)
                     ),
-                    "remaining": round(
+                    "pending": round(
                         amount - settled,
                         2,
                     ),
@@ -474,24 +528,22 @@ class CommissionTracker:
 
         return {
             "by_supplier": rows,
+            "per_month": payments[
+                "per_month"
+            ],
             "total_commission": total,
-            "total_paid": settled_total,
-            "total_remaining": round(
+            "total_settled": settled_total,
+            "total_pending": round(
                 total - settled_total,
                 2,
             ),
-            "sheets_with_payment": (
-                payments[
-                    "sheets_with_payment"
-                ]
-            ),
             "note": (
-                "La colonne de reglement varie "
-                "selon les onglets : un drapeau "
-                "(1) est compte a part, un "
-                "montant est additionne. Les "
-                "ventes ne sont jamais "
-                "recomptees depuis ces "
-                "onglets."
+                "Dans la colonne de reglement : "
+                "1 signifie facture encaissee, "
+                "un montant signifie montant "
+                "regle, une case vide signifie "
+                "encore a percevoir. Les ventes "
+                "ne sont jamais recomptees "
+                "depuis ces onglets."
             ),
         }
