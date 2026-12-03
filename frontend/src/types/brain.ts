@@ -18,7 +18,7 @@ export interface MarketSignal {
   title: string;
   impact?: string;
   importance?: string;
-  period?: string;
+  period?: number;
 }
 
 export interface MarketOpportunity {
@@ -66,12 +66,37 @@ export interface HomeRankRow {
   share: number;
 }
 
+export interface HomeDependencyRow {
+  supplier: string;
+  revenue: number;
+  commission: number;
+  share: number;
+  client_count: number;
+  level?: string;
+}
+
 export interface HomeOpportunity {
   type: string;
+  priority?: number;
   title: string;
   detail: string;
   impact: number;
   revenue: number;
+  client?: string;
+  supplier?: string;
+  growth?: number;
+}
+
+export interface HomeRisk {
+  type: string;
+  severity: string;
+  title: string;
+  detail: string;
+  client?: string;
+  supplier?: string;
+  revenue: number;
+  share: number;
+  months_inactive?: number;
 }
 
 export interface HomeAlert {
@@ -124,24 +149,13 @@ export interface HomeSales {
   period_count: number;
   top_clients: HomeRankRow[];
   top_suppliers: HomeRankRow[];
-  supplier_dependency: {
-    supplier: string;
-    revenue: number;
-    commission: number;
-    share: number;
-  }[];
+  supplier_dependency: HomeDependencyRow[];
   concentration_client: HomeRankRow[];
   revenue_by_period: Record<string, number>;
   opportunities: HomeOpportunity[];
-  risks: {
-    type: string;
-    severity: string;
-    title: string;
-    detail: string;
-    revenue: number;
-    share: number;
-  }[];
+  risks: HomeRisk[];
   has_dates: boolean;
+  reference_period?: string;
 }
 
 export interface HomeData {
