@@ -5,6 +5,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 
+import type { ReactNode } from "react";
+
 import type { BrainAnalysis } from "../types/brain";
 
 interface DashboardViewProps {
@@ -39,18 +41,13 @@ export default function DashboardView({
           <div className="text-zinc-600 space-y-3">
 
             <p>
-              Verifiez que le backend FastAPI
-              tourne sur http://127.0.0.1:8000 :
+              Verifiez que le backend FastAPI tourne
+              sur http://127.0.0.1:8000 :
             </p>
 
             <pre className="bg-zinc-950 text-zinc-100 rounded-2xl p-5 text-sm overflow-x-auto">
               python -m uvicorn backend.api.main:app --reload
             </pre>
-
-            <p>
-              Puis relancez l'analyse avec le
-              bouton ci-dessous.
-            </p>
 
           </div>
 
@@ -93,8 +90,8 @@ export default function DashboardView({
           <p className="text-xl text-zinc-300 leading-relaxed">
             NOVA analysera automatiquement les
             documents, identifiera les fournisseurs,
-            produits, tarifs, catalogues, contrats
-            et construira sa memoire commerciale.
+            produits, tarifs, catalogues et
+            construira sa memoire commerciale.
           </p>
 
         </div>
@@ -142,6 +139,12 @@ export default function DashboardView({
 
   const insights = data.home?.insight;
 
+  const determinants = sales?.supplier_dependency ?? [];
+
+  const major = determinants.filter(
+    (row) => row.share >= 20,
+  );
+
   return (
 
     <div className="max-w-7xl mx-auto space-y-6">
@@ -156,6 +159,13 @@ export default function DashboardView({
           {data.home?.message?.message ||
             "Analyse commerciale"}
         </p>
+
+        {sales?.reference_period && (
+          <p className="text-zinc-400 text-sm mt-2">
+            Periode de reference des analyses :{" "}
+            {sales.reference_period}
+          </p>
+        )}
 
       </div>
 
@@ -177,15 +187,13 @@ export default function DashboardView({
         />
 
         <MetricCard
-          title="Produits"
-          value={
-            data.home?.summary?.metrics?.products ?? 0
-          }
+          title="Mois couverts"
+          value={sales?.period_count ?? 0}
         />
 
       </div>
 
-      <div className="grid md:grid-cols-2 gap-5">
+      <div className="grid md:grid-cols-3 gap-5">
 
         <MetricCard
           title="CA reel"
@@ -197,6 +205,11 @@ export default function DashboardView({
           value={formatMoney(
             summary?.commission ?? 0,
           )}
+        />
+
+        <MetricCard
+          title="Taux moyen"
+          value={`${(sales?.commission_rate ?? 0).toFixed(2)} %`}
         />
 
       </div>
@@ -358,50 +371,57 @@ export default function DashboardView({
 
       <div className="bg-white rounded-3xl p-8 shadow-sm">
 
-        <h2 className="text-2xl font-bold mb-6">
+        <h2 className="text-2xl font-bold mb-2">
           Dependance fournisseur
         </h2>
 
-        {sales?.supplier_dependency?.length ? (
+        <p className="text-zinc-500 text-sm mb-6">
+          Part de chaque fournisseur dans le CA total.
+          Au dela de 40 %, la dependance est critique.
+        </p>
+
+        {determinants.length ? (
 
           <div className="space-y-3">
 
-            {sales.supplier_dependency.map(
-              (row, index) => (
+            {determinants.map((row, index) => (
 
-                <div
-                  key={index}
-                  className="flex items-center gap-4"
-                >
+              <div
+                key={index}
+                className="flex items-center gap-4"
+              >
 
-                  <div className="w-56 font-medium truncate">
-                    {row.supplier}
-                  </div>
+                <div className="w-56 font-medium truncate">
+                  {row.supplier}
+                </div>
 
-                  <div className="flex-1 bg-zinc-100 rounded-full h-3">
+                <div className="flex-1 bg-zinc-100 rounded-full h-3">
 
-                    <div
-                      className="bg-blue-600 h-3 rounded-full"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          row.share,
-                        )}%`,
-                      }}
-                    />
-
-                  </div>
-
-                  <div className="w-40 text-right text-sm text-zinc-600">
-                    {formatMoney(row.revenue)}
-                    {" - "}
-                    {row.share.toFixed(1)} %
-                  </div>
+                  <div
+                    className={`h-3 rounded-full ${barClass(
+                      row.share,
+                    )}`}
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        row.share,
+                      )}%`,
+                    }}
+                  />
 
                 </div>
 
-              ),
-            )}
+                <div className="w-52 text-right text-sm text-zinc-600">
+                  {formatMoney(row.revenue)}
+                  {" - "}
+                  {row.share.toFixed(1)} %
+                  {" - "}
+                  {row.client_count} client(s)
+                </div>
+
+              </div>
+
+            ))}
 
           </div>
 
@@ -409,6 +429,61 @@ export default function DashboardView({
 
           <div className="text-zinc-500">
             Aucune repartition disponible.
+          </div>
+
+        )}
+
+        {major.length > 0 && (
+
+          <div className="mt-6 p-5 rounded-2xl bg-red-50 border border-red-200 text-red-700">
+            {major.length} fournisseur(s) depassent 20 % du CA.
+            La concentration est le premier risque de
+            l'activite.
+          </div>
+
+        )}
+
+      </div>
+
+      <div className="bg-white rounded-3xl p-8 shadow-sm">
+
+        <h2 className="text-2xl font-bold mb-6">
+          Risques detectes
+        </h2>
+
+        {sales?.risks?.length ? (
+
+          <div className="space-y-3">
+
+            {sales.risks.map((risk, index) => (
+
+              <div
+                key={index}
+                className={`border-l-4 p-4 rounded-xl ${levelClass(
+                  risk.severity === "critique"
+                    ? "danger"
+                    : "warning",
+                )}`}
+              >
+
+                <div className="font-semibold">
+                  {risk.title}
+                </div>
+
+                <div className="text-sm text-zinc-600">
+                  {risk.detail}
+                </div>
+
+              </div>
+
+            ))}
+
+          </div>
+
+        ) : (
+
+          <div className="text-zinc-500">
+            Aucun risque detecte.
           </div>
 
         )}
@@ -439,15 +514,30 @@ function levelClass(level: string) {
 
 }
 
+function barClass(share: number) {
+
+  if (share >= 40) {
+    return "bg-red-500";
+  }
+
+  if (share >= 25) {
+    return "bg-amber-500";
+  }
+
+  if (share >= 15) {
+    return "bg-blue-500";
+  }
+
+  return "bg-zinc-400";
+
+}
+
 function formatMoney(value: number) {
 
-  return `${value.toLocaleString(
-    "fr-FR",
-    {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    },
-  )} EUR`;
+  return `${value.toLocaleString("fr-FR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} EUR`;
 
 }
 
@@ -524,7 +614,7 @@ function MetricCard({
         {title}
       </div>
 
-      <div className="text-4xl font-black mt-2">
+      <div className="text-3xl font-black mt-2">
         {value}
       </div>
 
@@ -540,8 +630,8 @@ function InfoCard({
   children,
 }: {
   title: string;
-  icon: React.ReactNode;
-  children: React.ReactNode;
+  icon: ReactNode;
+  children: ReactNode;
 }) {
 
   return (

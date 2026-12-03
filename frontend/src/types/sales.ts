@@ -10,6 +10,8 @@ export interface SupplierDependency {
   revenue: number;
   commission: number;
   share: number;
+  client_count: number;
+  level?: string;
 }
 
 export interface SalesOpportunity {
@@ -21,6 +23,7 @@ export interface SalesOpportunity {
   supplier: string;
   revenue: number;
   impact: number;
+  growth?: number;
 }
 
 export interface SalesRisk {
@@ -32,12 +35,7 @@ export interface SalesRisk {
   supplier?: string;
   revenue: number;
   share: number;
-}
-
-export interface SalesSummary {
-  transactions: number;
-  total_revenue: number;
-  total_commission: number;
+  months_inactive?: number;
 }
 
 export interface SalesData {
@@ -56,4 +54,5 @@ export interface SalesData {
   opportunities: SalesOpportunity[];
   risks: SalesRisk[];
   has_dates: boolean;
+  reference_period?: string;
 }
