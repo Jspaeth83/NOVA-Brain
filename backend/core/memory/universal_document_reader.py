@@ -41,6 +41,8 @@ class UniversalDocumentReader:
 
     TEXT = (".pdf", ".docx", ".txt", ".csv")
 
+    MAX_ROWS = 5000
+
     def __init__(self):
 
         self.engine = TableExtractionEngine()
@@ -56,7 +58,6 @@ class UniversalDocumentReader:
     #
     # --------------------------------------------------
     # Sources tabulaires
-    #
 
     def _excel_matrices(
         self,
@@ -95,7 +96,7 @@ class UniversalDocumentReader:
 
                 matrix.append(list(row))
 
-                if len(matrix) >= 5000:
+                if len(matrix) >= self.MAX_ROWS:
                     break
 
             if matrix:
@@ -110,6 +111,33 @@ class UniversalDocumentReader:
             pass
 
         return matrices
+
+    def _delimiter(
+        self,
+        path: Path,
+    ) -> str:
+
+        try:
+
+            sample = path.read_text(
+                encoding="utf-8-sig",
+                errors="replace",
+            )[:2000]
+
+        except Exception:
+
+            return ";"
+
+        counts = {
+            ";": sample.count(";"),
+            ",": sample.count(","),
+            "\t": sample.count("\t"),
+        }
+
+        return max(
+            counts.items(),
+            key=lambda item: item[1],
+        )[0]
 
     def _csv_matrix(
         self,
@@ -150,33 +178,6 @@ class UniversalDocumentReader:
 
         return [matrix] if matrix else []
 
-    def _delimiter(
-        self,
-        path: Path,
-    ) -> str:
-
-        try:
-
-            sample = path.read_text(
-                encoding="utf-8-sig",
-                errors="replace",
-            )[:2000]
-
-        except Exception:
-
-            return ";"
-
-        counts = {
-            ";": sample.count(";"),
-            ",": sample.count(","),
-            "\t": sample.count("\t"),
-        }
-
-        return max(
-            counts.items(),
-            key=lambda item: item[1],
-        )[0]
-
     def _text_matrices(
         self,
         text: str,
@@ -185,71 +186,6 @@ class UniversalDocumentReader:
         return self.builder.candidate_blocks(
             text
         )
-
-    #
-    # --------------------------------------------------
-    # Lecture d'un document
-    #
-
-    def read(
-        self,
-        path: Path,
-        content: str = "",
-    ) -> int:
-
-        extension = path.suffix.lower()
-
-        if extension in self.EXCEL:
-
-            matrices = self._excel_matrices(
-                path
-            )
-
-        elif extension == ".csv":
-
-            matrices = self._csv_matrix(path)
-
-        elif extension in self.TEXT:
-
-            matrices = self._text_matrices(
-                content
-            )
-
-        else:
-
-            return 0
-
-        found = 0
-
-        for matrix in matrices:
-
-            rows = self.engine.analyze(
-                matrix,
-                str(path),
-            )
-
-            if not rows:
-                continue
-
-            result = self.feeder.feed(
-                memory_placeholder := None,
-                [],
-            ) if False else None
-
-            found += len(rows)
-
-            self.report.append(
-                {
-                    "document": path.name,
-                    "roles": sorted(
-                        self.engine.mapping
-                    ),
-                    "rows": len(rows),
-                    "_rows": rows,
-                }
-            )
-
-        return found
 
     #
     # --------------------------------------------------
@@ -270,9 +206,7 @@ class UniversalDocumentReader:
             if not path.exists():
                 continue
 
-            extension = (
-                path.suffix.lower()
-            )
+            extension = path.suffix.lower()
 
             if extension in self.EXCEL:
 
