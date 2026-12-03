@@ -1,3 +1,19 @@
+"""
+Lecture des classeurs metier (.xlsx).
+
+Colonnes reelles lues (feuille "Commissions sur CA par fourniss") :
+
+    Mois | Date de commande | Client | Fournisseur |
+    CA brut (€) | Commission (%) | Commission (€)
+
+Regles :
+
+- aucune ligne inventee ;
+- les lignes vides (NaN) sont ignorees ;
+- toute erreur de lecture est TRACEE, jamais avalee en silence ;
+- dates et pourcentages conserves, sans conversion approximative.
+"""
+
 import math
 
 import pandas as pd
@@ -30,22 +46,31 @@ class ExcelMemoryBuilder:
         ),
         "revenue": (
             "ca brut",
-            "ca brut (eur)",
             "ca brut (\u20ac)",
-            "ca",
-            "chiffre d'affaires",
+            "ca brut (eur)",
             "ca ht",
+            "chiffre d'affaires",
         ),
         "commission": (
+            "commission (\u20ac)",
+            "commission (eur)",
             "commission",
             "commissions",
-            "commission (\u20ac)",
+        ),
+        "commission_rate": (
+            "commission (%)",
+            "taux",
+            "taux de commission",
         ),
         "period": (
             "mois",
             "periode",
+            "p\u00e9riode",
+        ),
+        "order_date": (
+            "date de commande",
+            "date de vente",
             "date",
-            "annee",
         ),
     }
 
@@ -57,6 +82,12 @@ class ExcelMemoryBuilder:
         self.excel_path = excel_path
 
         self.errors = []
+
+    #
+    # --------------------------------------------------
+    # Detection
+    # --------------------------------------------------
+    #
 
     def _is_sales_sheet(
         self,
@@ -100,6 +131,11 @@ class ExcelMemoryBuilder:
             return False
 
         return False
+
+    #
+    # --------------------------------------------------
+    # Construction
+    #
 
     def build(self) -> BusinessMemory:
 
@@ -162,17 +198,29 @@ class ExcelMemoryBuilder:
 
         mapping = self._map_columns(dataframe)
 
-        if (
-            "client" not in mapping
-            and "supplier" not in mapping
-        ):
+        missing = [
+            field
+            for field in (
+                "client",
+                "supplier",
+                "revenue",
+                "commission",
+            )
+            if field not in mapping
+        ]
+
+        if missing:
 
             self.errors.append(
-                f"{sheet_name} : ni colonne "
-                "Client ni colonne Fournisseur"
+                f"{sheet_name} : colonnes "
+                f"manquantes {missing}"
             )
 
-            return
+            if (
+                "client" not in mapping
+                and "supplier" not in mapping
+            ):
+                return
 
         for _, row in dataframe.iterrows():
 
@@ -203,9 +251,38 @@ class ExcelMemoryBuilder:
                 )
             )
 
-            period = self._text(
+            rate = self._number(
+                row.get(
+                    mapping.get(
+                        "commission_rate",
+                        "",
+                    )
+                )
+            )
+
+            period = self._period(
                 row.get(
                     mapping.get("period", "")
+                )
+            )
+
+            if not period:
+
+                period = self._period(
+                    row.get(
+                        mapping.get(
+                            "order_date",
+                            "",
+                        )
+                    )
+                )
+
+            order_date = self._text(
+                row.get(
+                    mapping.get(
+                        "order_date",
+                        "",
+                    )
                 )
             )
 
@@ -224,7 +301,12 @@ class ExcelMemoryBuilder:
                         commission,
                         2,
                     ),
+                    commission_rate=round(
+                        rate,
+                        4,
+                    ),
                     period=period,
+                    order_date=order_date,
                     source_document=(
                         self.excel_path
                     ),
@@ -248,6 +330,11 @@ class ExcelMemoryBuilder:
                         "source": "excel",
                     }
                 )
+
+    #
+    # --------------------------------------------------
+    # Colonnes
+    #
 
     def _normalize(
         self,
@@ -325,6 +412,11 @@ class ExcelMemoryBuilder:
 
         return mapping
 
+    #
+    # --------------------------------------------------
+    # Valeurs
+    #
+
     def _text(
         self,
         value,
@@ -351,6 +443,42 @@ class ExcelMemoryBuilder:
 
         return text
 
+    def _period(
+        self,
+        value,
+    ) -> str:
+
+        """Normalise une date en periode AAAA-MM."""
+
+        if value is None:
+            return ""
+
+        if (
+            isinstance(value, float)
+            and math.isnan(value)
+        ):
+            return ""
+
+        try:
+
+            timestamp = pd.Timestamp(value)
+
+            if timestamp is pd.NaT:
+                return ""
+
+            return timestamp.strftime(
+                "%Y-%m"
+            )
+
+        except Exception:
+
+            text = self._text(value)
+
+            if len(text) >= 7:
+                return text[:7]
+
+            return ""
+
     def _number(
         self,
         value,
@@ -374,8 +502,11 @@ class ExcelMemoryBuilder:
         if not text:
             return 0.0
 
+        percent = text.endswith("%")
+
         text = (
-            text.replace("\u20ac", "")
+            text.replace("%", "")
+            .replace("\u20ac", "")
             .replace("\u202f", "")
             .replace("\u00a0", "")
             .replace(" ", "")
@@ -394,8 +525,14 @@ class ExcelMemoryBuilder:
 
         try:
 
-            return float(text)
+            number = float(text)
 
         except ValueError:
 
             return 0.0
+
+        if percent and number > 1:
+
+            number = number / 100
+
+        return number

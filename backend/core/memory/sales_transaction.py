@@ -1,18 +1,13 @@
-import os
-import sys
+"""
+Une ligne de vente issue d'un document metier.
 
-sys.path.insert(
-    0,
-    os.path.dirname(
-        os.path.dirname(
-            os.path.dirname(
-                os.path.dirname(
-                    os.path.abspath(__file__)
-                )
-            )
-        )
-    ),
-)
+Relation fondamentale de NOVA Brain :
+
+    Client -> Fournisseur -> CA -> Commission
+
+Toutes les analyses commerciales s'appuient sur ces lignes et
+jamais sur des donnees inventees.
+"""
 
 from dataclasses import dataclass
 from dataclasses import field
@@ -27,7 +22,9 @@ class SalesTransaction:
     supplier: str = ""
     revenue: float = 0.0
     commission: float = 0.0
+    commission_rate: float = 0.0
     period: str = ""
+    order_date: str = ""
     source_document: str = ""
     raw: Dict[str, Any] = field(
         default_factory=dict
@@ -42,6 +39,12 @@ class SalesTransaction:
             "supplier": self.supplier,
             "revenue": self.revenue,
             "commission": self.commission,
+            "commission_rate": (
+                self.commission_rate
+            ),
             "period": self.period,
-            "source_document": self.source_document,
+            "order_date": self.order_date,
+            "source_document": (
+                self.source_document
+            ),
         }
