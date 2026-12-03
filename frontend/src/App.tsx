@@ -12,6 +12,7 @@ import {
 } from "./services/actionsService";
 
 import DashboardView from "./views/DashboardView";
+import ActionsView from "./views/ActionsView";
 import KnowledgeView from "./views/KnowledgeView";
 import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
@@ -104,6 +105,12 @@ function App() {
           />
 
           <SidebarItem
+            label="Plan d'action"
+            active={view === "actions"}
+            onClick={() => setView("actions")}
+          />
+
+          <SidebarItem
             label="Connaissances"
             active={view === "knowledge"}
             onClick={() => setView("knowledge")}
@@ -163,6 +170,10 @@ function App() {
       <main className="flex-1 overflow-y-auto bg-gradient-to-br from-zinc-100 via-slate-100 to-zinc-200 p-8">
         {view === "dashboard" && (
           <DashboardView onRefresh={reloadViews} />
+        )}
+
+        {view === "actions" && (
+          <ActionsView key={reloadKey} />
         )}
 
         {view === "knowledge" && (
