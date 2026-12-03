@@ -1,18 +1,37 @@
+"""
+Detection d'opportunites et de risques commerciaux reels.
+
+Toutes les detections s'appuient exclusivement sur les ventes
+issues des documents importes.
+
+Regles temporelles (croissance fournisseur, client inactif) :
+elles ne sont produites QUE si les documents portent des dates.
+
+Reference temporelle : le dernier mois present dans les documents,
+jamais la date systeme.
+"""
+
 from collections import defaultdict
 from typing import Any
 from typing import Dict
 from typing import List
 
-from backend.core.memory.sales_transaction import (
-    SalesTransaction,
-)
-
 
 class OpportunityDetector:
 
+    DEPENDENCY_THRESHOLD = 25.0
+
+    CRITICAL_THRESHOLD = 40.0
+
+    CONCENTRATION_THRESHOLD = 10.0
+
+    INACTIVE_MONTHS = 3
+
+    GROWTH_THRESHOLD = 20.0
+
     def detect(
         self,
-        sales: List[SalesTransaction],
+        sales,
     ) -> Dict[str, Any]:
 
         active = [
@@ -109,6 +128,8 @@ class OpportunityDetector:
             risks.extend(
                 self._supplier_dependency(
                     revenue_by_supplier,
+                    commission_by_supplier,
+                    clients_by_supplier,
                     total_revenue,
                 )
             )
@@ -118,6 +139,20 @@ class OpportunityDetector:
                     revenue_by_client,
                     total_revenue,
                 )
+            )
+
+        timeline = self._timeline_analysis(
+            active
+        )
+
+        if timeline:
+
+            opportunities.extend(
+                timeline["growth"]
+            )
+
+            risks.extend(
+                timeline["inactive"],
             )
 
         return {
@@ -145,10 +180,295 @@ class OpportunityDetector:
                 self._dependency_table(
                     revenue_by_supplier,
                     commission_by_supplier,
+                    clients_by_supplier,
                     total_revenue,
                 )
             ),
+            "has_dates": bool(
+                timeline
+            ),
+            "reference_period": (
+                timeline["reference"]
+                if timeline
+                else ""
+            ),
         }
+
+    #
+    # --------------------------------------------------
+    # Analyse temporelle
+    #
+
+    def _timeline_analysis(
+        self,
+        sales,
+    ) -> Dict[str, Any] | None:
+
+        periods = [
+            sale.period
+            for sale in sales
+            if sale.period
+        ]
+
+        if not periods:
+            return None
+
+        try:
+
+            keys = sorted(
+                {
+                    (
+                        int(sale.period[0:4]),
+                        int(sale.period[5:7]),
+                    )
+                    for sale in sales
+                    if sale.period
+                    and len(sale.period) >= 7
+                }
+            )
+
+        except ValueError:
+
+            return None
+
+        if len(keys) < 2:
+            return None
+
+        reference = keys[-1]
+
+        def month_index(
+            key,
+        ) -> int:
+
+            return key[0] * 12 + key[1]
+
+        reference_index = month_index(
+            reference
+        )
+
+        by_supplier: Dict[
+            str,
+            Dict[tuple, float],
+        ] = defaultdict(
+            lambda: defaultdict(float)
+        )
+
+        by_client: Dict[
+            str,
+            Dict[tuple, float],
+        ] = defaultdict(
+            lambda: defaultdict(float)
+        )
+
+        for sale in sales:
+
+            if (
+                not sale.period
+                or len(sale.period) < 7
+            ):
+                continue
+
+            try:
+
+                key = (
+                    int(sale.period[0:4]),
+                    int(sale.period[5:7]),
+                )
+
+            except ValueError:
+
+                continue
+
+            if sale.supplier:
+
+                by_supplier[
+                    sale.supplier
+                ][key] += sale.revenue
+
+            by_client[
+                sale.client
+            ][key] += sale.revenue
+
+        growth: List[
+            Dict[str, Any]
+        ] = []
+
+        for supplier, months in (
+            by_supplier.items()
+        ):
+
+            growth.extend(
+                self._supplier_growth(
+                    supplier,
+                    months,
+                    reference,
+                    reference_index,
+                    month_index,
+                )
+            )
+
+        inactive: List[
+            Dict[str, Any]
+        ] = []
+
+        for client, months in (
+            by_client.items()
+        ):
+
+            last = max(months)
+
+            gap = (
+                reference_index
+                - month_index(last)
+            )
+
+            if gap < self.INACTIVE_MONTHS:
+                continue
+
+            annual = sum(months.values())
+
+            inactive.append(
+                {
+                    "type": "inactive_client",
+                    "severity": (
+                        "critique"
+                        if gap >= 6
+                        else "eleve"
+                    ),
+                    "title": (
+                        "Client inactif : "
+                        f"{client}"
+                    ),
+                    "detail": (
+                        f"Aucune commande "
+                        f"depuis {gap} mois. "
+                        f"CA annuel : "
+                        f"{annual:,.2f} \u20ac."
+                    ),
+                    "client": client,
+                    "revenue": round(
+                        annual,
+                        2,
+                    ),
+                    "share": round(
+                        annual
+                        / max(
+                            1.0,
+                            sum(
+                                sum(
+                                    value.values()
+                                )
+                                for value in (
+                                    by_client.values()
+                                )
+                            ),
+                        )
+                        * 100,
+                        2,
+                    ),
+                    "months_inactive": gap,
+                }
+            )
+
+        inactive.sort(
+            key=lambda item: (
+                item["months_inactive"],
+                item["revenue"],
+            ),
+            reverse=True,
+        )
+
+        return {
+            "reference": (
+                f"{reference[0]}-{reference[1]:02d}"
+            ),
+            "growth": growth,
+            "inactive": inactive[:10],
+        }
+
+    def _supplier_growth(
+        self,
+        supplier: str,
+        months: Dict[tuple, float],
+        reference: tuple,
+        reference_index: int,
+        month_index,
+    ) -> List[Dict[str, Any]]:
+
+        current = months.get(
+            reference,
+            0.0,
+        )
+
+        if current <= 0:
+            return []
+
+        previous_total = 0.0
+
+        for key, value in months.items():
+
+            gap = (
+                reference_index
+                - month_index(key)
+            )
+
+            if 1 <= gap <= 3:
+                previous_total += value
+
+        if previous_total <= 0:
+            return []
+
+        previous_average = (
+            previous_total / 3
+        )
+
+        variation = (
+            (current - previous_average)
+            / previous_average
+            * 100
+        )
+
+        if variation < self.GROWTH_THRESHOLD:
+            return []
+
+        return [
+            {
+                "type": "supplier_growth",
+                "priority": 1,
+                "title": (
+                    f"Croissance : {supplier}"
+                ),
+                "detail": (
+                    f"+{variation:.0f} % sur le "
+                    "dernier mois par rapport "
+                    "a la moyenne des trois "
+                    "precedents "
+                    f"({current:,.2f} \u20ac "
+                    "contre "
+                    f"{previous_average:,.2f} \u20ac)."
+                ),
+                "client": "",
+                "supplier": supplier,
+                "revenue": round(
+                    current,
+                    2,
+                ),
+                "impact": round(
+                    current
+                    - previous_average,
+                    2,
+                ),
+                "growth": round(
+                    variation,
+                    2,
+                ),
+            }
+        ]
+
+    #
+    # --------------------------------------------------
+    # Opportunites
+    #
 
     def _client_potential(
         self,
@@ -236,8 +556,7 @@ class OpportunityDetector:
                     "detail": (
                         "Tout le CA de ce "
                         "fournisseur passe par "
-                        f"un seul client : "
-                        f"{client} "
+                        f"un seul client : {client} "
                         f"({revenue:,.2f} \u20ac)."
                     ),
                     "client": client,
@@ -292,8 +611,7 @@ class OpportunityDetector:
                     "detail": (
                         "Ce client n'achete "
                         "qu'aupres d'un seul "
-                        f"fournisseur : "
-                        f"{supplier} "
+                        f"fournisseur : {supplier} "
                         f"({revenue:,.2f} \u20ac)."
                     ),
                     "client": client,
@@ -308,9 +626,16 @@ class OpportunityDetector:
 
         return opportunities[:10]
 
+    #
+    # --------------------------------------------------
+    # Risques
+    #
+
     def _supplier_dependency(
         self,
         revenue_by_supplier: Dict[str, float],
+        commission_by_supplier: Dict[str, float],
+        clients_by_supplier: Dict[str, set],
         total_revenue: float,
     ) -> List[Dict[str, Any]]:
 
@@ -324,13 +649,20 @@ class OpportunityDetector:
                 revenue / total_revenue * 100
             )
 
-            if share < 25:
+            if share < self.DEPENDENCY_THRESHOLD:
                 continue
 
             level = (
                 "critique"
-                if share >= 40
+                if share >= self.CRITICAL_THRESHOLD
                 else "eleve"
+            )
+
+            client_count = len(
+                clients_by_supplier.get(
+                    supplier,
+                    set(),
+                )
             )
 
             risks.append(
@@ -340,18 +672,23 @@ class OpportunityDetector:
                     ),
                     "severity": level,
                     "title": (
-                        "Dependance fournisseur : "
-                        f"{supplier}"
+                        "Dependance "
+                        f"fournisseur : {supplier}"
                     ),
                     "detail": (
                         f"{share:.1f} % du CA "
                         f"({revenue:,.2f} \u20ac) "
                         "repose sur ce "
-                        "fournisseur."
+                        "fournisseur, "
+                        f"reparti sur "
+                        f"{client_count} client(s)."
                     ),
                     "supplier": supplier,
                     "revenue": round(revenue, 2),
                     "share": round(share, 2),
+                    "client_count": (
+                        client_count
+                    ),
                 }
             )
 
@@ -378,7 +715,10 @@ class OpportunityDetector:
                 revenue / total_revenue * 100
             )
 
-            if share < 10:
+            if (
+                share
+                < self.CONCENTRATION_THRESHOLD
+            ):
                 continue
 
             risks.append(
@@ -417,6 +757,7 @@ class OpportunityDetector:
         self,
         revenue_by_supplier: Dict[str, float],
         commission_by_supplier: Dict[str, float],
+        clients_by_supplier: Dict[str, set],
         total_revenue: float,
     ) -> List[Dict[str, Any]]:
 
@@ -433,7 +774,10 @@ class OpportunityDetector:
             table.append(
                 {
                     "supplier": supplier,
-                    "revenue": round(revenue, 2),
+                    "revenue": round(
+                        revenue,
+                        2,
+                    ),
                     "commission": round(
                         commission_by_supplier
                         .get(supplier, 0.0),
@@ -449,12 +793,20 @@ class OpportunityDetector:
                         if total_revenue > 0
                         else 0.0
                     ),
+                    "client_count": len(
+                        clients_by_supplier.get(
+                            supplier,
+                            set(),
+                        )
+                    ),
                 }
             )
 
         return table
 
-    def _empty(self) -> Dict[str, Any]:
+    def _empty(
+        self,
+    ) -> Dict[str, Any]:
 
         return {
             "opportunities": [],
@@ -463,4 +815,6 @@ class OpportunityDetector:
             "commission": 0.0,
             "commission_rate": 0.0,
             "supplier_dependency": [],
+            "has_dates": False,
+            "reference_period": "",
         }
