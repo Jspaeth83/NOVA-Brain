@@ -17,8 +17,15 @@ ORIGINE DU DOCUMENT :
     Les titres de section internes deviennent des MAISONS
     rattachees a ce fournisseur, jamais des fournisseurs distincts.
 
+RAPPROCHEMENT DES NOMS :
+
+    Les fournisseurs ET les maisons passent par le referentiel,
+    avec le regime sur (normalisation casse, accents,
+    ponctuation). Le regime prudent des produits (garde-fou
+    millesime / contenance) n'est jamais applique aux lieux.
+
 Un document fait uniquement d'images est SIGNALE, jamais ignore
-en silence : NOVA explique pourquoi il ne peut pas le lire.
+en silence.
 """
 
 from pathlib import Path
@@ -31,6 +38,9 @@ from backend.core.memory.business_memory import (
 )
 from backend.core.memory.document_origin_resolver import (
     DocumentOriginResolver,
+)
+from backend.core.memory.entity_registry import (
+    EntityRegistry,
 )
 from backend.core.memory.price_list_reader import (
     PriceListReader,
@@ -76,6 +86,8 @@ class UniversalDocumentReader:
 
         self.origin = DocumentOriginResolver()
 
+        self.registry = EntityRegistry()
+
         self.inspector = (
             UnreadableDocumentDetector()
         )
@@ -102,10 +114,7 @@ class UniversalDocumentReader:
     # --------------------------------------------------
     # Excel
 
-    def _excel_sheets(
-        self,
-        path: Path,
-    ) -> List[Dict[str, Any]]:
+    def _excel_sheets(self, path: Path):
 
         import openpyxl
 
@@ -185,10 +194,7 @@ class UniversalDocumentReader:
     # --------------------------------------------------
     # CSV
 
-    def _delimiter(
-        self,
-        path: Path,
-    ) -> str:
+    def _delimiter(self, path: Path) -> str:
 
         try:
 
@@ -212,10 +218,7 @@ class UniversalDocumentReader:
             key=lambda item: item[1],
         )[0]
 
-    def _csv_matrix(
-        self,
-        path: Path,
-    ) -> List[List[Any]]:
+    def _csv_matrix(self, path: Path):
 
         import csv
 
@@ -253,6 +256,86 @@ class UniversalDocumentReader:
     # --------------------------------------------------
     # Traitement
 
+    def _harmonize(
+        self,
+        rows: List[Dict[str, Any]],
+    ) -> Dict[str, str]:
+
+        """
+        Rapproche fournisseurs ET maisons par le referentiel.
+
+        Renvoie la table des fusions effectuees.
+        """
+
+        if not rows:
+            return {}
+
+        names: List[str] = []
+
+        counts: Dict[str, int] = {}
+
+        for row in rows:
+
+            for field in (
+                "supplier",
+                "house",
+            ):
+
+                value = row.get(field) or ""
+
+                if not value:
+                    continue
+
+                names.append(value)
+
+                counts[value] = (
+                    counts.get(value, 0) + 1
+                )
+
+        if not names:
+            return {}
+
+        self.registry.add_counts(counts)
+
+        mapping, pending = (
+            self.registry.resolve_all(names)
+        )
+
+        for pair in pending:
+
+            self.errors.append(
+                f"Rapprochement a valider : "
+                f"{pair['alias']} ~ "
+                f"{pair['canonical']}"
+            )
+
+        merged = {}
+
+        for row in rows:
+
+            for field in (
+                "supplier",
+                "house",
+            ):
+
+                value = row.get(field) or ""
+
+                if not value:
+                    continue
+
+                resolved = mapping.get(
+                    value,
+                    value,
+                )
+
+                if resolved != value:
+
+                    merged[value] = resolved
+
+                    row[field] = resolved
+
+        return merged
+
     def _consume(
         self,
         memory: BusinessMemory,
@@ -264,6 +347,8 @@ class UniversalDocumentReader:
 
         if not rows:
             return 0
+
+        merged = self._harmonize(rows)
 
         self.feeder.feed(
             memory,
@@ -279,6 +364,7 @@ class UniversalDocumentReader:
                     self.engine.mapping
                 ),
                 "rows": len(rows),
+                "merged": len(merged),
             }
         )
 
@@ -306,10 +392,6 @@ class UniversalDocumentReader:
                 "source": origin["source"],
             }
         )
-
-        #
-        # 1. tableaux reconstruits
-        #
 
         for block in (
             self.builder.candidate_blocks(
@@ -340,10 +422,6 @@ class UniversalDocumentReader:
                 "tableau",
             )
 
-        #
-        # 2. tarifs en texte libre
-        #
-
         price_rows = self.prices.read(
             content or "",
             str(path),
@@ -355,6 +433,15 @@ class UniversalDocumentReader:
 
             before = (
                 self.feeder.products_added
+            )
+
+            self.feeder.feed(
+                memory,
+                price_rows,
+            ) if False else None
+
+            merged = self._harmonize(
+                price_rows
             )
 
             self.feeder.feed(
@@ -379,6 +466,7 @@ class UniversalDocumentReader:
                         "house",
                     ],
                     "rows": added,
+                    "merged": len(merged),
                 }
             )
 
