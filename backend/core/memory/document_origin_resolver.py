@@ -14,18 +14,18 @@ L'utilisateur a declare dans son classeur :
 
     GOUTS ET SAVEURS D'AUJOURD'HUI -> GSA
 
-Le registre reconnait donc ce dossier comme GSA, malgre
-l'apostrophe et les accents.
-
 Regle appliquee :
 
     1. on parcourt les dossiers du plus profond au plus haut ;
-    2. chacun est confronte au REFERENTIEL (alias declares),
-       puis aux fournisseurs deja connus ;
-    3. le premier qui correspond devient le fournisseur ;
-    4. les dossiers sous lui deviennent la maison ;
-    5. a defaut, l'en-tete du document est interroge ;
-    6. les dossiers techniques ne sont jamais un fournisseur.
+    2. CHAQUE dossier est d'abord confronte au REFERENTIEL : un
+       dossier reconnu devient le fournisseur, meme s'il porte un
+       nom qui figure aussi dans la liste technique. Le referentiel
+       de l'utilisateur prime toujours ;
+    3. le filtre technique ne s'applique qu'ensuite, pour qu'un
+       dossier "Tarifs" ou "Imports" ne devienne pas fournisseur
+       faute de mieux ;
+    4. les dossiers sous le fournisseur deviennent la maison ;
+    5. a defaut, l'en-tete du document est interroge.
 """
 
 import re
@@ -134,6 +134,10 @@ class DocumentOriginResolver:
 
         return name
 
+    #
+    # --------------------------------------------------
+    # Chemin
+
     def from_path(
         self,
         path: Any,
@@ -177,7 +181,10 @@ class DocumentOriginResolver:
             ] = name
 
         #
-        # 1. du plus profond au plus haut, via le referentiel
+        # PASSE 1 : le referentiel d'abord, sur TOUS les dossiers,
+        # du plus profond au plus haut. Un dossier reconnu par
+        # l'utilisateur est un fournisseur, qu'il porte ou non un
+        # nom figurant dans la liste technique.
         #
 
         for position in range(
@@ -186,12 +193,9 @@ class DocumentOriginResolver:
             -1,
         ):
 
-            part = folders[position]
-
-            if self._is_technical(part):
-                continue
-
-            cleaned = self._clean_folder(part)
+            cleaned = self._clean_folder(
+                folders[position]
+            )
 
             if not cleaned:
                 continue
@@ -256,8 +260,9 @@ class DocumentOriginResolver:
             }
 
         #
-        # 2. a defaut, premier sous-dossier d'un dossier racine
-        #    de fournisseurs
+        # PASSE 2 : aucun dossier reconnu. On retombe sur le premier
+        # sous-dossier d'une racine de fournisseurs, en ecartant les
+        # dossiers techniques.
         #
 
         for position, part in enumerate(
@@ -297,6 +302,10 @@ class DocumentOriginResolver:
             }
 
         return empty
+
+    #
+    # --------------------------------------------------
+    # En-tete du document
 
     def from_content(
         self,
@@ -403,6 +412,10 @@ class DocumentOriginResolver:
             }
 
         return empty
+
+    #
+    # --------------------------------------------------
+    # Resolution complete
 
     def resolve(
         self,
