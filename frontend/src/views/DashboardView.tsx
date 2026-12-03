@@ -1,20 +1,75 @@
 import {
-  CheckCircle2,
+  AlertTriangle,
+  Lightbulb,
   Target,
   TrendingUp,
-  Lightbulb,
-  AlertTriangle,
 } from "lucide-react";
 
 import type { BrainAnalysis } from "../types/brain";
 
 interface DashboardViewProps {
-  data: BrainAnalysis;
+  data: BrainAnalysis | null;
+  error?: string;
+  onRefresh?: () => void;
 }
 
 export default function DashboardView({
   data,
+  error,
+  onRefresh,
 }: DashboardViewProps) {
+
+  if (!data) {
+
+    return (
+
+      <div className="max-w-7xl mx-auto">
+
+        <div className="bg-white rounded-3xl p-10 shadow-lg">
+
+          <h1 className="text-4xl font-black mb-4">
+            NOVA Brain
+          </h1>
+
+          <div className="text-red-500 font-medium mb-6">
+            {error ||
+              "Impossible de joindre le backend."}
+          </div>
+
+          <div className="text-zinc-600 space-y-3">
+
+            <p>
+              Verifiez que le backend FastAPI
+              tourne sur http://127.0.0.1:8000 :
+            </p>
+
+            <pre className="bg-zinc-950 text-zinc-100 rounded-2xl p-5 text-sm overflow-x-auto">
+              python -m uvicorn backend.api.main:app --reload
+            </pre>
+
+            <p>
+              Puis relancez l'analyse avec le
+              bouton ci-dessous.
+            </p>
+
+          </div>
+
+          {onRefresh && (
+            <button
+              onClick={onRefresh}
+              className="mt-6 px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition"
+            >
+              Reessayer
+            </button>
+          )}
+
+        </div>
+
+      </div>
+
+    );
+
+  }
 
   const startup = data.home?.startup;
 
@@ -31,14 +86,15 @@ export default function DashboardView({
           </h1>
 
           <h2 className="text-4xl font-bold mb-8">
-            Commencez par importer un premier dossier métier.
+            Commencez par importer un premier
+            dossier metier.
           </h2>
 
           <p className="text-xl text-zinc-300 leading-relaxed">
-            NOVA analysera automatiquement les documents,
-            identifiera les fournisseurs, produits,
-            tarifs, catalogues, contrats et construira
-            sa mémoire commerciale.
+            NOVA analysera automatiquement les
+            documents, identifiera les fournisseurs,
+            produits, tarifs, catalogues, contrats
+            et construira sa memoire commerciale.
           </p>
 
         </div>
@@ -51,35 +107,24 @@ export default function DashboardView({
 
           <div className="space-y-6">
 
-            {startup.steps?.map(
-              (step: any) => (
+            {startup.steps?.map((step) => (
 
-                <div
-                  key={step.step}
-                  className="flex items-center gap-5"
-                >
+              <div
+                key={step.step}
+                className="flex items-center gap-5"
+              >
 
-                  <CheckCircle2
-                    className="text-blue-400"
-                    size={24}
-                  />
+                <span className="text-blue-400 font-black">
+                  {step.step}
+                </span>
 
-                  <div>
-
-                    <div className="font-semibold text-lg">
-                      Étape {step.step}
-                    </div>
-
-                    <div className="text-zinc-400">
-                      {step.title}
-                    </div>
-
-                  </div>
-
+                <div className="font-semibold text-lg">
+                  {step.title}
                 </div>
 
-              )
-            )}
+              </div>
+
+            ))}
 
           </div>
 
@@ -91,8 +136,11 @@ export default function DashboardView({
 
   }
 
-  const summary =
-    data.resume_executif;
+  const sales = data.home?.sales;
+
+  const summary = data.resume_executif;
+
+  const insights = data.home?.insight;
 
   return (
 
@@ -104,29 +152,28 @@ export default function DashboardView({
           NOVA Brain
         </h1>
 
+        <p className="text-zinc-300 mt-3">
+          {data.home?.message?.message ||
+            "Analyse commerciale"}
+        </p>
+
       </div>
 
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5">
 
         <MetricCard
           title="Clients"
-          value={
-            summary?.clients ?? 0
-          }
+          value={summary?.clients ?? 0}
         />
 
         <MetricCard
           title="Fournisseurs"
-          value={
-            summary?.suppliers ?? 0
-          }
+          value={summary?.suppliers ?? 0}
         />
 
         <MetricCard
-          title="Opportunités"
-          value={
-            summary?.opportunities ?? 0
-          }
+          title="Lignes de vente"
+          value={sales?.transactions ?? 0}
         />
 
         <MetricCard
@@ -141,95 +188,45 @@ export default function DashboardView({
       <div className="grid md:grid-cols-2 gap-5">
 
         <MetricCard
-          title="CA"
-          value={`${summary?.revenue ?? 0} €`}
+          title="CA reel"
+          value={formatMoney(summary?.revenue ?? 0)}
         />
 
         <MetricCard
-          title="Commissions"
-          value={`${summary?.commission ?? 0} €`}
+          title="Commissions reelles"
+          value={formatMoney(
+            summary?.commission ?? 0,
+          )}
         />
 
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
 
-        <InfoCard
-          title="Priorité"
-          icon={<Target />}
-        >
+        <InfoCard title="Priorite" icon={<Target />}>
 
           <div className="font-semibold">
-
-            {data.priorite_1?.title ??
-              "Aucune priorité"}
-
+            {data.home?.priority?.title ||
+              "Aucune priorite"}
           </div>
 
           <div className="text-zinc-500 mt-2">
-
-            {data.priorite_1?.reason ??
+            {data.home?.priority?.message ||
               "Aucune action disponible"}
-
           </div>
 
         </InfoCard>
 
         <InfoCard
-          title="Recommandations"
+          title="Opportunites"
           icon={<Lightbulb />}
         >
 
-          {data.recommendations?.length ? (
+          {sales?.opportunities?.length ? (
 
-            data.recommendations
+            sales.opportunities
               .slice(0, 5)
-              .map(
-                (
-                  item,
-                  index,
-                ) => (
-
-                  <div
-                    key={index}
-                    className="py-3 border-b border-zinc-100"
-                  >
-
-                    <div className="font-semibold">
-                      {item.title}
-                    </div>
-
-                    <div className="text-sm text-zinc-500">
-                      {item.reason}
-                    </div>
-
-                  </div>
-
-                )
-              )
-
-          ) : (
-
-            <div className="text-zinc-500">
-              Aucune recommandation.
-            </div>
-
-          )}
-
-        </InfoCard>
-
-        <InfoCard
-          title="Marché"
-          icon={<TrendingUp />}
-        >
-
-          {data.market_signals?.length ? (
-
-            data.market_signals.map(
-              (
-                signal,
-                index,
-              ) => (
+              .map((item, index) => (
 
                 <div
                   key={index}
@@ -237,23 +234,80 @@ export default function DashboardView({
                 >
 
                   <div className="font-semibold">
-                    {signal.title}
+                    {item.title}
+                  </div>
+
+                  <div className="text-sm text-zinc-500">
+                    {item.detail}
                   </div>
 
                 </div>
 
-              )
-            )
+              ))
 
           ) : (
 
             <div className="text-zinc-500">
-              Aucun signal disponible.
+              Aucune opportunite detectee.
             </div>
 
           )}
 
         </InfoCard>
+
+        <InfoCard
+          title="Insights"
+          icon={<TrendingUp />}
+        >
+
+          {insights?.insights?.length ? (
+
+            insights.insights.map((item, index) => (
+
+              <div
+                key={index}
+                className="py-3 border-b border-zinc-100 text-sm"
+              >
+                {item}
+              </div>
+
+            ))
+
+          ) : (
+
+            <div className="text-zinc-500">
+              Aucun insight disponible.
+            </div>
+
+          )}
+
+        </InfoCard>
+
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+
+        <RankCard
+          title="Top clients"
+          rows={(sales?.top_clients ?? []).map(
+            (row) => ({
+              label: row.client ?? "",
+              revenue: row.revenue,
+              share: row.share,
+            }),
+          )}
+        />
+
+        <RankCard
+          title="Top fournisseurs"
+          rows={(sales?.top_suppliers ?? []).map(
+            (row) => ({
+              label: row.supplier ?? "",
+              revenue: row.revenue,
+              share: row.share,
+            }),
+          )}
+        />
 
       </div>
 
@@ -271,34 +325,90 @@ export default function DashboardView({
 
         {data.home?.alerts?.length ? (
 
-          data.home.alerts.map(
-            (
-              alert: any,
-              index: number,
-            ) => (
+          data.home.alerts.map((alert, index) => (
 
-              <div
-                key={index}
-                className="border-l-4 border-red-500 bg-red-50 p-4 rounded-xl mb-4"
-              >
+            <div
+              key={index}
+              className={`border-l-4 p-4 rounded-xl mb-4 ${levelClass(
+                alert.level,
+              )}`}
+            >
 
-                <div className="font-semibold">
-                  {alert.title}
-                </div>
-
-                <div className="text-sm text-zinc-600">
-                  {alert.message}
-                </div>
-
+              <div className="font-semibold">
+                {alert.title}
               </div>
 
-            )
-          )
+              <div className="text-sm text-zinc-600">
+                {alert.message}
+              </div>
+
+            </div>
+
+          ))
 
         ) : (
 
           <div className="text-zinc-500">
             Aucune alerte active.
+          </div>
+
+        )}
+
+      </div>
+
+      <div className="bg-white rounded-3xl p-8 shadow-sm">
+
+        <h2 className="text-2xl font-bold mb-6">
+          Dependance fournisseur
+        </h2>
+
+        {sales?.supplier_dependency?.length ? (
+
+          <div className="space-y-3">
+
+            {sales.supplier_dependency.map(
+              (row, index) => (
+
+                <div
+                  key={index}
+                  className="flex items-center gap-4"
+                >
+
+                  <div className="w-56 font-medium truncate">
+                    {row.supplier}
+                  </div>
+
+                  <div className="flex-1 bg-zinc-100 rounded-full h-3">
+
+                    <div
+                      className="bg-blue-600 h-3 rounded-full"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          row.share,
+                        )}%`,
+                      }}
+                    />
+
+                  </div>
+
+                  <div className="w-40 text-right text-sm text-zinc-600">
+                    {formatMoney(row.revenue)}
+                    {" - "}
+                    {row.share.toFixed(1)} %
+                  </div>
+
+                </div>
+
+              ),
+            )}
+
+          </div>
+
+        ) : (
+
+          <div className="text-zinc-500">
+            Aucune repartition disponible.
           </div>
 
         )}
@@ -311,10 +421,100 @@ export default function DashboardView({
 
 }
 
+function levelClass(level: string) {
+
+  if (level === "danger") {
+    return "border-red-500 bg-red-50";
+  }
+
+  if (level === "warning") {
+    return "border-amber-500 bg-amber-50";
+  }
+
+  if (level === "success") {
+    return "border-green-500 bg-green-50";
+  }
+
+  return "border-blue-500 bg-blue-50";
+
+}
+
+function formatMoney(value: number) {
+
+  return `${value.toLocaleString(
+    "fr-FR",
+    {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    },
+  )} EUR`;
+
+}
+
+function RankCard({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { label: string; revenue: number; share: number }[];
+}) {
+
+  return (
+
+    <div className="bg-white rounded-3xl p-8 shadow-sm">
+
+      <h2 className="text-2xl font-bold mb-6">
+        {title}
+      </h2>
+
+      {rows.length ? (
+
+        <div className="space-y-3">
+
+          {rows.map((row, index) => (
+
+            <div
+              key={`${row.label}-${index}`}
+              className="flex justify-between border-b border-zinc-100 pb-2"
+            >
+
+              <span className="font-medium truncate">
+                {row.label}
+              </span>
+
+              <span className="text-zinc-600 text-sm">
+                {formatMoney(row.revenue)}
+                {" - "}
+                {row.share.toFixed(1)} %
+              </span>
+
+            </div>
+
+          ))}
+
+        </div>
+
+      ) : (
+
+        <div className="text-zinc-500">
+          Aucune donnee de vente.
+        </div>
+
+      )}
+
+    </div>
+
+  );
+
+}
+
 function MetricCard({
   title,
   value,
-}: any) {
+}: {
+  title: string;
+  value: string | number;
+}) {
 
   return (
 
@@ -338,7 +538,11 @@ function InfoCard({
   title,
   icon,
   children,
-}: any) {
+}: {
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
 
   return (
 
