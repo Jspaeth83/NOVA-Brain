@@ -6,27 +6,21 @@ Un tarif fournisseur se presente rarement comme un tableau :
     DOMAINE EXEMPLE
     Crémant de Bourgogne
     Réserve BRUT blanc 75cl        7,50
-    Chardonnay BRUT blanc 75cl      8,00
     VIGNERONS DE BUXY
     Bourgogne Aligoté 2024 blanc 75cl   5,65
 
-Le fournisseur n'est pas dans une colonne : il est en TITRE DE
-SECTION. Les lignes suivantes lui appartiennent jusqu'au titre
-suivant.
+Hierarchie reelle :
 
-Le module reconstitue cela :
+    fournisseur  : celui du DOCUMENT (chemin ou en-tete)
+    maison       : le TITRE DE SECTION interne (domaine, cave)
+    produit      : la ligne terminee par un prix
 
-    - une ligne terminee par un prix devient un produit ;
-    - une ligne courte sans prix, en capitales ou portant un mot
-      d'exploitation (domaine, cave, vignerons, clos), devient le
-      fournisseur courant ;
-    - les rubriques de catalogue ("grands formats", "les domaines",
-      "magnums", "sélections") ne sont JAMAIS un fournisseur ;
-    - les mentions de bruit (en-tete, adresse, mail, titre de
-      tarif) ne deviennent jamais un fournisseur.
+Le titre de section n'est donc JAMAIS un fournisseur : il devient
+la maison, rattachee au fournisseur du document.
 
-Aucune donnee n'est inventee : une ligne sans prix n'est pas un
-produit, et un titre sans lignes derriere ne produit rien.
+Si le document n'a pas de fournisseur identifiable, le titre de
+section est conserve comme fournisseur de secours, avec sa source
+indiquee : rien n'est perdu, et l'utilisateur peut le corriger.
 """
 
 import re
@@ -66,16 +60,10 @@ class PriceListReader:
         "sas",
     )
 
-    #
-    # Rubriques de catalogue : ce sont des classements, pas des
-    # maisons. Elles ne doivent jamais devenir un fournisseur.
-    #
-
     SECTION_WORDS = (
         "grands formats",
         "grand format",
         "les domaines",
-        "les domaines ",
         "magnums",
         "magnum",
         "s\u00e9lections",
@@ -273,14 +261,27 @@ class PriceListReader:
         self,
         text: str,
         source: str = "",
+        supplier: str = "",
+        supplier_source: str = "",
     ) -> List[Dict[str, Any]]:
+
+        """
+        supplier : fournisseur du DOCUMENT, deja resolu
+        (chemin, email ou en-tete).
+
+        S'il est fourni, les titres de section deviennent des
+        MAISONS. S'il est vide, le titre de section sert de
+        fournisseur de secours.
+        """
 
         if not text:
             return []
 
         rows: List[Dict[str, Any]] = []
 
-        fournisseur = ""
+        document_supplier = supplier
+
+        house = ""
 
         for raw in text.splitlines():
 
@@ -321,16 +322,35 @@ class PriceListReader:
                     and len(label.split()) <= 3
                 ):
 
-                    fournisseur = label
+                    house = label
+
+                    if not document_supplier:
+
+                        document_supplier = (
+                            label
+                        )
 
                     continue
 
-                details = self._split_label(label)
+                details = self._split_label(
+                    label
+                )
 
                 rows.append(
                     {
                         "client": "",
-                        "supplier": fournisseur,
+                        "supplier": (
+                            document_supplier
+                        ),
+                        "house": house,
+                        "supplier_source": (
+                            supplier_source
+                            or (
+                                "titre de section"
+                                if not supplier
+                                else "document"
+                            )
+                        ),
                         "product": details[
                             "designation"
                         ],
@@ -363,6 +383,10 @@ class PriceListReader:
                 and self._looks_like_estate(line)
             ):
 
-                fournisseur = line
+                house = line
+
+                if not document_supplier:
+
+                    document_supplier = line
 
         return rows
