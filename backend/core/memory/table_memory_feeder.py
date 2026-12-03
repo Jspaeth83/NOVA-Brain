@@ -1,12 +1,14 @@
 """
-Alimentation de la memoire depuis les tableaux extraits.
-
-Un seul chemin pour toutes les sources : Excel, PDF, Word, CSV.
+Alimentation de la memoire depuis les tableaux et tarifs.
 
 Chaque ligne reconnue est rangee selon son contenu reel :
 
-    - client + CA ou commission -> ligne de vente
-    - produit + prix            -> fiche produit
+    client + CA ou commission -> ligne de vente
+    produit + prix            -> fiche produit, avec fournisseur,
+                                 maison et source d'origine
+
+La MAISON (domaine, gamme) est conservee a part du fournisseur :
+"DOMAINE BAILLY LAPIERRE" chez GSA reste consultable.
 
 Aucune valeur n'est inventee : une ligne sans identite ou sans
 montant est ignoree.
@@ -77,10 +79,7 @@ class TableMemoryFeeder:
         if not client:
             return False
 
-        if (
-            revenue is None
-            and commission is None
-        ):
+        if revenue is None and commission is None:
             return False
 
         added = memory.add_sale(
@@ -158,6 +157,16 @@ class TableMemoryFeeder:
             {
                 "name": product,
                 "supplier": supplier,
+                "house": row.get("house") or "",
+                "supplier_source": (
+                    row.get(
+                        "supplier_source",
+                        "",
+                    )
+                    or ""
+                ),
+                "volume": row.get("volume") or "",
+                "colour": row.get("colour") or "",
                 "ean": row.get("ean") or "",
                 "price": round(
                     float(price),
