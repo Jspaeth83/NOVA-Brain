@@ -21,6 +21,10 @@ from backend.api.routes.sales import (
     router as sales_router,
 )
 
+from backend.api.routes.actions import (
+    router as actions_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -32,6 +36,13 @@ from backend.core.brain.decision_engine import (
 app = FastAPI(
     title="NOVA Brain",
     version="2.19.0",
+    description=(
+        "Directeur commercial IA : "
+        "documents -> connaissances -> "
+        "relations metier -> intelligence "
+        "commerciale -> opportunites -> "
+        "actions."
+    ),
 )
 
 app.add_middleware(
@@ -59,6 +70,7 @@ app.include_router(import_router)
 app.include_router(offers_router)
 app.include_router(suppliers_router)
 app.include_router(sales_router)
+app.include_router(actions_router)
 
 memory = BusinessMemory()
 
