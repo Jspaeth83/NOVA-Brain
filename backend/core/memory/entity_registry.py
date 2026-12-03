@@ -1,22 +1,23 @@
 """
 Referentiel de rapprochement des noms.
 
-DEUX REGIMES, parce qu'un meme seuil ne peut pas servir aux deux
-cas :
+DEUX REGIMES, et deux methodes SEPAREES, parce qu'un meme seuil
+ne peut pas servir aux deux cas :
 
-1. NOMS D'ENTITE (clients, fournisseurs, domaines)
-   "CAVE D'AZE" et "Cave d'Azé" sont la meme maison.
-   La casse, les accents et la ponctuation sont normalises, donc
-   la similarite vaut 1.0. La fusion est sure.
-   Seuil : 0.92.
+    resolve_places()   -> clients, fournisseurs, maisons
+        Un lieu ne se distingue jamais par un millesime ni une
+        contenance. "CAVE D'AZE" et "Cave d'Azé" sont la meme
+        maison : similarite 1.0 apres normalisation, fusion sure.
+        Seuil : 0.92.
 
-2. NOMS DE PRODUIT
-   "Fleurie 2022 rouge 75cl" et "Fleurie 2023 rouge 75cl" ont
-   une similarite de 0.96 mais sont DEUX PRODUITS differents :
-   deux millesimes, deux prix.
-   Idem "37,5cl" et "75cl" : deux formats.
-   La fusion automatique est donc INTERDITE sur les produits :
-   seuls les alias declares par l'utilisateur s'appliquent.
+    resolve_products() -> produits
+        "Fleurie 2022 rouge 75cl" et "Fleurie 2023 rouge 75cl"
+        ont une similarite de 0.96 mais sont DEUX produits :
+        deux millesimes, deux prix. Idem 37,5cl contre 75cl.
+        Le garde-fou millesime + contenance interdit la fusion.
+
+Melanger les deux provoquait un comportement dependant de
+l'ordre des appels. Chaque famille a donc sa methode.
 
 Regle de choix du nom de reference :
     1. le libelle le plus frequent ;
@@ -37,16 +38,16 @@ from typing import Tuple
 
 class EntityRegistry:
 
-    AUTO_MERGE_RATIO = 0.92
+    PLACE_MERGE_RATIO = 0.92
 
     REVIEW_RATIO = 0.84
 
-    PRODUCT_MERGE_RATIO = 1.01
+    #
+    # Au-dessus de 1.0 : aucune fusion automatique de produits.
+    # Seuls les alias declares par l'utilisateur s'appliquent.
+    #
 
-    #
-    # Marqueurs qui rendent deux libelles de produit distincts
-    # quoi qu'il arrive : millesime et contenance.
-    #
+    PRODUCT_MERGE_RATIO = 1.01
 
     YEAR = re.compile(r"\b(19|20)\d{2}\b")
 
@@ -65,9 +66,9 @@ class EntityRegistry:
 
         self.counts: Dict[str, int] = {}
 
-        self.reviewed: List[Dict[str, Any]] = []
-
         self.merged: List[Dict[str, Any]] = []
+
+        self.blocked: List[Dict[str, Any]] = []
 
     #
     # --------------------------------------------------
@@ -94,7 +95,7 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Alias declares (valables partout, produits compris)
+    # Alias declares
 
     def declare_alias(
         self,
@@ -223,16 +224,10 @@ class EntityRegistry:
     # --------------------------------------------------
     # Produits : garde-fou
 
-    def _product_signature(
+    def product_signature(
         self,
         name: str,
-    ) -> Tuple:
-
-        """
-        Signature qui distingue deux produits : millesime et
-        contenance. Deux libelles dont l'un de ces elements differe
-        ne sont jamais fusionnes.
-        """
+    ) -> Tuple[str, str]:
 
         text = self.normalize(name)
 
@@ -245,17 +240,16 @@ class EntityRegistry:
             volume.group(0) if volume else "",
         )
 
-    def _product_conflict(
+    def product_conflict(
         self,
         left: str,
         right: str,
     ) -> bool:
 
-        a = self._product_signature(left)
-
-        b = self._product_signature(right)
-
-        return a != b
+        return (
+            self.product_signature(left)
+            != self.product_signature(right)
+        )
 
     #
     # --------------------------------------------------
@@ -328,7 +322,7 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Resolution
+    # Resolution simple
 
     def resolve(
         self,
@@ -386,12 +380,64 @@ class EntityRegistry:
 
     #
     # --------------------------------------------------
-    # Rapprochement
+    # Rapprochement : lieux (clients, fournisseurs, maisons)
+
+    def resolve_places(
+        self,
+        names: List[str],
+        auto: bool = True,
+    ) -> Tuple[
+        Dict[str, str],
+        List[Dict[str, Any]],
+    ]:
+
+        return self._resolve(
+            names,
+            auto,
+            guard=False,
+            ratio=self.PLACE_MERGE_RATIO,
+        )
+
+    #
+    # --------------------------------------------------
+    # Rapprochement : produits
+
+    def resolve_products(
+        self,
+        names: List[str],
+        auto: bool = True,
+    ) -> Tuple[
+        Dict[str, str],
+        List[Dict[str, Any]],
+    ]:
+
+        return self._resolve(
+            names,
+            auto,
+            guard=True,
+            ratio=self.PRODUCT_MERGE_RATIO,
+        )
+
+    #
+    # Compatibilite : ancien nom, regime des lieux
 
     def resolve_all(
         self,
         names: List[str],
         auto: bool = True,
+    ):
+
+        return self.resolve_places(
+            names,
+            auto,
+        )
+
+    def _resolve(
+        self,
+        names: List[str],
+        auto: bool,
+        guard: bool,
+        ratio: float,
     ) -> Tuple[
         Dict[str, str],
         List[Dict[str, Any]],
@@ -443,40 +489,41 @@ class EntityRegistry:
 
             best_ratio = 0.0
 
+            blocked = None
+
             for candidate in known:
 
+                if self.normalize(candidate) == key:
+                    continue
+
                 if (
-                    self.normalize(candidate)
-                    == key
+                    guard
+                    and self.product_conflict(
+                        name,
+                        candidate,
+                    )
                 ):
+
+                    if blocked is None:
+                        blocked = candidate
+
                     continue
 
-                #
-                # Garde-fou produit : deux millesimes ou deux
-                # contenances differentes ne fusionnent jamais.
-                #
-
-                if self._product_conflict(
-                    name,
-                    candidate,
-                ):
-                    continue
-
-                ratio = self.similarity(
+                value = self.similarity(
                     name,
                     candidate,
                 )
 
-                if ratio > best_ratio:
+                if value > best_ratio:
 
                     best = candidate
 
-                    best_ratio = ratio
+                    best_ratio = value
 
-            if best is None:
-                continue
-
-            if best_ratio >= self.AUTO_MERGE_RATIO:
+            if (
+                best is not None
+                and best_ratio >= ratio
+            ):
 
                 reference, alias = self._preferred(
                     name,
@@ -503,10 +550,18 @@ class EntityRegistry:
                             best_ratio,
                             3,
                         ),
+                        "family": (
+                            "produit"
+                            if guard
+                            else "lieu"
+                        ),
                     }
                 )
 
-            elif best_ratio >= self.REVIEW_RATIO:
+            elif (
+                best is not None
+                and best_ratio >= self.REVIEW_RATIO
+            ):
 
                 self.pending.append(
                     {
@@ -516,41 +571,27 @@ class EntityRegistry:
                             best_ratio,
                             3,
                         ),
-                        "blocked_by": (
-                            "millesime ou contenance "
-                            "differents"
-                            if self._product_conflict(
-                                name,
-                                best,
-                            )
-                            else ""
-                        ),
                     }
                 )
 
-        return mapping, self.pending
+            elif blocked is not None:
 
-    #
-    # --------------------------------------------------
-    # Rapprochement des produits : prudent
-
-    def resolve_products(
-        self,
-        names: List[str],
-    ) -> Tuple[
-        Dict[str, str],
-        List[Dict[str, Any]],
-    ]:
-
-        mapping: Dict[str, str] = {}
-
-        for name in names or []:
-
-            if not name:
-                continue
-
-            resolved = self.resolve(name)
-
-            mapping[name] = resolved
+                self.blocked.append(
+                    {
+                        "alias": name,
+                        "canonical": blocked,
+                        "ratio": round(
+                            self.similarity(
+                                name,
+                                blocked,
+                            ),
+                            3,
+                        ),
+                        "reason": (
+                            "millesime ou "
+                            "contenance differents"
+                        ),
+                    }
+                )
 
         return mapping, self.pending
