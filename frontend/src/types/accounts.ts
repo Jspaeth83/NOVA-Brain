@@ -9,8 +9,6 @@ export interface AccountProvider {
 }
 
 export interface MailboxStatus {
-  exists: boolean;
-  path?: string;
   files: number;
   names?: string[];
   usable: boolean;
@@ -43,4 +41,12 @@ export interface MessagesResult {
   messages: MailMessage[];
   errors: string[];
   note: string;
+}
+
+export interface Rules {
+  domains_pro: string[];
+  domains_perso: string[];
+  known_pro: string[];
+  known_perso: string[];
+  urgent_words: string[];
 }

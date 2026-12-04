@@ -1,49 +1,110 @@
 import { useEffect, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 
 import type {
   AccountState,
   MessagesResult,
+  Rules,
 } from "../types/accounts";
 
 import {
   getAccounts,
   getMessages,
+  getRules,
+  importPath,
+  saveRules,
 } from "../services/accountsService";
 
 export default function AccountsView() {
   const [state, setState] = useState<AccountState | null>(null);
   const [messages, setMessages] = useState<MessagesResult | null>(null);
-  const [error, setError] = useState("");
+  const [rules, setRules] = useState<Rules | null>(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-
-    getAccounts()
-      .then((value) => active && setState(value))
-      .catch((cause) =>
-        active &&
-        setError(cause instanceof Error ? cause.message : "Erreur"),
-      );
-
-    getMessages()
-      .then((value) => active && setMessages(value))
-      .catch(() => undefined);
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (error) {
-    return (
-      <Card title="Comptes">
-        <div className="text-red-500">{error}</div>
-      </Card>
-    );
+  async function refresh() {
+    setState(await getAccounts());
+    setMessages(await getMessages());
+    setRules(await getRules());
   }
 
-  if (!state) {
-    return <Card title="Comptes">Chargement...</Card>;
+  useEffect(() => {
+    refresh().catch((cause) =>
+      setStatus(cause instanceof Error ? cause.message : "Erreur"),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function pickAndImport(kind: "mailbox" | "document") {
+    setBusy(true);
+    setStatus("");
+
+    try {
+      const selected = await open({
+        directory: false,
+        multiple: false,
+      });
+
+      if (typeof selected !== "string") {
+        setStatus("Aucun fichier choisi.");
+        return;
+      }
+
+      const outcome = await importPath(selected, kind);
+
+      setStatus(outcome.message);
+
+      await refresh();
+    } catch (cause) {
+      setStatus(
+        cause instanceof Error ? cause.message : "Import impossible.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickFolderThenImport() {
+    setBusy(true);
+    setStatus("");
+
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+      });
+
+      if (typeof selected !== "string") {
+        setStatus("Aucun dossier choisi.");
+        return;
+      }
+
+      const outcome = await importPath(selected, "supplier");
+
+      setStatus(outcome.message);
+
+      await refresh();
+    } catch (cause) {
+      setStatus(
+        cause instanceof Error ? cause.message : "Import impossible.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function persist(next: Rules) {
+    setRules(next);
+    await saveRules(next);
+    await refresh();
+  }
+
+  if (!state || !rules) {
+    return (
+      <Card title="Comptes">
+        {status || "Chargement..."}
+      </Card>
+    );
   }
 
   return (
@@ -52,24 +113,37 @@ export default function AccountsView() {
         <h1 className="text-5xl font-black">Comptes</h1>
 
         <p className="text-zinc-300 mt-3">
-          Branchez vos boîtes mail et votre agenda. NOVA ne stocke jamais un
-          mot de passe.
+          Branchez vos messages et votre agenda. NOVA range ses données
+          lui-même : vous n'avez aucun dossier à gérer.
         </p>
       </div>
 
-      <Card title="La voie la plus simple : déposer un export">
-        <p className="text-zinc-600 mb-4">
-          Aucune autorisation, aucun identifiant. Déposez un export de votre
-          boîte dans le dossier indiqué, et NOVA trie vos messages selon vos
-          règles.
+      <Card title="Intégrer vos messages">
+        <p className="text-zinc-600 mb-5">
+          Choisissez un export de votre boîte mail (fichier .mbox, .eml, ou
+          un .txt). NOVA le récupère, le trie et repère les urgences.
         </p>
 
-        <div className="bg-zinc-950 text-zinc-100 rounded-2xl p-5 text-sm font-mono mb-4">
-          {state.mailbox.path ?? "vault\\Mailbox"}
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={() => pickAndImport("mailbox")}
+            disabled={busy}
+            className="px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition disabled:opacity-50"
+          >
+            {busy ? "Import en cours..." : "Choisir un fichier de messages"}
+          </button>
+
+          <button
+            onClick={pickFolderThenImport}
+            disabled={busy}
+            className="px-6 py-4 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition disabled:opacity-50"
+          >
+            Importer un dossier fournisseur
+          </button>
         </div>
 
         <div
-          className={`rounded-2xl p-5 border ${
+          className={`mt-6 rounded-2xl p-5 border ${
             state.mailbox.usable
               ? "bg-green-50 border-green-200 text-green-800"
               : "bg-amber-50 border-amber-200 text-amber-800"
@@ -78,10 +152,8 @@ export default function AccountsView() {
           {state.mailbox.message}
         </div>
 
-        {state.mailbox.names && state.mailbox.names.length > 0 && (
-          <div className="mt-4 text-sm text-zinc-600">
-            {state.mailbox.names.join(", ")}
-          </div>
+        {status && (
+          <div className="mt-4 text-sm text-zinc-500">{status}</div>
         )}
       </Card>
 
@@ -112,15 +184,56 @@ export default function AccountsView() {
               ))}
             </div>
           )}
-
-          <p className="text-sm text-zinc-500 mt-6">{messages.note}</p>
         </Card>
       )}
+
+      <Card title="Vos règles de tri">
+        <p className="text-zinc-600 mb-5">
+          Déclarez vos domaines professionnels et personnels, séparés par une
+          virgule. NOVA applique vos règles : il ne devine jamais.
+        </p>
+
+        <Field
+          label="Domaines professionnels"
+          value={rules.domains_pro}
+          placeholder="gsa88.fr, drink-eat.fr"
+          onSave={(value) =>
+            persist({ ...rules, domains_pro: value })
+          }
+        />
+
+        <Field
+          label="Domaines personnels"
+          value={rules.domains_perso}
+          placeholder="gmail.com, orange.fr"
+          onSave={(value) =>
+            persist({ ...rules, domains_perso: value })
+          }
+        />
+
+        <Field
+          label="Adresses toujours professionnelles"
+          value={rules.known_pro}
+          placeholder="prenom.nom@fournisseur.fr"
+          onSave={(value) =>
+            persist({ ...rules, known_pro: value })
+          }
+        />
+
+        <Field
+          label="Mots qui rendent un message urgent"
+          value={rules.urgent_words}
+          placeholder="urgent, relance, rupture"
+          onSave={(value) =>
+            persist({ ...rules, urgent_words: value })
+          }
+        />
+      </Card>
 
       <Card title="Connecter un compte (connexion sécurisée)">
         <p className="text-zinc-600 mb-5">
           Vous serez redirigé vers votre fournisseur pour autoriser NOVA. Votre
-          mot de passe n'est jamais transmis à NOVA.
+          mot de passe n'est jamais transmis.
         </p>
 
         {state.providers.map((provider) => (
@@ -136,7 +249,7 @@ export default function AccountsView() {
                 {provider.state}
               </div>
 
-              {provider.state === "identifiants a configurer" && (
+              {!provider.configured && (
                 <div className="text-xs text-zinc-400 mt-1">
                   {provider.how_to}
                 </div>
@@ -158,6 +271,49 @@ export default function AccountsView() {
 
         <p className="text-sm text-zinc-500 mt-6">{state.note}</p>
       </Card>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  placeholder,
+  onSave,
+}: {
+  label: string;
+  value: string[];
+  placeholder: string;
+  onSave: (next: string[]) => void;
+}) {
+  const [draft, setDraft] = useState(value.join(", "));
+
+  return (
+    <div className="mb-5">
+      <label className="block text-sm font-semibold mb-2">{label}</label>
+
+      <div className="flex gap-3">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+          className="flex-1 border border-zinc-300 rounded-2xl px-4 py-3"
+        />
+
+        <button
+          onClick={() =>
+            onSave(
+              draft
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean),
+            )
+          }
+          className="px-5 py-3 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition"
+        >
+          Enregistrer
+        </button>
+      </div>
     </div>
   );
 }
