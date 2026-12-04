@@ -45,6 +45,10 @@ from backend.api.routes.accounts import (
     router as accounts_router,
 )
 
+from backend.api.routes.workspace import (
+    router as workspace_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -55,7 +59,7 @@ from backend.core.brain.decision_engine import (
 
 app = FastAPI(
     title="NOVA Brain",
-    version="2.22.0",
+    version="2.23.0",
     description=(
         "Directeur commercial IA : "
         "documents -> connaissances -> "
@@ -96,6 +100,7 @@ app.include_router(commissions_router)
 app.include_router(watch_router)
 app.include_router(briefing_router)
 app.include_router(accounts_router)
+app.include_router(workspace_router)
 
 memory = BusinessMemory()
 
@@ -108,7 +113,7 @@ def root():
     return {
         "application": "NOVA Brain",
         "status": "online",
-        "version": "2.22.0",
+        "version": "2.23.0",
     }
 
 
@@ -125,10 +130,8 @@ def memory_summary():
         UniversalMemoryBuilderV3,
     )
 
-    built = (
-        UniversalMemoryBuilderV3(
-            "vault"
-        ).build()
+    return (
+        UniversalMemoryBuilderV3()
+        .build()
+        .get_summary()
     )
-
-    return built.get_summary()

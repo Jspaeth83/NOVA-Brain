@@ -1,15 +1,18 @@
 """
 Routes /accounts : les comptes de l'utilisateur.
 
-GET  /accounts          etat des fournisseurs + boite deposee
-GET  /accounts/template la forme attendue de comptes.json
-GET  /accounts/messages les messages lus depuis vault/Mailbox,
-                        tries pro / perso et urgences
+L'utilisateur ne voit jamais un chemin de fichier : il choisit un
+fichier dans la boite de dialogue, et NOVA le range lui-meme.
 
-Aucun mot de passe n'est jamais demande ni stocke.
+    GET  /accounts            etat des fournisseurs + boite deposee
+    POST /accounts/rules      enregistre les regles de tri
+    GET  /accounts/rules      regles en vigueur
+    GET  /accounts/messages   messages tries, urgences en tete
 """
 
 from fastapi import APIRouter
+from pydantic import BaseModel
+from typing import List
 
 from backend.core.briefing.account_registry import (
     AccountRegistry,
@@ -23,15 +26,24 @@ from backend.core.briefing.mailbox_reader import (
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
+
+class RulesPayload(BaseModel):
+
+    domains_pro: List[str] = []
+
+    domains_perso: List[str] = []
+
+    known_pro: List[str] = []
+
+    known_perso: List[str] = []
+
+    urgent_words: List[str] = []
 
 
 @router.get("/accounts")
 def get_accounts():
 
-    registry = AccountRegistry(
-        VAULT_PATH
-    )
+    registry = AccountRegistry()
 
     return {
         "providers": registry.status(),
@@ -46,20 +58,30 @@ def get_accounts():
     }
 
 
-@router.get("/accounts/template")
-def get_accounts_template():
+@router.get("/accounts/rules")
+def get_rules():
 
-    registry = AccountRegistry(
-        VAULT_PATH
+    classifier = MailClassifier()
+
+    return classifier.config
+
+
+@router.post("/accounts/rules")
+def post_rules(payload: RulesPayload):
+
+    classifier = MailClassifier()
+
+    saved = classifier.save(
+        payload.model_dump()
     )
 
     return {
-        "config_path": str(
-            registry.path
-        ),
-        "exists": registry.path.exists(),
-        "expected_shape": (
-            registry.template()
+        "success": saved,
+        "rules": classifier.config,
+        "message": (
+            "Regles enregistrees."
+            if saved
+            else "Enregistrement impossible."
         ),
     }
 
@@ -67,13 +89,11 @@ def get_accounts_template():
 @router.get("/accounts/messages")
 def get_messages():
 
-    reader = MailboxReader(VAULT_PATH)
+    reader = MailboxReader()
 
     messages = reader.read()
 
-    classifier = MailClassifier(
-        VAULT_PATH
-    )
+    classifier = MailClassifier()
 
     classified = classifier.classify_many(
         messages
@@ -107,10 +127,9 @@ def get_messages():
         "messages": classified,
         "errors": reader.errors,
         "note": (
-            "Le tri pro / perso applique vos "
-            "regles declarees dans "
-            "vault/mail.json. Un message "
-            "qu'aucune regle ne couvre reste "
-            "'inconnu' : NOVA ne devine pas."
+            "Le tri pro / perso applique "
+            "vos regles. Un message qu'aucune "
+            "regle ne couvre reste 'inconnu' : "
+            "NOVA ne devine pas."
         ),
     }

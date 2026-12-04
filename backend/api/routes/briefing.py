@@ -1,13 +1,9 @@
 """
 Routes /briefing : le resume parlable de la situation.
 
-Sert l'assistant vocal de l'interface : une phrase courte, construite
-sur les donnees reelles, que le navigateur lit a voix haute avec sa
-propre synthese (gratuite, aucune cle).
-
-La boite mail deposee dans vault/Mailbox est lue si elle existe :
-les urgences professionnelles entrent alors dans la phrase. Sans
-boite deposee, le briefing reste juste et les omet.
+Une phrase courte, construite sur les donnees reelles, que le
+navigateur lit a voix haute avec sa propre synthese vocale
+(gratuite, aucune cle, aucun service externe).
 """
 
 from fastapi import APIRouter
@@ -33,15 +29,11 @@ from backend.intelligence.opportunity_detector import (
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
-
 
 @router.get("/briefing")
 def get_briefing():
 
-    builder = UniversalMemoryBuilderV3(
-        VAULT_PATH
-    )
+    builder = UniversalMemoryBuilderV3()
 
     memory = builder.build()
 
@@ -64,25 +56,19 @@ def get_briefing():
         supplier_shares=shares,
     )
 
-    #
-    # Urgences issues de la boite deposee, si elle existe.
-    #
-
     urgent = []
 
     mailbox_note = ""
 
     try:
 
-        messages = MailboxReader(
-            VAULT_PATH
-        ).read()
+        messages = MailboxReader().read()
 
         if messages:
 
-            classified = MailClassifier(
-                VAULT_PATH
-            ).classify_many(messages)
+            classified = MailClassifier().classify_many(
+                messages
+            )
 
             urgent = [
                 {
