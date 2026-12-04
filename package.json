@@ -1,0 +1,16 @@
+{
+  "name": "nova",
+  "private": true,
+  "version": "2.19.0",
+  "type": "module",
+  "scripts": {
+    "nova": "python scripts/launch.py",
+    "backend": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000",
+    "frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "tauri": "npm --prefix frontend run tauri"
+  },
+  "workspaces": [
+    "frontend"
+  ]
+}
