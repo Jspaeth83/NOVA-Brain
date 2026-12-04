@@ -1,14 +1,6 @@
 {
-    "domains_pro": [
-        "gsa88.fr",
-        "drink-eat.fr",
-        "nova-by-horcher.fr"
-    ],
-    "domains_perso": [
-        "gmail.com",
-        "orange.fr",
-        "free.fr"
-    ],
+    "domains_pro": [],
+    "domains_perso": [],
     "known_pro": [],
     "known_perso": [],
     "urgent_words": [
