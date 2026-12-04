@@ -5,9 +5,9 @@ C'est la reponse a "Que dois-je faire aujourd'hui ?" :
 les detections reelles du moteur sont converties en actions
 datees, priorisees et argumentees.
 
-Le planificateur recoit la table de dependance complete : c'est
-elle qui lui permet de nommer des fournisseurs alternatifs
-concrets au lieu de dire "chercher un autre fournisseur".
+L'emplacement des donnees vient de Workspace : jamais d'un chemin
+relatif. L'ancien code declarait VAULT_PATH = "vault", ce qui
+faisait lire le dossier du projet au lieu du dossier applicatif.
 """
 
 from fastapi import APIRouter
@@ -18,19 +18,25 @@ from backend.core.brain.action_planner import (
 from backend.core.memory.universal_memory_builder_v3 import (
     UniversalMemoryBuilderV3,
 )
+from backend.core.storage.workspace import (
+    Workspace,
+)
 from backend.intelligence.opportunity_detector import (
     OpportunityDetector,
 )
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
+
+def _vault_path():
+
+    return str(Workspace.current().root())
 
 
-def _detect(vault_path: str = VAULT_PATH):
+def _detect():
 
     builder = UniversalMemoryBuilderV3(
-        vault_path
+        _vault_path()
     )
 
     memory = builder.build()
@@ -55,7 +61,10 @@ def _plan(builder, detection):
     )
 
     shares = {
-        row["supplier"]: row.get(".share", 0.0)
+        row["supplier"]: row.get(
+            "share",
+            0.0,
+        )
         for row in dependency
     }
 
