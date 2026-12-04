@@ -12,25 +12,17 @@ from backend.intelligence.opportunity_detector import (
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
-
 
 def _build_memory():
 
-    return (
-        UniversalMemoryBuilderV3(
-            VAULT_PATH
-        ).build()
-    )
+    return UniversalMemoryBuilderV3().build()
 
 
 @router.get("/sales")
 def get_sales():
 
-    return (
-        SalesAnalytics().analyze(
-            _build_memory()
-        )
+    return SalesAnalytics().analyze(
+        _build_memory()
     )
 
 
@@ -39,10 +31,8 @@ def get_opportunities():
 
     memory = _build_memory()
 
-    return (
-        OpportunityDetector().detect(
-            getattr(memory, "sales", [])
-        )
+    return OpportunityDetector().detect(
+        getattr(memory, "sales", [])
     )
 
 
@@ -62,7 +52,5 @@ def get_knowledge():
             getattr(memory, "sales", [])
         ),
         "revenue": memory.total_revenue,
-        "commission": (
-            memory.total_commission
-        ),
+        "commission": memory.total_commission,
     }

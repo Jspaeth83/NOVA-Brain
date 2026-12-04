@@ -1,11 +1,9 @@
 """
 Routes /watch : veille informative.
 
-Repond a : "qu'est-ce qui bouge sur mes marches cette semaine ?"
-
-Les signaux sont croises avec les fournisseurs, maisons et
-clients reellement presents dans la memoire, de sorte qu'un
-article concernant une marque representee remonte en priorite.
+Les signaux sont croises avec les fournisseurs, maisons et clients
+presents dans la memoire. L'emplacement des donnees vient de
+l'espace de travail (Workspace), jamais d'un chemin relatif.
 """
 
 from fastapi import APIRouter
@@ -19,17 +17,11 @@ from backend.intelligence.market_watch import (
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
-
 
 @router.get("/watch")
 def get_watch():
 
-    builder = UniversalMemoryBuilderV3(
-        VAULT_PATH
-    )
-
-    memory = builder.build()
+    memory = UniversalMemoryBuilderV3().build()
 
     suppliers = [
         item.get("name", "")
@@ -49,7 +41,7 @@ def get_watch():
         for item in memory.clients
     ]
 
-    watch = MarketWatch(VAULT_PATH)
+    watch = MarketWatch()
 
     result = watch.collect(
         suppliers=suppliers,
@@ -57,15 +49,9 @@ def get_watch():
         clients=clients,
     )
 
-    result["suppliers_checked"] = len(
-        suppliers
-    )
-
+    result["suppliers_checked"] = len(suppliers)
     result["houses_checked"] = len(houses)
-
-    result["clients_checked"] = len(
-        clients
-    )
+    result["clients_checked"] = len(clients)
 
     return result
 
@@ -73,13 +59,14 @@ def get_watch():
 @router.get("/watch/config")
 def get_watch_config():
 
-    watch = MarketWatch(VAULT_PATH)
+    watch = MarketWatch()
+
+    path = watch.workspace.config_file(
+        watch.CONFIG_NAME
+    )
 
     return {
-        "config_path": str(watch.path),
-        "exists": watch.path.exists(),
+        "config_path": str(path),
+        "exists": path.exists(),
         "active": watch.config,
-        "expected_shape": (
-            watch.template()
-        ),
     }

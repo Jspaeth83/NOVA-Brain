@@ -1,13 +1,8 @@
 """
 Routes /actions : le plan d'action commercial.
 
-C'est la reponse a "Que dois-je faire aujourd'hui ?" :
-les detections reelles du moteur sont converties en actions
-datees, priorisees et argumentees.
-
-L'emplacement des donnees vient de Workspace : jamais d'un chemin
-relatif. L'ancien code declarait VAULT_PATH = "vault", ce qui
-faisait lire le dossier du projet au lieu du dossier applicatif.
+L'emplacement des donnees vient de l'espace de travail : le
+constructeur de memoire lit Workspace.documents() par defaut.
 """
 
 from fastapi import APIRouter
@@ -18,9 +13,6 @@ from backend.core.brain.action_planner import (
 from backend.core.memory.universal_memory_builder_v3 import (
     UniversalMemoryBuilderV3,
 )
-from backend.core.storage.workspace import (
-    Workspace,
-)
 from backend.intelligence.opportunity_detector import (
     OpportunityDetector,
 )
@@ -28,16 +20,9 @@ from backend.intelligence.opportunity_detector import (
 router = APIRouter()
 
 
-def _vault_path():
-
-    return str(Workspace.current().root())
-
-
 def _detect():
 
-    builder = UniversalMemoryBuilderV3(
-        _vault_path()
-    )
+    builder = UniversalMemoryBuilderV3()
 
     memory = builder.build()
 
@@ -50,21 +35,13 @@ def _detect():
 
 def _plan(builder, detection):
 
-    """
-    Construit le plan avec tous les elements dont le planificateur
-    a besoin pour proposer des gestes concrets.
-    """
-
     dependency = detection.get(
         "supplier_dependency",
         [],
     )
 
     shares = {
-        row["supplier"]: row.get(
-            "share",
-            0.0,
-        )
+        row["supplier"]: row.get("share", 0.0)
         for row in dependency
     }
 
@@ -84,42 +61,22 @@ def get_actions():
 
     plan = _plan(builder, detection)
 
-    plan["reference_period"] = detection[
-        "reference_period"
-    ]
-
+    plan["reference_period"] = detection["reference_period"]
     plan["has_dates"] = detection["has_dates"]
-
     plan["timeline_axis"] = detection.get(
-        "timeline_axis",
-        "date de commande",
+        "timeline_axis", "date de commande"
     )
-
-    plan["arbitrated"] = detection.get(
-        "arbitrated",
-        [],
+    plan["arbitrated"] = detection.get("arbitrated", [])
+    plan["suppliers_without_history"] = detection.get(
+        "suppliers_without_history", []
     )
-
-    plan["suppliers_without_history"] = (
-        detection.get(
-            "suppliers_without_history",
-            [],
-        )
-    )
-
-    plan["aliases_declared"] = (
-        builder.aliases_declared
-    )
-
+    plan["aliases_declared"] = builder.aliases_declared
     plan["merged"] = builder.merged
-
-    plan["pending_merges"] = (
-        builder.pending_merges
-    )
-
+    plan["pending_merges"] = builder.pending_merges
     plan["portfolio_declared"] = (
         not builder.portfolio.is_empty()
     )
+    plan["vault_path"] = builder.vault_path
 
     return plan
 
@@ -129,9 +86,7 @@ def get_week_actions():
 
     builder, memory, detection = _detect()
 
-    plan = _plan(builder, detection)
-
-    return plan["week"]
+    return _plan(builder, detection)["week"]
 
 
 @router.get("/portfolio")
@@ -139,32 +94,16 @@ def get_portfolio():
 
     builder, memory, detection = _detect()
 
-    by_supplier = {}
-
-    for row in detection.get(
-        "supplier_dependency",
-        [],
-    ):
-
-        by_supplier[
-            row["supplier"]
-        ] = row["revenue"]
+    by_supplier = {
+        row["supplier"]: row["revenue"]
+        for row in detection.get(
+            "supplier_dependency", []
+        )
+    }
 
     return {
-        "declared": (
-            builder.portfolio.suppliers
-        ),
-        "is_empty": (
-            builder.portfolio.is_empty()
-        ),
-        "suppliers": (
-            builder.portfolio.apply(
-                by_supplier
-            )
-        ),
-        "undeclared": (
-            builder.portfolio.undeclared(
-                by_supplier
-            )
-        ),
+        "declared": builder.portfolio.suppliers,
+        "is_empty": builder.portfolio.is_empty(),
+        "suppliers": builder.portfolio.apply(by_supplier),
+        "undeclared": builder.portfolio.undeclared(by_supplier),
     }

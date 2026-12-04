@@ -14,8 +14,6 @@ ollama = OllamaClient()
 
 brain = NovaBrain()
 
-VAULT_PATH = "vault"
-
 
 class BrainQuestion(BaseModel):
 
@@ -58,14 +56,6 @@ Tu réponds en français.
 @router.get("/brain/analyze")
 def analyze_brain():
 
-    memory = (
-        UniversalMemoryBuilderV3(
-            VAULT_PATH
-        ).build()
-    )
+    memory = UniversalMemoryBuilderV3().build()
 
-    analysis = brain.analyze(
-        memory
-    )
-
-    return analysis
+    return brain.analyze(memory)

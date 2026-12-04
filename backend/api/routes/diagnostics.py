@@ -1,13 +1,9 @@
 """
 Routes de diagnostic et de rechargement.
 
-/diagnostic repond a : "pourquoi NOVA ne voit rien ?"
-/refresh relance l'analyse et rend compte de ce qu'il a lu :
-feuille de reference, documents, origine des fournisseurs, et
-libelles rapproches.
+/diagnostic repond a : "pourquoi NOVA ne voit rien ?" et montre
+l'emplacement REEL lu par le moteur.
 """
-
-from pathlib import Path
 
 from fastapi import APIRouter
 
@@ -17,10 +13,11 @@ from backend.core.memory.universal_memory_builder_v3 import (
 from backend.core.memory.excel_memory_builder import (
     ExcelMemoryBuilder,
 )
+from backend.core.storage.workspace import (
+    Workspace,
+)
 
 router = APIRouter()
-
-VAULT_PATH = "vault"
 
 SUPPORTED = (
     ".xlsx",
@@ -35,18 +32,17 @@ SUPPORTED = (
 @router.get("/diagnostic")
 def get_diagnostic():
 
-    vault = Path(VAULT_PATH)
+    vault = Workspace.current().documents()
 
     if not vault.exists():
 
         return {
-            "vault_path": VAULT_PATH,
+            "vault_path": str(vault),
             "vault_exists": False,
+            "documents": 0,
             "message": (
-                "Le dossier vault n'existe pas "
-                "a cet emplacement. Lancez "
-                "l'application depuis la racine "
-                "du projet."
+                "Aucun document. Importez vos "
+                "fichiers via l'onglet Import."
             ),
         }
 
@@ -64,9 +60,7 @@ def get_diagnostic():
             {
                 "name": path.name,
                 "path": str(path),
-                "extension": (
-                    path.suffix.lower()
-                ),
+                "extension": path.suffix.lower(),
                 "size": path.stat().st_size,
             }
         )
@@ -75,19 +69,14 @@ def get_diagnostic():
 
     for entry in files:
 
-        if entry["extension"] not in (
-            ".xlsx",
-            ".xlsm",
-        ):
+        if entry["extension"] not in (".xlsx", ".xlsm"):
             continue
 
         try:
 
-            builder = ExcelMemoryBuilder(
+            supported = ExcelMemoryBuilder(
                 entry["path"]
-            )
-
-            supported = builder.supports()
+            ).supports()
 
         except Exception:
 
@@ -104,16 +93,13 @@ def get_diagnostic():
         "documents_supportes": files,
         "fichiers_de_ventes": sales_files,
         "message": (
-            "Aucun document dans le vault. "
-            "Importez un dossier via l'onglet "
-            "Import."
+            "Aucun document. Importez vos "
+            "fichiers via l'onglet Import."
             if not files
             else (
-                f"{len(files)} document(s) "
-                f"trouve(s), dont "
-                f"{len(sales_files)} "
-                "classeur(s) de ventes "
-                "exploitable(s)."
+                f"{len(files)} document(s) trouve(s), "
+                f"dont {len(sales_files)} classeur(s) "
+                "de ventes exploitable(s)."
             )
         ),
     }
@@ -122,9 +108,7 @@ def get_diagnostic():
 @router.post("/refresh")
 def post_refresh():
 
-    builder = UniversalMemoryBuilderV3(
-        VAULT_PATH
-    )
+    builder = UniversalMemoryBuilderV3()
 
     memory = builder.build()
 
@@ -132,54 +116,21 @@ def post_refresh():
 
     return {
         "success": True,
+        "vault_path": builder.vault_path,
         "clients": len(memory.clients),
-        "suppliers": len(
-            memory.suppliers
-        ),
-        "products": len(
-            memory.products
-        ),
-        "sales": len(
-            getattr(memory, "sales", [])
-        ),
+        "suppliers": len(memory.suppliers),
+        "products": len(memory.products),
+        "sales": len(getattr(memory, "sales", [])),
         "revenue": memory.total_revenue,
-        "commission": (
-            memory.total_commission
-        ),
-        "aliases_declared": (
-            builder.aliases_declared
-        ),
-        "reference_sheet": (
-            builder.reference_sheet
-        ),
-        "sheets_skipped": (
-            builder.sheets_skipped
-        ),
-        "documents_read": (
-            builder.documents_read
-        ),
-        "origins": getattr(
-            reader,
-            "origins",
-            [],
-        ),
-        "unreadable": getattr(
-            reader,
-            "unreadable",
-            [],
-        ),
-        "merged": getattr(
-            reader,
-            "merges",
-            [],
-        ),
-        "pending_merges": (
-            builder.pending_merges
-        ),
-        "excel_errors": (
-            builder.excel_errors
-        ),
-        "referential_errors": (
-            builder.referential_errors
-        ),
+        "commission": memory.total_commission,
+        "aliases_declared": builder.aliases_declared,
+        "reference_sheet": builder.reference_sheet,
+        "sheets_skipped": builder.sheets_skipped,
+        "documents_read": builder.documents_read,
+        "origins": getattr(reader, "origins", []),
+        "unreadable": getattr(reader, "unreadable", []),
+        "merged": getattr(reader, "merges", []),
+        "pending_merges": builder.pending_merges,
+        "excel_errors": builder.excel_errors,
+        "referential_errors": builder.referential_errors,
     }

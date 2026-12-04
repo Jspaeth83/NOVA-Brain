@@ -1,8 +1,5 @@
 """
 Routes /commissions : suivi de l'encaissement des commissions.
-
-Repond a la question du 1er du mois : qu'est-ce qui est regle,
-qu'est-ce qui reste a percevoir.
 """
 
 from fastapi import APIRouter
@@ -13,24 +10,21 @@ from backend.core.memory.universal_memory_builder_v3 import (
 from backend.core.sales.commission_tracker import (
     CommissionTracker,
 )
+from backend.core.storage.workspace import (
+    Workspace,
+)
 
 router = APIRouter()
-
-VAULT_PATH = "vault"
 
 
 def _workbook_path() -> str:
 
-    from pathlib import Path
+    documents = Workspace.current().documents()
 
-    vault = Path(VAULT_PATH)
-
-    if not vault.exists():
+    if not documents.exists():
         return ""
 
-    for path in sorted(
-        vault.rglob("*.xlsx")
-    ):
+    for path in sorted(documents.rglob("*.xlsx")):
 
         return str(path)
 
@@ -40,15 +34,11 @@ def _workbook_path() -> str:
 @router.get("/commissions")
 def get_commissions():
 
-    builder = UniversalMemoryBuilderV3(
-        VAULT_PATH
-    )
+    builder = UniversalMemoryBuilderV3()
 
     memory = builder.build()
 
-    tracker = CommissionTracker()
-
-    result = tracker.analyze(
+    result = CommissionTracker().analyze(
         getattr(memory, "sales", []),
         _workbook_path(),
     )
