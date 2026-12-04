@@ -1,15 +1,16 @@
-# NOVA - lancement
-#
-# Une seule commande : npm run nova
-#
-# Elle lance le backend FastAPI et l'application de bureau.
-
+#!/usr/bin/env python3
 """
 Lanceur NOVA.
 
-Demarre le backend en arriere-plan, attend qu'il reponde,
-puis ouvre l'application. Si le backend tombe, le script le
-signale au lieu de laisser une fenetre vide.
+Demarre le backend en arriere-plan, attend qu'il reponde sur
+/health, puis ouvre l'application. Si le backend ne repond pas,
+le script le dit et s'arrete au lieu de laisser une fenetre vide.
+
+NOTE : le script peut etre lance depuis n'importe ou. La racine
+du projet est deduite de l'emplacement du fichier, et c'est elle
+qui est utilisee comme repertoire de travail ET ajoutee au chemin
+de recherche Python, sans quoi le module "backend" reste
+introuvable.
 """
 
 import os
@@ -21,10 +22,26 @@ import urllib.request
 
 BACKEND_HOST = "127.0.0.1"
 BACKEND_PORT = 8000
-HEALTH = (
-    f"http://{BACKEND_HOST}:{BACKEND_PORT}/health"
-)
+HEALTH = f"http://{BACKEND_HOST}:{BACKEND_PORT}/health"
 READY_TIMEOUT = 40
+
+
+def project_root():
+
+    """
+    Racine du projet : le dossier qui contient le dossier
+    "backend". scripts/launch.py est a un niveau en dessous.
+    """
+
+    here = os.path.dirname(os.path.abspath(__file__))
+
+    candidate = os.path.dirname(here)
+
+    if os.path.isdir(os.path.join(candidate, "backend")):
+
+        return candidate
+
+    return here
 
 
 def wait_for_backend(timeout=READY_TIMEOUT):
@@ -57,11 +74,21 @@ def wait_for_backend(timeout=READY_TIMEOUT):
 
 def main():
 
-    root = os.path.dirname(
-        os.path.abspath(__file__)
-    )
+    root = project_root()
 
     os.chdir(root)
+
+    env = os.environ.copy()
+
+    existing = env.get("PYTHONPATH", "")
+
+    env["PYTHONPATH"] = (
+        root + os.pathsep + existing
+        if existing
+        else root
+    )
+
+    print(f"Racine du projet : {root}")
 
     print("Demarrage du backend NOVA...")
 
@@ -77,6 +104,7 @@ def main():
             str(BACKEND_PORT),
         ],
         cwd=root,
+        env=env,
     )
 
     try:
@@ -104,6 +132,7 @@ def main():
         code = subprocess.call(
             ["npm", "run", "tauri", "dev"],
             cwd=root,
+            shell=True,
         )
 
         return code
