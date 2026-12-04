@@ -1,0 +1,57 @@
+{
+    "sources": [
+        {
+            "name": "Rayon Boissons",
+            "url": "https://www.rayon-boissons.com/rss",
+            "category": "boissons"
+        },
+        {
+            "name": "LSA Conso",
+            "url": "https://www.lsa-conso.fr/rss.xml",
+            "category": "distribution"
+        },
+        {
+            "name": "Vitisphere",
+            "url": "https://www.vitisphere.com/rss",
+            "category": "vin"
+        },
+        {
+            "name": "Vins de Bourgogne",
+            "url": "https://www.vins-bourgogne.fr/rss",
+            "category": "vin"
+        },
+        {
+            "name": "Jebosseengrandedistribution",
+            "url": "https://www.jebosseengrandedistribution.fr/feed",
+            "category": "grande distribution"
+        },
+        {
+            "name": "Reussir Vigne",
+            "url": "https://www.reussir.fr/rss",
+            "category": "vin"
+        }
+    ],
+    "keywords": [
+        "energisante",
+        "energy drink",
+        "monster",
+        "red bull",
+        "gin",
+        "cremant",
+        "effervescent",
+        "biere",
+        "spiritueux",
+        "grande distribution",
+        "gms",
+        "rayon",
+        "lancement",
+        "nouveaute",
+        "hausse",
+        "recul",
+        "tendance",
+        "prix",
+        "promotion",
+        "referencement"
+    ],
+    "max_signals": 25
+}
