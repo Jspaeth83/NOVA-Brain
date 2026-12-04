@@ -1,0 +1,45 @@
+// NOVA - configuration Tauri.
+//
+// Le "beforeDevCommand" lance le backend FastAPI en meme temps
+// que l'application : une seule commande suffit pour demarrer.
+//
+// Le "beforeBuildCommand" compile l'interface web avant de
+// fabriquer l'executable.
+
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NOVA",
+  "version": "2.19.0",
+  "identifier": "fr.nova.brain",
+  "build": {
+    "beforeDevCommand": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "NOVA",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ]
+  }
+}
