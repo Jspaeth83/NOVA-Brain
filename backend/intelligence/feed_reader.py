@@ -12,13 +12,10 @@ Un flux fournit, pour chaque article :
     - un resume
 
 Le module les filtre par mots-cles metier, puis les croise avec
-les fournisseurs presents dans la memoire : un signal qui
-concerne une marque que l'utilisateur represente remonte en
-priorite.
+les fournisseurs presents dans la memoire.
 
 Aucune donnee n'est inventee : un flux qui ne repond pas est
-trace, un article sans date est date du jour de lecture avec sa
-source.
+trace, et un article reste tel que sa source le publie.
 """
 
 import re
@@ -65,9 +62,15 @@ class FeedReader:
         re.IGNORECASE | re.DOTALL,
     )
 
+    #
+    # Le resume : on capture le CONTENU de la balise, sans exiger
+    # que le nom soit repete a l'identique dans la fermeture
+    # (certains flux ecrivent </description > avec une espace).
+    #
+
     SUMMARY = re.compile(
-        r"<(description|summary|content:encoded)[^>]*>"
-        r"(.*?)</\1>",
+        r"<(description|summary|content:encoded)\b[^>]*>"
+        r"(.*?)</(?:description|summary|content:encoded)\s*>",
         re.IGNORECASE | re.DOTALL,
     )
 
@@ -75,22 +78,65 @@ class FeedReader:
 
         self.errors: List[str] = []
 
+    #
+    # --------------------------------------------------
+    # Nettoyage
+
     def _text(self, raw: str) -> str:
 
         if not raw:
             return ""
 
-        text = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", raw, flags=re.DOTALL)
+        text = str(raw)
+
+        #
+        # 1. CDATA d'abord : sinon le retrait des balises casse
+        #    le marqueur et ne laisse que des debris.
+        #
+
+        text = re.sub(
+            r"<!\[CDATA\[(.*?)\]\]>",
+            r"\1",
+            text,
+            flags=re.DOTALL,
+        )
+
+        #
+        # 2. puis les balises HTML residuelles
+        #
 
         text = re.sub(r"<[^>]+>", " ", text)
+
+        #
+        # 3. entites XML et HTML
+        #
 
         text = (
             text.replace("&amp;", "&")
             .replace("&quot;", '"')
             .replace("&#39;", "'")
+            .replace("&apos;", "'")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&nbsp;", " ")
+            .replace("&laquo;", "\u00ab")
+            .replace("&raquo;", "\u00bb")
+            .replace("&eacute;", "\u00e9")
+            .replace("&egrave;", "\u00e8")
+            .replace("&agrave;", "\u00e0")
+            .replace("&ccedil;", "\u00e7")
+        )
+
+        text = re.sub(
+            r"&#x([0-9a-fA-F]+);",
+            lambda m: chr(int(m.group(1), 16)),
+            text,
+        )
+
+        text = re.sub(
+            r"&#(\d+);",
+            lambda m: chr(int(m.group(1))),
+            text,
         )
 
         return re.sub(r"\s+", " ", text).strip()
@@ -128,6 +174,10 @@ class FeedReader:
             return match.group(0)
 
         return ""
+
+    #
+    # --------------------------------------------------
+    # Lecture d'un flux
 
     def fetch(self, url: str) -> List[Dict[str, Any]]:
 
@@ -168,7 +218,12 @@ class FeedReader:
 
             return []
 
-        for encoding in ("utf-8", "latin-1"):
+        content = ""
+
+        for encoding in (
+            "utf-8",
+            "latin-1",
+        ):
 
             try:
 
@@ -180,7 +235,7 @@ class FeedReader:
 
                 continue
 
-        else:
+        if not content:
 
             self.errors.append(
                 f"{url} : encodage illisible"
@@ -206,30 +261,39 @@ class FeedReader:
 
             summary = self.SUMMARY.search(block)
 
+            title_text = self._text(
+                title.group(1)
+            ) if title else ""
+
+            if not title_text:
+                continue
+
+            link_text = ""
+
+            if link:
+
+                link_text = self._text(
+                    link.group(1)
+                )
+
+            if not link_text and href:
+
+                link_text = href.group(1)
+
             articles.append(
                 {
-                    "title": self._text(
-                        title.group(1)
-                    ) if title else "",
-                    "link": self._text(
-                        link.group(1)
-                    ) if link else (
-                        href.group(1)
-                        if href
+                    "title": title_text,
+                    "link": link_text,
+                    "date": (
+                        self._date(date.group(2))
+                        if date
                         else ""
                     ),
-                    "date": self._date(
-                        date.group(2)
-                    ) if date else "",
                     "summary": self._text(
-                        summary.group(1)
+                        summary.group(2)
                     )[:400] if summary else "",
                     "source": url,
                 }
             )
 
-        return [
-            article
-            for article in articles
-            if article["title"]
-        ]
+        return articles
