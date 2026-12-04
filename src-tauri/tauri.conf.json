@@ -1,10 +1,7 @@
 // NOVA - configuration Tauri.
 //
-// Le "beforeDevCommand" lance le backend FastAPI en meme temps
-// que l'application : une seule commande suffit pour demarrer.
-//
-// Le "beforeBuildCommand" compile l'interface web avant de
-// fabriquer l'executable.
+// L'application FastAPI est declaree dans "backend/api/main.py"
+// sous le nom "app". Le chemin "backend.main:app" n'existe pas.
 
 {
   "$schema": "https://schema.tauri.app/config/2",
@@ -12,8 +9,8 @@
   "version": "2.19.0",
   "identifier": "fr.nova.brain",
   "build": {
-    "beforeDevCommand": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000",
+    "beforeBuildCommand": "npm --prefix frontend run build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../frontend/dist"
   },

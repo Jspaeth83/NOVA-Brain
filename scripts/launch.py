@@ -6,11 +6,13 @@ Demarre le backend en arriere-plan, attend qu'il reponde sur
 /health, puis ouvre l'application. Si le backend ne repond pas,
 le script le dit et s'arrete au lieu de laisser une fenetre vide.
 
-NOTE : le script peut etre lance depuis n'importe ou. La racine
-du projet est deduite de l'emplacement du fichier, et c'est elle
-qui est utilisee comme repertoire de travail ET ajoutee au chemin
-de recherche Python, sans quoi le module "backend" reste
-introuvable.
+CHEMIN DE L'API : l'application FastAPI est declaree dans
+"backend/api/main.py" sous le nom "app". L'ancien chemin
+"backend.main:app" n'existe pas dans ce depot.
+
+RACINE : deduite de l'emplacement du fichier, et posee dans le
+repertoire de travail ET dans PYTHONPATH, sans quoi le module
+"backend" reste introuvable.
 """
 
 import os
@@ -22,15 +24,16 @@ import urllib.request
 
 BACKEND_HOST = "127.0.0.1"
 BACKEND_PORT = 8000
+ASGI_APP = "backend.api.main:app"
 HEALTH = f"http://{BACKEND_HOST}:{BACKEND_PORT}/health"
-READY_TIMEOUT = 40
+READY_TIMEOUT = 60
 
 
 def project_root():
 
     """
     Racine du projet : le dossier qui contient le dossier
-    "backend". scripts/launch.py est a un niveau en dessous.
+    "backend". scripts/launch.py est un niveau en dessous.
     """
 
     here = os.path.dirname(os.path.abspath(__file__))
@@ -97,7 +100,7 @@ def main():
             sys.executable,
             "-m",
             "uvicorn",
-            "backend.main:app",
+            ASGI_APP,
             "--host",
             BACKEND_HOST,
             "--port",
@@ -117,8 +120,12 @@ def main():
             )
 
             print(
-                "Verifie qu'il s'installe bien avec : "
-                "pip install -r requirements.txt"
+                "Lance-le a la main pour voir l'erreur :"
+            )
+
+            print(
+                "  python -m uvicorn " + ASGI_APP
+                + " --host 127.0.0.1 --port 8000"
             )
 
             backend.terminate()
