@@ -1,32 +1,30 @@
 """
 Comptes de l'utilisateur : mail et calendrier.
 
-Principe : c'est L'UTILISATEUR qui branche ses propres comptes,
-depuis l'application. NOVA ne stocke jamais un mot de passe.
+C'est l'utilisateur qui branche ses propres comptes, depuis
+l'interface. NOVA ne stocke jamais un mot de passe.
 
-Deux voies, de la plus simple a la plus complete :
+Deux voies :
 
 1. DEPOT D'UN EXPORT (immediat, aucune autorisation)
-   L'utilisateur depose dans vault/Mailbox/ un export de sa boite
-   (.mbox, ou un dossier de .eml / .txt). NOVA lit les messages,
-   les trie pro / perso et repere les urgences. Rien a configurer.
+   L'utilisateur choisit un fichier dans la boite de dialogue ;
+   l'application le range dans son espace. Aucun chemin a saisir.
 
 2. CONNEXION OAuth (deux clics, une fois l'application declaree)
-   L'utilisateur clique sur Connecter, son navigateur va chez le
-   fournisseur, il autorise, NOVA recoit un jeton revocable.
-   Les identifiants d'application se deposent dans
-   vault/comptes.json : ils appartiennent a l'editeur du logiciel,
-   pas a l'utilisateur final.
+   Les identifiants d'application se deposent dans la
+   configuration de l'espace de travail.
 
-Le statut est toujours dit franchement : configure, non configure,
-connecte.
+Le statut est toujours dit franchement.
 """
 
-import json
 from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
+
+from backend.core.storage.workspace import (
+    Workspace,
+)
 
 
 class AccountRegistry:
@@ -39,14 +37,17 @@ class AccountRegistry:
             "name": "Gmail",
             "kind": "mail",
             "auth_url": (
-                "https://accounts.google.com/o/oauth2/v2/auth"
+                "https://accounts.google.com"
+                "/o/oauth2/v2/auth"
             ),
             "scope": (
-                "https://www.googleapis.com/auth/gmail.readonly"
+                "https://www.googleapis.com"
+                "/auth/gmail.readonly"
             ),
             "doc": (
-                "console.cloud.google.com : creer un "
-                "projet, activer Gmail API, creer des "
+                "console.cloud.google.com : "
+                "creer un projet, activer "
+                "Gmail API, creer des "
                 "identifiants OAuth"
             ),
         },
@@ -59,11 +60,12 @@ class AccountRegistry:
                 "/common/oauth2/v2.0/authorize"
             ),
             "scope": (
-                "offline_access Mail.Read Calendars.Read"
+                "offline_access Mail.Read "
+                "Calendars.Read"
             ),
             "doc": (
-                "portal.azure.com : inscrire une "
-                "application, ajouter les permissions "
+                "portal.azure.com : inscrire "
+                "une application, ajouter "
                 "Mail.Read et Calendars.Read"
             ),
         },
@@ -72,14 +74,15 @@ class AccountRegistry:
             "name": "Zoho Mail",
             "kind": "mail",
             "auth_url": (
-                "https://accounts.zoho.eu/oauth/v2/auth"
+                "https://accounts.zoho.eu"
+                "/oauth/v2/auth"
             ),
             "scope": (
                 "ZohoMail.messages.READ"
             ),
             "doc": (
-                "api-console.zoho.eu : creer un "
-                "client, portee ZohoMail"
+                "api-console.zoho.eu : creer "
+                "un client, portee ZohoMail"
             ),
         },
         {
@@ -87,117 +90,48 @@ class AccountRegistry:
             "name": "Google Agenda",
             "kind": "calendar",
             "auth_url": (
-                "https://accounts.google.com/o/oauth2/v2/auth"
+                "https://accounts.google.com"
+                "/o/oauth2/v2/auth"
             ),
             "scope": (
-                "https://www.googleapis.com/auth/"
-                "calendar.readonly"
+                "https://www.googleapis.com"
+                "/auth/calendar.readonly"
             ),
             "doc": (
-                "console.cloud.google.com : activer "
-                "Calendar API, reutiliser les "
-                "identifiants OAuth"
+                "console.cloud.google.com : "
+                "activer Calendar API, "
+                "reutiliser les identifiants"
             ),
         },
     )
 
-    def __init__(
-        self,
-        vault_path: str = "vault",
-    ):
+    def __init__(self):
 
-        self.vault_path = vault_path
-
-        self.path = (
-            Path(vault_path)
-        ) / self.CONFIG_NAME
-
-        self.mailbox_path = (
-            Path(vault_path) / "Mailbox"
+        self.workspace = (
+            Workspace.current()
         )
 
-        self.config = self._load()
-
-    def _load(self) -> Dict[str, Any]:
-
-        default = {
-            "clients": {},
-            "connections": {},
-        }
-
-        if not self.path.exists():
-
-            return default
-
-        try:
-
-            content = json.loads(
-                self.path.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except Exception:
-
-            return default
-
-        if isinstance(
-            content.get("clients"),
-            dict,
-        ):
-
-            default["clients"] = (
-                content["clients"]
-            )
-
-        if isinstance(
-            content.get("connections"),
-            dict,
-        ):
-
-            default["connections"] = (
-                content["connections"]
-            )
-
-        return default
-
-    def template(self) -> Dict[str, Any]:
-
-        return {
-            "clients": {
-                "gmail": {
-                    "client_id": "",
-                    "client_secret": "",
-                },
-                "outlook": {
-                    "client_id": "",
-                    "client_secret": "",
-                },
-                "zoho": {
-                    "client_id": "",
-                    "client_secret": "",
-                },
-                "googlecalendar": {
-                    "client_id": "",
-                    "client_secret": "",
-                },
+        self.config = self.workspace.read_config(
+            self.CONFIG_NAME,
+            default={
+                "clients": {},
+                "connections": {},
             },
-            "connections": {},
-        }
+        )
 
     #
     # --------------------------------------------------
-    # Etat de chaque fournisseur
+    # Etat
 
     def status(self) -> List[Dict[str, Any]]:
 
         clients = self.config.get(
             "clients",
-        )
+        ) or {}
 
         connections = self.config.get(
             "connections",
-        )
+        ) or {}
 
         rows = []
 
@@ -205,19 +139,19 @@ class AccountRegistry:
 
             entry = clients.get(
                 provider["id"],
-                {},
-            )
+            ) or {}
 
             configured = bool(
                 entry.get("client_id")
                 and entry.get("client_secret")
             )
 
+            connection = connections.get(
+                provider["id"],
+            ) or {}
+
             connected = bool(
-                connections.get(
-                    provider["id"],
-                    {},
-                ).get("token")
+                connection.get("token")
             )
 
             if connected:
@@ -227,7 +161,9 @@ class AccountRegistry:
                 state = "pret a connecter"
 
             else:
-                state = "identifiants a configurer"
+                state = (
+                    "identifiants a configurer"
+                )
 
             rows.append(
                 {
@@ -245,22 +181,67 @@ class AccountRegistry:
 
     #
     # --------------------------------------------------
-    # Depot d'un export de boite
+    # Identifiants d'application
+
+    def set_client(
+        self,
+        provider_id: str,
+        client_id: str,
+        client_secret: str,
+    ) -> bool:
+
+        valid = {
+            provider["id"]
+            for provider in self.PROVIDERS
+        }
+
+        if provider_id not in valid:
+
+            return False
+
+        clients = dict(
+            self.config.get("clients")
+            or {}
+        )
+
+        clients[provider_id] = {
+            "client_id": str(
+                client_id or ""
+            ).strip(),
+            "client_secret": str(
+                client_secret or ""
+            ).strip(),
+        }
+
+        self.config["clients"] = clients
+
+        return self._save()
+
+    def _save(self) -> bool:
+
+        return self.workspace.write_config(
+            self.CONFIG_NAME,
+            self.config,
+        )
+
+    #
+    # --------------------------------------------------
+    # Boite deposee
 
     def mailbox_status(self) -> Dict[str, Any]:
 
-        if not self.mailbox_path.exists():
+        folder = self.workspace.mailbox()
+
+        if not folder.exists():
 
             return {
-                "exists": False,
                 "files": 0,
                 "usable": False,
                 "message": (
-                    "Dossier Mailbox absent. "
-                    "L'utilisateur peut y deposer "
-                    "un export de sa boite pour "
-                    "demarrer sans aucune "
-                    "autorisation."
+                    "Aucun export depose. "
+                    "Cliquez sur Deposer un "
+                    "export pour choisir un "
+                    "fichier de messages."
                 ),
             }
 
@@ -270,36 +251,29 @@ class AccountRegistry:
             ".txt",
         )
 
-        files = []
-
-        for path in sorted(
-            self.mailbox_path.rglob("*")
-        ):
-
-            if not path.is_file():
-                continue
-
-            if path.suffix.lower() not in extensions:
-                continue
-
-            files.append(path.name)
+        names = [
+            path.name
+            for path in sorted(
+                folder.rglob("*")
+            )
+            if path.is_file()
+            and path.suffix.lower()
+            in extensions
+        ]
 
         return {
-            "exists": True,
-            "path": str(
-                self.mailbox_path
-            ),
-            "files": len(files),
-            "names": files[:20],
-            "usable": bool(files),
+            "files": len(names),
+            "names": names[:20],
+            "usable": bool(names),
             "message": (
-                f"{len(files)} fichier(s) de "
-                "messages trouve(s)."
-                if files
+                f"{len(names)} fichier(s) "
+                "de messages integre(s)."
+                if names
                 else (
                     "Aucun export depose. "
-                    "Deposez un .mbox ou des "
-                    ".eml dans vault/Mailbox."
+                    "Cliquez sur Deposer un "
+                    "export pour choisir un "
+                    "fichier de messages."
                 )
             ),
         }

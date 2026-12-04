@@ -2,7 +2,8 @@
 Tri des messages : professionnel ou prive, urgent ou non.
 
 Le moteur N'INVENTE PAS le statut d'un mail : il applique les
-regles que l'utilisateur a declarees dans vault/mail.json.
+regles que l'utilisateur a declarees dans l'interface, rangees
+dans la configuration de son espace de travail.
 
     domains_pro   : gsa88.fr, drink-eat.fr, ...
     domains_perso : gmail.com, orange.fr, ...
@@ -10,17 +11,19 @@ regles que l'utilisateur a declarees dans vault/mail.json.
     known_perso   : adresses completes toujours privees
     urgent_words  : mots qui rendent un mail urgent
 
-Sans fichier de configuration, le moteur se tait : il ne classe rien
-plutot que de se tromper. Un mail non classe est marque "inconnu".
+Sans regle, le moteur se tait : il ne classe rien plutot que de se
+tromper. Un mail non classe porte la valeur "inconnu".
 """
 
-import json
 import re
 import unicodedata
-from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
+
+from backend.core.storage.workspace import (
+    Workspace,
+)
 
 
 class MailClassifier:
@@ -50,14 +53,10 @@ class MailClassifier:
         "facture",
     )
 
-    def __init__(
-        self,
-        vault_path: str = "vault",
-    ):
+    def __init__(self):
 
-        self.path = (
-            Path(vault_path)
-            / self.CONFIG_NAME
+        self.workspace = (
+            Workspace.current()
         )
 
         self.config = self._load()
@@ -74,56 +73,50 @@ class MailClassifier:
             ),
         }
 
-        if not self.path.exists():
-
-            return default
-
-        try:
-
-            content = json.loads(
-                self.path.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except Exception:
-
-            return default
+        stored = self.workspace.read_config(
+            self.CONFIG_NAME,
+            default={},
+        )
 
         for key in default:
 
             if isinstance(
-                content.get(key),
+                stored.get(key),
                 list,
             ):
 
                 default[key] = [
                     str(value).strip().lower()
-                    for value in content[key]
+                    for value in stored[key]
                     if str(value).strip()
                 ]
 
         return default
 
-    def template(self) -> Dict[str, Any]:
+    def save(
+        self,
+        payload: Dict[str, Any],
+    ) -> bool:
 
-        return {
-            "domains_pro": [
-                "gsa88.fr",
-                "drink-eat.fr",
-            ],
-            "domains_perso": [
-                "gmail.com",
-                "orange.fr",
-            ],
-            "known_pro": [
-                "prenom.nom@fournisseur.fr",
-            ],
-            "known_perso": [],
-            "urgent_words": list(
-                self.DEFAULT_URGENT
-            ),
-        }
+        saved = self.workspace.write_config(
+            self.CONFIG_NAME,
+            {
+                key: payload.get(key, [])
+                for key in (
+                    "domains_pro",
+                    "domains_perso",
+                    "known_pro",
+                    "known_perso",
+                    "urgent_words",
+                )
+            },
+        )
+
+        if saved:
+
+            self.config = self._load()
+
+        return saved
 
     #
     # --------------------------------------------------
@@ -170,31 +163,29 @@ class MailClassifier:
         address: str,
     ) -> str:
 
-        """
-        Renvoie "pro", "perso" ou "inconnu".
-        "inconnu" quand aucune regle ne s'applique :
-        le moteur ne devine pas.
-        """
-
         mail = str(address or "").strip().lower()
 
         if not mail:
 
             return "inconnu"
 
-        if mail in self.config.get(
-            "known_pro",
-            [],
+        for token in (
+            self.config.get("known_pro")
+            or []
         ):
 
-            return "pro"
+            if token and token in mail:
 
-        if mail in self.config.get(
-            "known_perso",
-            [],
+                return "pro"
+
+        for token in (
+            self.config.get("known_perso")
+            or []
         ):
 
-            return "perso"
+            if token and token in mail:
+
+                return "perso"
 
         domain = self._domain(mail)
 
@@ -202,9 +193,9 @@ class MailClassifier:
 
             return "inconnu"
 
-        for candidate in self.config.get(
-            "domains_pro",
-            [],
+        for candidate in (
+            self.config.get("domains_pro")
+            or []
         ):
 
             if (
@@ -216,9 +207,9 @@ class MailClassifier:
 
                 return "pro"
 
-        for candidate in self.config.get(
-            "domains_perso",
-            [],
+        for candidate in (
+            self.config.get("domains_perso")
+            or []
         ):
 
             if (
@@ -246,9 +237,9 @@ class MailClassifier:
 
             return False
 
-        for word in self.config.get(
-            "urgent_words",
-            [],
+        for word in (
+            self.config.get("urgent_words")
+            or []
         ):
 
             if word and word in haystack:
@@ -262,32 +253,20 @@ class MailClassifier:
         messages: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
 
-        """
-        messages : liste de dict avec au moins
-            "from", "subject" et eventuellement "body", "date".
-
-        Renvoie la meme liste enrichie de "scope" (pro/perso/inconnu)
-        et "urgent" (booleen).
-        """
-
         result = []
 
         for message in messages or []:
 
-            scope = self.classify(
+            enriched = dict(message)
+
+            enriched["scope"] = self.classify(
                 message.get("from", "")
             )
 
-            urgent = self.is_urgent(
+            enriched["urgent"] = self.is_urgent(
                 message.get("subject", ""),
                 message.get("body", ""),
             )
-
-            enriched = dict(message)
-
-            enriched["scope"] = scope
-
-            enriched["urgent"] = urgent
 
             result.append(enriched)
 
@@ -298,13 +277,11 @@ class MailClassifier:
         messages: List[Dict[str, Any]],
     ) -> List[Dict[str, Any]]:
 
-        classified = self.classify_many(
-            messages
-        )
-
         return [
             message
-            for message in classified
+            for message in self.classify_many(
+                messages
+            )
             if message["urgent"]
             and message["scope"] != "perso"
         ]
