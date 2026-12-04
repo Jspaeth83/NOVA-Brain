@@ -2,17 +2,16 @@
 """
 Lanceur NOVA.
 
-Demarre le backend en arriere-plan, attend qu'il reponde sur
-/health, puis ouvre l'application. Si le backend ne repond pas,
-le script le dit et s'arrete au lieu de laisser une fenetre vide.
+Deux modes :
 
-CHEMIN DE L'API : l'application FastAPI est declaree dans
-"backend/api/main.py" sous le nom "app". L'ancien chemin
-"backend.main:app" n'existe pas dans ce depot.
+  python scripts/launch.py          -> backend + application Tauri
+  python scripts/launch.py --web    -> backend + interface web seule
 
-RACINE : deduite de l'emplacement du fichier, et posee dans le
-repertoire de travail ET dans PYTHONPATH, sans quoi le module
-"backend" reste introuvable.
+Le mode --web est celui du travail quotidien : il ne demande ni
+Rust ni Tauri, il ouvre simplement l'interface dans le navigateur
+sur http://localhost:5173.
+
+Le backend est arrete proprement quand on ferme l'interface.
 """
 
 import os
@@ -49,8 +48,6 @@ def project_root():
 
 def wait_for_backend(timeout=READY_TIMEOUT):
 
-    """Attend que le backend accepte les requetes."""
-
     deadline = time.time() + timeout
 
     while time.time() < deadline:
@@ -75,7 +72,18 @@ def wait_for_backend(timeout=READY_TIMEOUT):
     return False
 
 
+def frontend_installed(root):
+
+    """Le dossier frontend/node_modules existe-t-il ?"""
+
+    return os.path.isdir(
+        os.path.join(root, "frontend", "node_modules")
+    )
+
+
 def main():
+
+    web_only = "--web" in sys.argv
 
     root = project_root()
 
@@ -90,6 +98,23 @@ def main():
         if existing
         else root
     )
+
+    if not frontend_installed(root):
+
+        print(
+            "Les dependances de l'interface ne sont pas "
+            "installees."
+        )
+
+        print("Lance d'abord :")
+
+        print("  cd frontend")
+
+        print("  npm install")
+
+        print("  cd ..")
+
+        return 1
 
     print(f"Racine du projet : {root}")
 
@@ -119,9 +144,7 @@ def main():
                 f"{READY_TIMEOUT} secondes."
             )
 
-            print(
-                "Lance-le a la main pour voir l'erreur :"
-            )
+            print("Lance-le a la main pour voir l'erreur :")
 
             print(
                 "  python -m uvicorn " + ASGI_APP
@@ -134,15 +157,39 @@ def main():
 
         print("Backend pret.")
 
+        if web_only:
+
+            print(
+                "Ouverture de l'interface sur "
+                "http://localhost:5173"
+            )
+
+            return subprocess.call(
+                [
+                    "npm",
+                    "--prefix",
+                    "frontend",
+                    "run",
+                    "dev",
+                ],
+                cwd=root,
+                shell=True,
+            )
+
         print("Ouverture de l'application...")
 
-        code = subprocess.call(
-            ["npm", "run", "tauri", "dev"],
+        return subprocess.call(
+            [
+                "npm",
+                "--prefix",
+                "frontend",
+                "run",
+                "tauri",
+                "dev",
+            ],
             cwd=root,
             shell=True,
         )
-
-        return code
 
     finally:
 
