@@ -1,26 +1,21 @@
 """
 Veille metier : signaux de marche croises avec les donnees NOVA.
 
-Principe :
+Les flux se declare dans la configuration de l'espace de travail
+(config/veille.json), pas dans un dossier que l'utilisateur devrait
+connaitre. Chaque fournisseur du portefeuille devient un mot-cle de
+veille automatiquement.
 
-    1. on lit les flux RSS declares dans vault/veille.json ;
-    2. on retient les articles qui portent un mot-cle metier ;
-    3. on croise chaque article avec les fournisseurs, maisons et
-       clients reellement presents dans la memoire ;
-    4. quand un article concerne une marque que l'utilisateur
-       represente, le signal remonte en priorite.
-
-Gratuit, sans cle API. Aucune donnee n'est inventee : un flux qui
-ne repond pas est trace, et un article reste tel que sa source le
-publie.
+Gratuit, sans cle API.
 """
 
-import json
-from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
 
+from backend.core.storage.workspace import (
+    Workspace,
+)
 from backend.intelligence.feed_reader import (
     FeedReader,
 )
@@ -36,120 +31,167 @@ class MarketWatch:
 
     MAX_WORKERS = 6
 
-    DEFAULT_CONFIG = {
-        "sources": [
-            {
-                "name": "LSA Conso",
-                "url": (
-                    "https://www.lsa-conso.fr"
-                    "/arc/outboundfeeds/rss/"
-                ),
-                "category": "grande distribution",
-            },
-            {
-                "name": "Vitisphere",
-                "url": "https://www.vitisphere.com/rss",
-                "category": "vin",
-            },
-        ],
-        "keywords": [
-            "energisante",
-            "energy drink",
-            "monster",
-            "red bull",
-            "gin",
-            "cremant",
-            "effervescent",
-            "spiritueux",
-            "grande distribution",
-            "gms",
-            "rayon",
-            "lancement",
-            "nouveaute",
-            "hausse",
-            "recul",
-            "tendance",
-            "prix",
-            "promotion",
-            "referencement",
-        ],
-    }
+    DEFAULT_SOURCES = (
+        {
+            "name": "LSA Conso",
+            "url": (
+                "https://www.lsa-conso.fr"
+                "/arc/outboundfeeds/rss/"
+            ),
+            "category": "grande distribution",
+        },
+        {
+            "name": "Vitisphere",
+            "url": "https://www.vitisphere.com/rss",
+            "category": "vin",
+        },
+    )
 
-    def __init__(
-        self,
-        vault_path: str = "vault",
-    ):
+    DEFAULT_KEYWORDS = (
+        "energisante",
+        "energy drink",
+        "monster",
+        "red bull",
+        "gin",
+        "cremant",
+        "effervescent",
+        "spiritueux",
+        "grande distribution",
+        "gms",
+        "rayon",
+        "lancement",
+        "nouveaute",
+        "hausse",
+        "recul",
+        "tendance",
+        "prix",
+        "promotion",
+        "referencement",
+    )
 
-        self.vault_path = vault_path
+    def __init__(self):
 
-        self.path = (
-            Path(vault_path)
-            / self.CONFIG_NAME
+        self.workspace = (
+            Workspace.current()
         )
 
         self.reader = FeedReader()
 
         self.config = self._load_config()
 
-    #
-    # --------------------------------------------------
-    # Configuration
-
     def _load_config(self) -> Dict[str, Any]:
 
-        if not self.path.exists():
+        stored = self.workspace.read_config(
+            self.CONFIG_NAME,
+            default={},
+        )
 
-            return dict(self.DEFAULT_CONFIG)
+        config = {
+            "sources": list(
+                self.DEFAULT_SOURCES
+            ),
+            "keywords": list(
+                self.DEFAULT_KEYWORDS
+            ),
+            "max_signals": self.MAX_SIGNALS,
+        }
 
-        try:
-
-            content = json.loads(
-                self.path.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except Exception:
-
-            return dict(self.DEFAULT_CONFIG)
-
-        config = dict(self.DEFAULT_CONFIG)
-
-        if isinstance(content.get("sources"), list):
+        if isinstance(
+            stored.get("sources"),
+            list,
+        ):
 
             config["sources"] = [
                 entry
-                for entry in content["sources"]
+                for entry in stored["sources"]
                 if isinstance(entry, dict)
                 and entry.get("url")
             ]
 
-        if isinstance(content.get("keywords"), list):
+        if isinstance(
+            stored.get("keywords"),
+            list,
+        ):
 
             config["keywords"] = [
                 str(word).lower()
-                for word in content["keywords"]
+                for word in stored["keywords"]
                 if str(word).strip()
             ]
 
         if isinstance(
-            content.get("max_signals"),
+            stored.get("max_signals"),
             int,
         ):
 
             config["max_signals"] = (
-                content["max_signals"]
+                stored["max_signals"]
             )
 
         return config
 
-    def template(self) -> Dict[str, Any]:
+    def save_config(
+        self,
+        sources=None,
+        keywords=None,
+    ) -> bool:
 
-        return dict(self.DEFAULT_CONFIG)
+        payload: Dict[str, Any] = {
+            "sources": self.config.get(
+                "sources",
+                [],
+            ),
+            "keywords": self.config.get(
+                "keywords",
+                [],
+            ),
+            "max_signals": self.config.get(
+                "max_signals",
+                self.MAX_SIGNALS,
+            ),
+        }
+
+        if isinstance(sources, list):
+
+            payload["sources"] = [
+                entry
+                for entry in sources
+                if isinstance(entry, dict)
+                and entry.get("url")
+            ]
+
+        if isinstance(keywords, list):
+
+            payload["keywords"] = [
+                str(word).strip()
+                for word in keywords
+                if str(word).strip()
+            ]
+
+        saved = self.workspace.write_config(
+            self.CONFIG_NAME,
+            payload,
+        )
+
+        if saved:
+
+            self.config = self._load_config()
+
+        return saved
 
     #
     # --------------------------------------------------
     # Filtrage
+
+    def _haystack(
+        self,
+        article: Dict[str, Any],
+    ) -> str:
+
+        return (
+            f"{article.get('title', '')} "
+            f"{article.get('summary', '')}"
+        ).lower()
 
     def _matches(
         self,
@@ -157,12 +199,10 @@ class MarketWatch:
         keywords: List[str],
     ) -> List[str]:
 
-        haystack = (
-            f"{article.get('title', '')} "
-            f"{article.get('summary', '')}"
-        ).lower()
+        haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         return [
@@ -177,12 +217,10 @@ class MarketWatch:
         names: List[str],
     ) -> List[str]:
 
-        haystack = (
-            f"{article.get('title', '')} "
-            f"{article.get('summary', '')}"
-        ).lower()
+        haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         found = []
@@ -221,6 +259,19 @@ class MarketWatch:
             )
         ]
 
+        #
+        # Les fournisseurs representes enrichissent la veille :
+        # leurs noms deviennent des mots-cles surveilles.
+        #
+
+        for supplier in suppliers or []:
+
+            name = str(supplier).strip().lower()
+
+            if len(name) >= 4 and name not in keywords:
+
+                keywords.append(name)
+
         suppliers = suppliers or []
 
         houses = houses or []
@@ -235,11 +286,6 @@ class MarketWatch:
             )
             if entry.get("url")
         ]
-
-        #
-        # Les flux sont lus EN PARALLELE : un site lent ne doit pas
-        # bloquer toute la veille.
-        #
 
         results: Dict[
             str,
@@ -256,11 +302,7 @@ class MarketWatch:
                 source["url"]
             )
 
-            return (
-                source,
-                articles,
-                reader.errors,
-            )
+            return source, articles, reader.errors
 
         with ThreadPoolExecutor(
             max_workers=self.MAX_WORKERS
@@ -274,9 +316,7 @@ class MarketWatch:
                     source["name"]
                 ] = articles
 
-                errors.extend(
-                    found_errors
-                )
+                errors.extend(found_errors)
 
         signals: List[
             Dict[str, Any]
@@ -332,15 +372,9 @@ class MarketWatch:
 
                 signals.append(
                     {
-                        "title": article[
-                            "title"
-                        ],
-                        "link": article[
-                            "link"
-                        ],
-                        "date": article[
-                            "date"
-                        ],
+                        "title": article["title"],
+                        "link": article["link"],
+                        "date": article["date"],
                         "summary": article[
                             "summary"
                         ],
@@ -371,14 +405,14 @@ class MarketWatch:
             reverse=True,
         )
 
-        limit = int(
-            self.config.get(
-                "max_signals",
-                self.MAX_SIGNALS,
+        kept = signals[
+            : int(
+                self.config.get(
+                    "max_signals",
+                    self.MAX_SIGNALS,
+                )
             )
-        )
-
-        kept = signals[:limit]
+        ]
 
         for index, signal in enumerate(
             kept,
@@ -403,11 +437,10 @@ class MarketWatch:
             "keywords": keywords,
             "note": (
                 "Veille sur flux RSS publics, "
-                "sans cle API. Les articles "
-                "sont restitues tels que "
-                "leurs sources les publient : "
-                "NOVA n'interprete pas un "
-                "signal, il le rapproche de "
-                "vos fournisseurs et clients."
+                "sans cle API. Les articles sont "
+                "restitues tels que leurs sources "
+                "les publient : NOVA n'interprete "
+                "pas un signal, il le rapproche "
+                "de vos fournisseurs et clients."
             ),
         }

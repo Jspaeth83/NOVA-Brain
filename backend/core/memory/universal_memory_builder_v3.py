@@ -42,6 +42,10 @@ from backend.core.memory.universal_document_reader import (
     UniversalDocumentReader,
 )
 
+from backend.core.storage.workspace import (
+    Workspace,
+)
+
 from backend.storage.documents.document_intelligence_engine import (
     DocumentIntelligenceEngine,
 )
@@ -56,10 +60,22 @@ class UniversalMemoryBuilderV3:
 
     def __init__(
         self,
-        vault_path: str,
+        vault_path: str = "",
     ):
 
-        self.vault_path = vault_path
+        #
+        # Le dossier des donnees vient de l'espace de travail :
+        # l'utilisateur n'a aucun chemin a fournir.
+        #
+
+        self.workspace = Workspace.current()
+
+        self.vault_path = (
+            vault_path
+            or str(
+                self.workspace.documents()
+            )
+        )
 
         self.document_engine = (
             DocumentIntelligenceEngine()
@@ -89,12 +105,6 @@ class UniversalMemoryBuilderV3:
             BusinessFactOpportunityEngine()
         )
 
-        #
-        # UN SEUL registre, partage avec le lecteur : deux
-        # registres separes provoquaient deux passes de
-        # rapprochement et un comptage incoherent.
-        #
-
         self.registry = EntityRegistry()
 
         self.reader = UniversalDocumentReader(
@@ -117,7 +127,9 @@ class UniversalMemoryBuilderV3:
 
         self.reference_sheet = ""
 
-        self.portfolio = Portfolio(vault_path)
+        self.portfolio = Portfolio(
+            str(self.workspace.root())
+        )
 
     #
     # --------------------------------------------------
@@ -188,12 +200,6 @@ class UniversalMemoryBuilderV3:
             )
             if name
         }
-
-        #
-        # Les ventes font foi : ce sont elles qui portent les noms
-        # rapproches. On y ajoute ce que les documents non
-        # tabulaires avaient apporte.
-        #
 
         for sale in memory.sales:
 
@@ -339,27 +345,14 @@ class UniversalMemoryBuilderV3:
             )
         )
 
-        #
-        # Lecture de tous les formats, avec rapprochement des
-        # lieux au passage (registre partage).
-        #
-
         self._read_documents(
             memory,
             documents,
         )
 
-        #
-        # Listes reconstruites depuis les ventes rapprochees.
-        #
-
         self._rebuild_referentials(
             memory
         )
-
-        #
-        # Business facts
-        #
 
         memory = (
             self.business_fact_engine.process(
