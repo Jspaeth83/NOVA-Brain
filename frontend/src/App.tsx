@@ -12,6 +12,7 @@ import {
 } from "./services/actionsService";
 
 import DashboardView from "./views/DashboardView";
+import BriefingView from "./views/BriefingView";
 import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
@@ -102,6 +103,12 @@ function App() {
 
         <nav className="space-y-2">
           <SidebarItem
+            label="Briefing"
+            active={view === "briefing"}
+            onClick={() => setView("briefing")}
+          />
+
+          <SidebarItem
             label="Centre de Decision"
             active={view === "dashboard"}
             onClick={() => setView("dashboard")}
@@ -183,6 +190,10 @@ function App() {
       </aside>
 
       <main className="flex-1 overflow-y-auto bg-gradient-to-br from-zinc-100 via-slate-100 to-zinc-200 p-8">
+        {view === "briefing" && (
+          <BriefingView key={reloadKey} />
+        )}
+
         {view === "dashboard" && (
           <DashboardView onRefresh={reloadViews} />
         )}
