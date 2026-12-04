@@ -13,6 +13,7 @@ import {
 
 import DashboardView from "./views/DashboardView";
 import BriefingView from "./views/BriefingView";
+import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
@@ -155,6 +156,12 @@ function App() {
             active={view === "suppliers"}
             onClick={() => setView("suppliers")}
           />
+
+          <SidebarItem
+            label="Comptes"
+            active={view === "accounts"}
+            onClick={() => setView("accounts")}
+          />
         </nav>
 
         <div className="mt-auto pt-8 space-y-3">
@@ -227,6 +234,10 @@ function App() {
 
         {view === "suppliers" && (
           <SuppliersView key={reloadKey} />
+        )}
+
+        {view === "accounts" && (
+          <AccountsView key={reloadKey} />
         )}
       </main>
     </div>
