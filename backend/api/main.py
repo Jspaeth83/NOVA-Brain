@@ -33,6 +33,10 @@ from backend.api.routes.commissions import (
     router as commissions_router,
 )
 
+from backend.api.routes.watch import (
+    router as watch_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -43,7 +47,7 @@ from backend.core.brain.decision_engine import (
 
 app = FastAPI(
     title="NOVA Brain",
-    version="2.19.0",
+    version="2.20.0",
     description=(
         "Directeur commercial IA : "
         "documents -> connaissances -> "
@@ -81,6 +85,7 @@ app.include_router(sales_router)
 app.include_router(actions_router)
 app.include_router(diagnostics_router)
 app.include_router(commissions_router)
+app.include_router(watch_router)
 
 memory = BusinessMemory()
 
@@ -93,7 +98,7 @@ def root():
     return {
         "application": "NOVA Brain",
         "status": "online",
-        "version": "2.19.0",
+        "version": "2.20.0",
     }
 
 
