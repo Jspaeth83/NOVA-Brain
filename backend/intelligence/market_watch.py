@@ -11,8 +11,8 @@ Principe :
        represente, le signal remonte en priorite.
 
 Gratuit, sans cle API. Aucune donnee n'est inventee : un flux qui
-ne repond pas est trace, et un article n'est jamais presente comme
-un fait plus precis que ce que sa source dit.
+ne repond pas est trace, et un article reste tel que sa source le
+publie.
 """
 
 import json
@@ -34,34 +34,22 @@ class MarketWatch:
 
     MAX_SIGNALS = 25
 
+    MAX_WORKERS = 6
+
     DEFAULT_CONFIG = {
         "sources": [
             {
-                "name": "Rayon Boissons",
-                "url": "https://www.rayon-boissons.com/rss",
-                "category": "boissons",
-            },
-            {
                 "name": "LSA Conso",
-                "url": "https://www.lsa-conso.fr/rss.xml",
-                "category": "distribution",
-            },
-            {
-                "name": "Vitisphère",
-                "url": "https://www.vitisphere.com/rss",
-                "category": "vin",
-            },
-            {
-                "name": "Vins de Bourgogne",
-                "url": "https://www.vins-bourgogne.fr/rss",
-                "category": "vin",
-            },
-            {
-                "name": "Jebosseengrandedistribution",
                 "url": (
-                    "https://www.jebosseengrandedistribution.fr/feed"
+                    "https://www.lsa-conso.fr"
+                    "/arc/outboundfeeds/rss/"
                 ),
                 "category": "grande distribution",
+            },
+            {
+                "name": "Vitisphere",
+                "url": "https://www.vitisphere.com/rss",
+                "category": "vin",
             },
         ],
         "keywords": [
@@ -72,7 +60,6 @@ class MarketWatch:
             "gin",
             "cremant",
             "effervescent",
-            "biere",
             "spiritueux",
             "grande distribution",
             "gms",
@@ -111,6 +98,7 @@ class MarketWatch:
     def _load_config(self) -> Dict[str, Any]:
 
         if not self.path.exists():
+
             return dict(self.DEFAULT_CONFIG)
 
         try:
@@ -177,15 +165,11 @@ class MarketWatch:
         if not haystack.strip():
             return []
 
-        found = []
-
-        for word in keywords:
-
-            if word and word in haystack:
-
-                found.append(word)
-
-        return found
+        return [
+            word
+            for word in keywords
+            if word and word in haystack
+        ]
 
     def _mentions(
         self,
@@ -225,6 +209,10 @@ class MarketWatch:
         clients: List[str] = None,
     ) -> Dict[str, Any]:
 
+        from concurrent.futures import (
+            ThreadPoolExecutor,
+        )
+
         keywords = [
             str(word).lower()
             for word in self.config.get(
@@ -239,7 +227,56 @@ class MarketWatch:
 
         clients = clients or []
 
-        self.reader.errors = []
+        sources = [
+            entry
+            for entry in self.config.get(
+                "sources",
+                [],
+            )
+            if entry.get("url")
+        ]
+
+        #
+        # Les flux sont lus EN PARALLELE : un site lent ne doit pas
+        # bloquer toute la veille.
+        #
+
+        results: Dict[
+            str,
+            List[Dict[str, Any]],
+        ] = {}
+
+        errors: List[str] = []
+
+        def read(source):
+
+            reader = FeedReader()
+
+            articles = reader.fetch(
+                source["url"]
+            )
+
+            return (
+                source,
+                articles,
+                reader.errors,
+            )
+
+        with ThreadPoolExecutor(
+            max_workers=self.MAX_WORKERS
+        ) as pool:
+
+            for source, articles, found_errors in (
+                pool.map(read, sources)
+            ):
+
+                results[
+                    source["name"]
+                ] = articles
+
+                errors.extend(
+                    found_errors
+                )
 
         signals: List[
             Dict[str, Any]
@@ -249,22 +286,14 @@ class MarketWatch:
 
         failed = []
 
-        for source in self.config.get(
-            "sources",
-            [],
-        ):
-
-            url = source.get("url", "")
+        for source in sources:
 
             name = source.get(
                 "name",
-                url,
+                source["url"],
             )
 
-            if not url:
-                continue
-
-            articles = self.reader.fetch(url)
+            articles = results.get(name)
 
             if not articles:
 
@@ -370,9 +399,7 @@ class MarketWatch:
             ),
             "sources_tested": tested,
             "sources_failed": failed,
-            "errors": list(
-                self.reader.errors
-            ),
+            "errors": errors,
             "keywords": keywords,
             "note": (
                 "Veille sur flux RSS publics, "

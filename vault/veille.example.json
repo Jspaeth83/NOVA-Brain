@@ -1,14 +1,9 @@
 {
     "sources": [
         {
-            "name": "Rayon Boissons",
-            "url": "https://www.rayon-boissons.com/rss",
-            "category": "boissons"
-        },
-        {
             "name": "LSA Conso",
-            "url": "https://www.lsa-conso.fr/rss.xml",
-            "category": "distribution"
+            "url": "https://www.lsa-conso.fr/arc/outboundfeeds/rss/",
+            "category": "grande distribution"
         },
         {
             "name": "Vitisphere",
@@ -16,18 +11,33 @@
             "category": "vin"
         },
         {
-            "name": "Vins de Bourgogne",
-            "url": "https://www.vins-bourgogne.fr/rss",
+            "name": "La Revue du Vin de France",
+            "url": "https://www.larvf.com/rss",
             "category": "vin"
         },
         {
-            "name": "Jebosseengrandedistribution",
-            "url": "https://www.jebosseengrandedistribution.fr/feed",
-            "category": "grande distribution"
+            "name": "Vinetur",
+            "url": "https://www.vinetur.com/fr/rss",
+            "category": "vin"
         },
         {
             "name": "Reussir Vigne",
-            "url": "https://www.reussir.fr/rss",
+            "url": "https://www.reussir.fr/rss/vigne",
+            "category": "vin"
+        },
+        {
+            "name": "Process Alimentaire",
+            "url": "https://www.processalimentaire.com/rss",
+            "category": "agroalimentaire"
+        },
+        {
+            "name": "Rayon Boissons",
+            "url": "https://www.rayon-boissons.com/feed",
+            "category": "boissons"
+        },
+        {
+            "name": "Vins de Bourgogne",
+            "url": "https://www.vins-bourgogne.fr/feed",
             "category": "vin"
         }
     ],
