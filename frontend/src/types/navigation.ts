@@ -1,5 +1,6 @@
 export type NavigationView =
   | "dashboard"
+  | "briefing"
   | "actions"
   | "analysis"
   | "watch"
