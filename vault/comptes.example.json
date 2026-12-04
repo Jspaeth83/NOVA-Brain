@@ -1,0 +1,21 @@
+{
+    "clients": {
+        "gmail": {
+            "client_id": "",
+            "client_secret": ""
+        },
+        "outlook": {
+            "client_id": "",
+            "client_secret": ""
+        },
+        "zoho": {
+            "client_id": "",
+            "client_secret": ""
+        },
+        "googlecalendar": {
+            "client_id": "",
+            "client_secret": ""
+        }
+    },
+    "connections": {}
+}

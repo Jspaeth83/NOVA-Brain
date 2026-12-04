@@ -5,8 +5,9 @@ Sert l'assistant vocal de l'interface : une phrase courte, construite
 sur les donnees reelles, que le navigateur lit a voix haute avec sa
 propre synthese (gratuite, aucune cle).
 
-Le calendrier et la messagerie sont optionnels : s'ils ne sont pas
-connectes, le briefing reste juste et les omet.
+La boite mail deposee dans vault/Mailbox est lue si elle existe :
+les urgences professionnelles entrent alors dans la phrase. Sans
+boite deposee, le briefing reste juste et les omet.
 """
 
 from fastapi import APIRouter
@@ -16,6 +17,12 @@ from backend.core.brain.action_planner import (
 )
 from backend.core.briefing.briefing_builder import (
     BriefingBuilder,
+)
+from backend.core.briefing.mail_classifier import (
+    MailClassifier,
+)
+from backend.core.briefing.mailbox_reader import (
+    MailboxReader,
 )
 from backend.core.memory.universal_memory_builder_v3 import (
     UniversalMemoryBuilderV3,
@@ -57,6 +64,61 @@ def get_briefing():
         supplier_shares=shares,
     )
 
+    #
+    # Urgences issues de la boite deposee, si elle existe.
+    #
+
+    urgent = []
+
+    mailbox_note = ""
+
+    try:
+
+        messages = MailboxReader(
+            VAULT_PATH
+        ).read()
+
+        if messages:
+
+            classified = MailClassifier(
+                VAULT_PATH
+            ).classify_many(messages)
+
+            urgent = [
+                {
+                    "subject": message.get(
+                        "subject",
+                        "",
+                    ),
+                    "from": message.get(
+                        "from",
+                        "",
+                    ),
+                    "date": message.get(
+                        "date",
+                        "",
+                    ),
+                }
+                for message in classified
+                if message["urgent"]
+                and message["scope"] != "perso"
+            ]
+
+            if not urgent:
+
+                mailbox_note = (
+                    f"{len(messages)} message(s) "
+                    "lus, aucune urgence "
+                    "professionnelle."
+                )
+
+    except Exception as error:
+
+        mailbox_note = (
+            "Boite non lue : "
+            f"{type(error).__name__}"
+        )
+
     commissions = {
         "total_settled": getattr(
             builder,
@@ -74,9 +136,14 @@ def get_briefing():
         ),
     }
 
-    return BriefingBuilder().build(
+    result = BriefingBuilder().build(
         memory=memory,
         detection=detection,
         plan=plan,
+        urgent_mails=urgent,
         commissions=commissions,
     )
+
+    result["mailbox_note"] = mailbox_note
+
+    return result
