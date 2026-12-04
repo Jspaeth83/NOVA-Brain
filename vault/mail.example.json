@@ -1,0 +1,46 @@
+{
+    "domains_pro": [
+        "gsa88.fr",
+        "drink-eat.fr",
+        "nova-by-horcher.fr"
+    ],
+    "domains_perso": [
+        "gmail.com",
+        "orange.fr",
+        "free.fr"
+    ],
+    "known_pro": [],
+    "known_perso": [],
+    "urgent_words": [
+        "urgent",
+        "urgence",
+        "des maintenant",
+        "au plus vite",
+        "avant ce soir",
+        "relance",
+        "impaye",
+        "echeance",
+        "deadline",
+        "rupture",
+        "penurie",
+        "erreur",
+        "probleme",
+        "annulation",
+        "confirmer",
+        "validation",
+        "signature",
+        "facture"
+    ],
+    "private_words": [
+        "anniversaire",
+        "famille",
+        "perso",
+        "prive",
+        "medecin",
+        "docteur",
+        "ecole",
+        "vacances",
+        "sport",
+        "cinema"
+    ]
+}
