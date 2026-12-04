@@ -4,6 +4,10 @@ Routes /actions : le plan d'action commercial.
 C'est la reponse a "Que dois-je faire aujourd'hui ?" :
 les detections reelles du moteur sont converties en actions
 datees, priorisees et argumentees.
+
+Le planificateur recoit la table de dependance complete : c'est
+elle qui lui permet de nommer des fournisseurs alternatifs
+concrets au lieu de dire "chercher un autre fournisseur".
 """
 
 from fastapi import APIRouter
@@ -38,22 +42,61 @@ def _detect(vault_path: str = VAULT_PATH):
     return builder, memory, detection
 
 
+def _plan(builder, detection):
+
+    """
+    Construit le plan avec tous les elements dont le planificateur
+    a besoin pour proposer des gestes concrets.
+    """
+
+    dependency = detection.get(
+        "supplier_dependency",
+        [],
+    )
+
+    shares = {
+        row["supplier"]: row.get(".share", 0.0)
+        for row in dependency
+    }
+
+    return ActionPlanner().build(
+        detection["opportunities"],
+        detection["risks"],
+        portfolio=builder.portfolio,
+        supplier_shares=shares,
+        dependency_table=dependency,
+    )
+
+
 @router.get("/actions")
 def get_actions():
 
     builder, memory, detection = _detect()
 
-    plan = ActionPlanner().build(
-        detection["opportunities"],
-        detection["risks"],
-        portfolio=builder.portfolio,
-    )
+    plan = _plan(builder, detection)
 
     plan["reference_period"] = detection[
         "reference_period"
     ]
 
     plan["has_dates"] = detection["has_dates"]
+
+    plan["timeline_axis"] = detection.get(
+        "timeline_axis",
+        "date de commande",
+    )
+
+    plan["arbitrated"] = detection.get(
+        "arbitrated",
+        [],
+    )
+
+    plan["suppliers_without_history"] = (
+        detection.get(
+            "suppliers_without_history",
+            [],
+        )
+    )
 
     plan["aliases_declared"] = (
         builder.aliases_declared
@@ -77,11 +120,7 @@ def get_week_actions():
 
     builder, memory, detection = _detect()
 
-    plan = ActionPlanner().build(
-        detection["opportunities"],
-        detection["risks"],
-        portfolio=builder.portfolio,
-    )
+    plan = _plan(builder, detection)
 
     return plan["week"]
 
