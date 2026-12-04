@@ -14,6 +14,7 @@ import {
 import DashboardView from "./views/DashboardView";
 import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
+import WatchView from "./views/WatchView";
 import KnowledgeView from "./views/KnowledgeView";
 import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
@@ -113,6 +114,12 @@ function App() {
           />
 
           <SidebarItem
+            label="Veille"
+            active={view === "watch"}
+            onClick={() => setView("watch")}
+          />
+
+          <SidebarItem
             label="Analyse"
             active={view === "analysis"}
             onClick={() => setView("analysis")}
@@ -182,6 +189,10 @@ function App() {
 
         {view === "actions" && (
           <ActionsView key={reloadKey} />
+        )}
+
+        {view === "watch" && (
+          <WatchView key={reloadKey} />
         )}
 
         {view === "analysis" && (
