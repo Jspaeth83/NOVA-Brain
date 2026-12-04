@@ -3,18 +3,22 @@ Detection d'opportunites et de risques commerciaux reels.
 
 AXE TEMPOREL : la DATE DE COMMANDE uniquement.
 
-Pourquoi c'est capital : dans un suivi ou les commandes impayees
-sont deplacees d'un mois sur l'autre, la colonne "Mois" indique
-QUAND la ligne a ete pointee, pas quand la vente a eu lieu. La
-date de commande, elle, ne bouge jamais.
+Dans un suivi ou les commandes impayees sont decalees d'un mois sur
+l'autre, la colonne "Mois" indique quand la ligne a ete pointee.
+Un fournisseur peut donc afficher +188 % sur cet axe alors que ses
+ventes ont en realite chute de 97 %. Toutes les analyses de
+tendance portent donc sur la date de commande, jamais sur le
+mois de pointage.
 
-Sur un fichier reel, les deux axes divergent jusqu'a 61 000 EUR
-sur un meme mois : une analyse batie sur le mois de pointage
-donne des conclusions inverses de la realite.
+REcul MINIMUM : une tendance ne s'affirme pas sur deux points.
+Un fournisseur doit avoir au moins 6 mois d'historique, sinon
+aucune croissance n'est annoncee pour lui : le moteur se tait
+plutot que d'inventer une direction.
 
-Le champ "period" est donc le mois de la date de commande. Le
-champ "tracking_period" conserve le mois de pointage, utile au
-suivi de reglement et jamais aux analyses commerciales.
+ARBITRAGE : une meme detection ne doit pas produire deux conseils
+contradictoires. Chaque opportunite et chaque risque porte une
+"counter_key" ; quand deux entrees partagent la meme cle et que
+l'une est un risque, le risque l'emporte.
 """
 
 from collections import defaultdict
@@ -34,6 +38,12 @@ class OpportunityDetector:
     INACTIVE_MONTHS = 3
 
     GROWTH_THRESHOLD = 20.0
+
+    #
+    # Un trend n'est affirme qu'avec assez de recul.
+    #
+
+    MIN_MONTHS_FOR_TREND = 6
 
     def detect(
         self,
@@ -118,13 +128,6 @@ class OpportunityDetector:
             )
 
             opportunities.extend(
-                self._single_client_suppliers(
-                    clients_by_supplier,
-                    revenue_by_supplier,
-                )
-            )
-
-            opportunities.extend(
                 self._mono_supplier_clients(
                     suppliers_by_client,
                     revenue_by_client,
@@ -161,13 +164,27 @@ class OpportunityDetector:
                 timeline["inactive"]
             )
 
+        #
+        # ARBITRAGE : quand une opportunite et un risque portent la
+        # meme contre-cle, le risque l'emporte. On ne dit pas a
+        # l'utilisateur de developper et de reduire le meme
+        # fournisseur dans le meme plan.
+        #
+
+        arbitrage = self._arbitrate(
+            opportunities,
+            risks,
+        )
+
         return {
-            "opportunities": opportunities,
-            "risks": risks,
-            "revenue": round(
-                total_revenue,
-                2,
-            ),
+            "opportunities": arbitrage[
+                "opportunities"
+            ],
+            "risks": arbitrage["risks"],
+            "arbitrated": arbitrage[
+                "removed"
+            ],
+            "revenue": round(total_revenue, 2),
             "commission": round(
                 total_commission,
                 2,
@@ -199,6 +216,80 @@ class OpportunityDetector:
             "timeline_axis": (
                 "date de commande"
             ),
+            "suppliers_without_history": (
+                timeline[
+                    "without_history"
+                ]
+                if timeline
+                else []
+            ),
+        }
+
+    #
+    # --------------------------------------------------
+    # Arbitrage
+
+    def _arbitrate(
+        self,
+        opportunities,
+        risks,
+    ) -> Dict[str, Any]:
+
+        risk_keys = {
+            item.get("counter_key")
+            for item in risks
+            if item.get("counter_key")
+        }
+
+        kept_opportunities = []
+
+        removed = []
+
+        for item in opportunities:
+
+            key = item.get("counter_key")
+
+            if key and key in risk_keys:
+
+                removed.append(
+                    {
+                        "type": item.get("type"),
+                        "title": item.get(
+                            "title"
+                        ),
+                        "reason": (
+                            "contredit par un risque "
+                            "sur le meme sujet"
+                        ),
+                    }
+                )
+
+                continue
+
+            kept_opportunities.append(item)
+
+        for item in risks:
+
+            if item.get("counter_key") in (
+                risk_keys
+            ):
+
+                counterparts = [
+                    other
+                    for other in removed
+                    if other.get("type")
+                ]
+
+                if counterparts and not item.get(
+                    "opposed_to"
+                ):
+
+                    item["opposed_to"] = True
+
+        return {
+            "opportunities": kept_opportunities,
+            "risks": risks,
+            "removed": removed,
         }
 
     #
@@ -217,6 +308,7 @@ class OpportunityDetector:
         )
 
         if period:
+
             return period
 
         return getattr(
@@ -225,38 +317,44 @@ class OpportunityDetector:
             "",
         )
 
+    def _key(
+        self,
+        period: str,
+    ):
+
+        try:
+
+            return (
+                int(period[0:4]),
+                int(period[5:7]),
+            )
+
+        except (
+            ValueError,
+            IndexError,
+        ):
+
+            return None
+
     def _timeline_analysis(
         self,
         sales,
     ):
 
-        periods = [
-            self._sale_period(sale)
-            for sale in sales
-            if self._sale_period(sale)
-        ]
-
-        if not periods:
-            return None
-
-        try:
-
-            keys = sorted(
-                {
-                    (
-                        int(period[0:4]),
-                        int(period[5:7]),
-                    )
-                    for period in periods
-                    if len(period) >= 7
-                }
-            )
-
-        except ValueError:
-
-            return None
+        keys = sorted(
+            {
+                self._key(
+                    self._sale_period(sale)
+                )
+                for sale in sales
+                if self._key(
+                    self._sale_period(sale)
+                )
+            }
+        )
 
         if len(keys) < 2:
+
             return None
 
         reference = keys[-1]
@@ -277,23 +375,11 @@ class OpportunityDetector:
 
         for sale in sales:
 
-            period = self._sale_period(sale)
+            key = self._key(
+                self._sale_period(sale)
+            )
 
-            if (
-                not period
-                or len(period) < 7
-            ):
-                continue
-
-            try:
-
-                key = (
-                    int(period[0:4]),
-                    int(period[5:7]),
-                )
-
-            except ValueError:
-
+            if key is None:
                 continue
 
             if sale.supplier:
@@ -308,19 +394,38 @@ class OpportunityDetector:
 
         growth = []
 
+        without_history = []
+
         for supplier, months in (
             by_supplier.items()
         ):
 
-            growth.extend(
-                self._supplier_growth(
-                    supplier,
-                    months,
-                    reference,
-                    reference_index,
-                    month_index,
+            #
+            # Recul insuffisant : aucune tendance annoncee.
+            #
+
+            if len(months) < self.MIN_MONTHS_FOR_TREND:
+
+                without_history.append(
+                    {
+                        "supplier": supplier,
+                        "months": len(months),
+                    }
                 )
+
+                continue
+
+            found = self._supplier_trend(
+                supplier,
+                months,
+                reference,
+                reference_index,
+                month_index,
             )
+
+            if found:
+
+                growth.append(found)
 
         inactive = []
 
@@ -358,13 +463,17 @@ class OpportunityDetector:
                         f"{client}"
                     ),
                     "detail": (
-                        "Aucune commande depuis "
-                        f"{gap} mois (date de "
-                        "commande). CA total : "
+                        "Aucune commande "
+                        f"depuis {gap} mois "
+                        "(date de commande). "
+                        f"CA total : "
                         f"{annual:,.2f} EUR."
                     ),
                     "client": client,
-                    "revenue": round(annual, 2),
+                    "revenue": round(
+                        annual,
+                        2,
+                    ),
                     "share": (
                         round(
                             annual
@@ -376,6 +485,9 @@ class OpportunityDetector:
                         else 0.0
                     ),
                     "months_inactive": gap,
+                    "counter_key": (
+                        f"client:{client}"
+                    ),
                 }
             )
 
@@ -389,27 +501,40 @@ class OpportunityDetector:
 
         return {
             "reference": (
-                f"{reference[0]}-{reference[1]:02d}"
+                f"{reference[0]}-"
+                f"{reference[1]:02d}"
             ),
             "growth": growth,
             "inactive": inactive[:10],
+            "without_history": (
+                without_history
+            ),
         }
 
-    def _supplier_growth(
+    def _supplier_trend(
         self,
         supplier: str,
         months,
         reference: tuple,
         reference_index: int,
         month_index,
-    ) -> List[Dict[str, Any]]:
+    ) -> Dict[str, Any] | None:
+
+        """
+        Compare le dernier mois a la moyenne des trois precedents.
+        Ne parle que si le dernier mois est significatif : un mois
+        presque vide ne fonde aucune conclusion.
+        """
 
         current = months.get(reference, 0.0)
 
         if current <= 0:
-            return []
+
+            return None
 
         previous_total = 0.0
+
+        previous_months = 0
 
         for key, value in months.items():
 
@@ -419,14 +544,28 @@ class OpportunityDetector:
             )
 
             if 1 <= gap <= 3:
+
                 previous_total += value
 
-        if previous_total <= 0:
-            return []
+                previous_months += 1
+
+        if previous_months == 0 or previous_total <= 0:
+
+            return None
 
         previous_average = (
-            previous_total / 3
+            previous_total / previous_months
         )
+
+        #
+        # Le mois courant doit peser au moins la moitie de la
+        # moyenne : sinon la variation vient d'un mois anormal, pas
+        # d'une tendance.
+        #
+
+        if current < previous_average * 0.5:
+
+            return None
 
         variation = (
             (current - previous_average)
@@ -435,33 +574,37 @@ class OpportunityDetector:
         )
 
         if variation < self.GROWTH_THRESHOLD:
-            return []
 
-        return [
-            {
-                "type": "supplier_growth",
-                "priority": 1,
-                "title": (
-                    f"Croissance : {supplier}"
-                ),
-                "detail": (
-                    f"+{variation:.0f} % sur le "
-                    "dernier mois par rapport a "
-                    "la moyenne des trois "
-                    "precedents "
-                    f"({current:,.2f} EUR contre "
-                    f"{previous_average:,.2f} EUR)."
-                ),
-                "client": "",
-                "supplier": supplier,
-                "revenue": round(current, 2),
-                "impact": round(
-                    current - previous_average,
-                    2,
-                ),
-                "growth": round(variation, 2),
-            }
-        ]
+            return None
+
+        return {
+            "type": "supplier_growth",
+            "priority": 1,
+            "title": (
+                f"Croissance : {supplier}"
+            ),
+            "detail": (
+                f"+{variation:.0f} % sur le "
+                "dernier mois par rapport a "
+                "la moyenne des "
+                f"{previous_months} mois "
+                "precedents, sur la date "
+                "de commande "
+                f"({current:,.2f} EUR contre "
+                f"{previous_average:,.2f} EUR)."
+            ),
+            "client": "",
+            "supplier": supplier,
+            "revenue": round(current, 2),
+            "impact": round(
+                current - previous_average,
+                2,
+            ),
+            "growth": round(variation, 2),
+            "counter_key": (
+                f"supplier:{supplier}"
+            ),
+        }
 
     #
     # --------------------------------------------------
@@ -508,58 +651,8 @@ class OpportunityDetector:
                         revenue * 0.15,
                         2,
                     ),
-                }
-            )
-
-        return opportunities
-
-    def _single_client_suppliers(
-        self,
-        clients_by_supplier: Dict[str, set],
-        revenue_by_supplier: Dict[str, float],
-    ) -> List[Dict[str, Any]]:
-
-        opportunities = []
-
-        ranking = sorted(
-            revenue_by_supplier.items(),
-            key=lambda item: item[1],
-            reverse=True,
-        )
-
-        for supplier, revenue in ranking[:10]:
-
-            clients = clients_by_supplier.get(
-                supplier,
-                set(),
-            )
-
-            if len(clients) != 1:
-                continue
-
-            client = sorted(clients)[0]
-
-            opportunities.append(
-                {
-                    "type": (
-                        "supplier_single_client"
-                    ),
-                    "priority": 2,
-                    "title": (
-                        f"Elargir {supplier}"
-                    ),
-                    "detail": (
-                        "Tout le CA de ce "
-                        "fournisseur passe par un "
-                        f"seul client : {client} "
-                        f"({revenue:,.2f} EUR)."
-                    ),
-                    "client": client,
-                    "supplier": supplier,
-                    "revenue": round(revenue, 2),
-                    "impact": round(
-                        revenue * 0.10,
-                        2,
+                    "counter_key": (
+                        f"client:{client}"
                     ),
                 }
             )
@@ -614,6 +707,9 @@ class OpportunityDetector:
                         revenue * 0.10,
                         2,
                     ),
+                    "counter_key": (
+                        f"client:{client}"
+                    ),
                 }
             )
 
@@ -664,8 +760,8 @@ class OpportunityDetector:
                     ),
                     "severity": level,
                     "title": (
-                        "Dependance fournisseur : "
-                        f"{supplier}"
+                        "Dependance "
+                        f"fournisseur : {supplier}"
                     ),
                     "detail": (
                         f"{share:.1f} % du CA "
@@ -678,7 +774,12 @@ class OpportunityDetector:
                     "supplier": supplier,
                     "revenue": round(revenue, 2),
                     "share": round(share, 2),
-                    "client_count": client_count,
+                    "client_count": (
+                        client_count
+                    ),
+                    "counter_key": (
+                        f"supplier:{supplier}"
+                    ),
                 }
             )
 
@@ -733,6 +834,9 @@ class OpportunityDetector:
                     "client": client,
                     "revenue": round(revenue, 2),
                     "share": round(share, 2),
+                    "counter_key": (
+                        f"client:{client}"
+                    ),
                 }
             )
 
@@ -796,6 +900,7 @@ class OpportunityDetector:
         return {
             "opportunities": [],
             "risks": [],
+            "arbitrated": [],
             "revenue": 0.0,
             "commission": 0.0,
             "commission_rate": 0.0,
@@ -803,4 +908,5 @@ class OpportunityDetector:
             "has_dates": False,
             "reference_period": "",
             "timeline_axis": "date de commande",
+            "suppliers_without_history": [],
         }
