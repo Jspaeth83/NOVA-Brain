@@ -1,9 +1,9 @@
-# NOVA — installation complete, a lancer UNE FOIS.
+# NOVA - installation complete, a lancer UNE FOIS.
 #
 # Ce script prepare un poste pour que NOVA s'ouvre ensuite d'un
 # simple double-clic sur son icone. Il fait, dans l'ordre :
 #
-#   1. verification de Python et de Node
+#   1. verification de Python, Node et Rust
 #   2. installation des dependances Python et JavaScript
 #   3. fabrication du backend executable (PyInstaller)
 #   4. compilation de l'application de bureau (Tauri)
@@ -18,7 +18,7 @@ $root = Split-Path -Parent $PSScriptRoot
 
 Write-Host ""
 Write-Host "====================================="
-Write-Host "  NOVA — installation"
+Write-Host "  NOVA - installation"
 Write-Host "====================================="
 Write-Host ""
 
@@ -61,7 +61,8 @@ Write-Host "[3/4] Fabrication du backend..."
 
 # 4. Application.
 Write-Host ""
-Write-Host "[4/4] Compilation de l'application (plusieurs minutes)..."
+Write-Host "[4/4] Compilation de l'application."
+Write-Host "      Cela prend plusieurs minutes."
 
 Push-Location (Join-Path $root "frontend")
 npm run tauri build
