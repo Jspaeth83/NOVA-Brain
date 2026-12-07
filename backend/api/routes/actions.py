@@ -128,6 +128,10 @@ def get_actions():
         veille["signals"],
     )
 
+    portfolio = getattr(
+        builder, "portfolio", None
+    )
+
     plan["reference_period"] = detection[
         "reference_period"
     ]
