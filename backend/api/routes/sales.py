@@ -1,7 +1,14 @@
+"""
+Routes /sales et /knowledge : chiffres et etat des connaissances.
+
+La memoire vient du cache partage : ouvrir cet onglet ne relit
+plus les documents si rien n'a change.
+"""
+
 from fastapi import APIRouter
 
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 from backend.core.sales.sales_analytics import (
     SalesAnalytics,
@@ -13,23 +20,18 @@ from backend.intelligence.opportunity_detector import (
 router = APIRouter()
 
 
-def _build_memory():
-
-    return UniversalMemoryBuilderV3().build()
-
-
 @router.get("/sales")
 def get_sales():
 
     return SalesAnalytics().analyze(
-        _build_memory()
+        MemoryCache.memory()
     )
 
 
 @router.get("/sales/opportunities")
 def get_opportunities():
 
-    memory = _build_memory()
+    memory = MemoryCache.memory()
 
     return OpportunityDetector().detect(
         getattr(memory, "sales", [])
@@ -39,18 +41,29 @@ def get_opportunities():
 @router.get("/knowledge")
 def get_knowledge():
 
-    memory = _build_memory()
+    memory = MemoryCache.memory()
+
+    builder = MemoryCache.last_builder()
 
     return {
         "suppliers": len(memory.suppliers),
         "clients": len(memory.clients),
         "products": len(memory.products),
-        "documents": 0,
-        "offers": 0,
-        "contacts": 0,
         "sales": len(
             getattr(memory, "sales", [])
         ),
         "revenue": memory.total_revenue,
         "commission": memory.total_commission,
+        "documents": MemoryCache.state()[
+            "documents"
+        ],
+        "documents_read": len(
+            getattr(builder, "documents_read", [])
+        ),
+        "aliases_declared": getattr(
+            builder, "aliases_declared", 0
+        ),
+        "reference_sheet": getattr(
+            builder, "reference_sheet", ""
+        ),
     }
