@@ -502,25 +502,75 @@ body {
   font-size: 12.5px;
 }
 
-.nova-lead {
-  padding: 22px 24px;
-  margin-bottom: 22px;
-  border-left: 2px solid var(--nova-cyan);
-  background:
-    linear-gradient(
-      90deg,
-      rgba(56, 224, 255, 0.07),
-      transparent 70%
-    );
-}
-
-.nova-lead-text
-.nova-lead p {
-  margin: 0;
+.nova-lead-text {
+  margin: 0 0 24px;
   font-size: 13px;
   line-height: 1.7;
   color: var(--nova-ice);
   max-width: 70ch;
+}
+
+/* --------------------------------------------------
+ * Mode de veille
+ */
+
+.nova-mode {
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  border: 1px solid var(--nova-line);
+  border-radius: 3px;
+  background: rgba(11, 20, 36, 0.45);
+}
+
+.nova-mode-label {
+  display: block;
+  font-size: 9.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+  margin-bottom: 12px;
+}
+
+.nova-mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.nova-mode-option {
+  border: 0;
+  background: transparent;
+  color: var(--nova-mist);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 10px 20px;
+  cursor: pointer;
+  transition:
+    background 200ms ease,
+    color 200ms ease;
+}
+
+.nova-mode-option:hover:not(:disabled) {
+  color: var(--nova-ice);
+}
+
+.nova-mode-option.is-on {
+  background: rgba(56, 224, 255, 0.14);
+  color: var(--nova-cyan);
+}
+
+.nova-mode-option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.nova-mode-help {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--nova-mist);
+  max-width: 74ch;
 }
 
 /* --------------------------------------------------
