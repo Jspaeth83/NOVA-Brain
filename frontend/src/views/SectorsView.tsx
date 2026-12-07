@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 import {
   getSectors,
+  getWatchMode,
   saveSectors,
+  saveWatchMode,
 } from "../services/workspaceService";
 
 import type { Sector } from "../types/sectors";
@@ -11,6 +13,8 @@ function SectorsView() {
   const [sectors, setSectors] = useState<Sector[]>([]);
 
   const [selected, setSelected] = useState<string[]>([]);
+
+  const [showAll, setShowAll] = useState(false);
 
   const [status, setStatus] = useState("");
 
@@ -21,14 +25,15 @@ function SectorsView() {
   useEffect(() => {
     let active = true;
 
-    getSectors()
-      .then((value) => {
+    Promise.all([getSectors(), getWatchMode()])
+      .then(([catalog, mode]) => {
         if (!active) {
           return;
         }
 
-        setSectors(value.catalog || []);
-        setSelected(value.selected || []);
+        setSectors(catalog.catalog || []);
+        setSelected(catalog.selected || []);
+        setShowAll(Boolean(mode.show_all));
         setLoading(false);
       })
       .catch(() => {
@@ -49,6 +54,22 @@ function SectorsView() {
         ? current.filter((item) => item !== key)
         : [...current, key],
     );
+  }
+
+  async function changeMode(next: boolean) {
+    setBusy(true);
+    setStatus("");
+
+    try {
+      const result = await saveWatchMode(next);
+
+      setShowAll(result.show_all);
+      setStatus(result.message);
+    } catch {
+      setStatus("Changement de mode impossible.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function save() {
@@ -89,6 +110,44 @@ function SectorsView() {
         correspondantes : presse professionnelle francaise et
         anglophone, sans cle ni abonnement.
       </p>
+
+      <div className="nova-mode">
+        <span className="nova-mode-label">
+          Etendue de la veille
+        </span>
+
+        <div className="nova-mode-switch">
+          <button
+            onClick={() => changeMode(false)}
+            disabled={busy}
+            className={
+              showAll
+                ? "nova-mode-option"
+                : "nova-mode-option is-on"
+            }
+          >
+            Seulement ce qui me concerne
+          </button>
+
+          <button
+            onClick={() => changeMode(true)}
+            disabled={busy}
+            className={
+              showAll
+                ? "nova-mode-option is-on"
+                : "nova-mode-option"
+            }
+          >
+            Tout ce qui parait
+          </button>
+        </div>
+
+        <p className="nova-mode-help">
+          {showAll
+            ? "NOVA rend tout ce que les flux publient, ranges par rayon et par date."
+            : "NOVA ne retient que les articles qui touchent un fournisseur, une maison, un client ou un mot-cle suivi."}
+        </p>
+      </div>
 
       <div className="nova-sector-grid">
         {sectors.map((sector) => {
