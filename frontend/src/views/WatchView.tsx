@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-import type { WatchResult } from "../types/watch";
+import type { WatchResult, WatchSignal } from "../types/watch";
 
 import { getWatch } from "../services/watchService";
+import { translateText } from "../services/translateService";
 
 export default function WatchView() {
   const [watch, setWatch] = useState<WatchResult | null>(null);
@@ -41,17 +42,17 @@ export default function WatchView() {
 
   if (loading) {
     return (
-      <Card title="Veille">
+      <div className="nova-empty">
         Lecture des flux en cours...
-      </Card>
+      </div>
     );
   }
 
   if (error || !watch) {
     return (
-      <Card title="Veille">
-        <div className="text-red-500">{error || "Veille indisponible."}</div>
-      </Card>
+      <div className="nova-empty">
+        {error || "Veille indisponible."}
+      </div>
     );
   }
 
@@ -59,70 +60,77 @@ export default function WatchView() {
   const others = watch.signals.filter((s) => !s.our_business);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
-        <h1 className="text-5xl font-black">Veille</h1>
-
-        <p className="text-zinc-300 mt-3">
-          Ce qui bouge sur vos marches cette semaine.
-        </p>
-
-        <p className="text-zinc-400 text-sm mt-2">
-          {watch.signals.length} signal(aux) retenu(s) -{" "}
-          {watch.sources_tested.length} source(s) lue(s) -{" "}
-          {watch.suppliers_checked ?? 0} fournisseur(s) surveille(s)
-        </p>
-      </div>
+    <div className="nova-watch">
+      <p className="nova-lead-text">
+        {watch.signals.length} signal(aux) retenu(s) -{" "}
+        {watch.sources_tested.length} source(s) lue(s) -{" "}
+        {watch.suppliers_checked ?? 0} fournisseur(s) surveille(s)
+        {watch.discarded
+          ? ` - ${watch.discarded} article(s) hors rayon`
+          : ""}
+      </p>
 
       {own.length > 0 && (
-        <Card title={`Signaux qui vous concernent (${own.length})`}>
-          <p className="text-zinc-500 text-sm mb-4">
-            Ces articles mentionnent un fournisseur, une maison ou un
-            client de votre portefeuille.
+        <section className="nova-watch-group">
+          <h2>
+            Signaux qui vous concernent ({own.length})
+          </h2>
+
+          <p className="nova-mode-help">
+            Ces articles mentionnent un fournisseur, une maison
+            ou un client de votre portefeuille.
           </p>
 
           {own.map((signal) => (
-            <Signal key={signal.rank} signal={signal} highlight />
+            <Signal
+              key={signal.rank}
+              signal={signal}
+              highlight
+            />
           ))}
-        </Card>
+        </section>
       )}
 
       {others.length > 0 && (
-        <Card title={`Marche general (${others.length})`}>
+        <section className="nova-watch-group">
+          <h2>Par rayon ({others.length})</h2>
+
           {others.map((signal) => (
             <Signal key={signal.rank} signal={signal} />
           ))}
-        </Card>
+        </section>
       )}
 
       {watch.signals.length === 0 && (
-        <Card title="Aucun signal">
-          <p className="text-zinc-600">
-            Aucun article ne correspond a vos mots-cles pour le moment.
-          </p>
-        </Card>
+        <div className="nova-empty">
+          Aucun article ne correspond a vos rayons pour le moment.
+          {" "}
+          {watch.discarded
+            ? `${watch.discarded} article(s) ont ete ecartes faute de rayon correspondant.`
+            : ""}
+        </div>
       )}
 
-      {(watch.sources_failed.length > 0 || watch.errors.length > 0) && (
-        <details className="bg-white rounded-3xl p-8 shadow-sm">
-          <summary className="font-bold cursor-pointer">
+      {(watch.sources_failed.length > 0 ||
+        watch.errors.length > 0) && (
+        <details className="nova-watch-details">
+          <summary>
             Sources injoignables et details techniques
           </summary>
 
-          <div className="mt-4 space-y-2 text-sm text-zinc-600">
+          <div>
             {watch.sources_failed.length > 0 && (
               <p>
-                Flux sans reponse : {watch.sources_failed.join(", ")}
+                Flux sans reponse :{" "}
+                {watch.sources_failed.join(", ")}
               </p>
             )}
 
             {watch.errors.map((message, index) => (
-              <div key={index} className="py-1">
-                {message}
-              </div>
+              <div key={index}>{message}</div>
             ))}
 
-            <p className="pt-4 text-zinc-500">{watch.note}</p>
+            <p className="nova-mode-help">{watch.note}</p>
           </div>
         </details>
       )}
@@ -130,79 +138,147 @@ export default function WatchView() {
   );
 }
 
+/*
+ * Un article de veille.
+ *
+ * L'ORIGINAL FAIT FOI : le titre et le resume restent affiches
+ * tels que la source les publie. La traduction est un confort,
+ * propose seulement sur les articles non francophones, et elle
+ * s'affiche SOUS l'original, jamais a sa place.
+ */
+
 function Signal({
   signal,
   highlight,
 }: {
-  signal: {
-    rank: number;
-    title: string;
-    link: string;
-    date: string;
-    summary: string;
-    source: string;
-    category: string;
-    suppliers: string[];
-    houses: string[];
-  };
+  signal: WatchSignal;
   highlight?: boolean;
 }) {
+  const [translation, setTranslation] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  async function translate() {
+    setBusy(true);
+    setNote("");
+
+    try {
+      const result = await translateText(
+        `${signal.title}. ${signal.summary}`,
+        signal.lang || "en",
+      );
+
+      if (result.success && result.translated) {
+        setTranslation(result.translated);
+
+        if (result.note) {
+          setNote(result.note);
+        }
+      } else {
+        setNote(
+          result.message || "Traduction indisponible.",
+        );
+      }
+    } catch {
+      setNote("Traduction impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tags = signal.tags || [];
+
   return (
-    <div
-      className={`py-4 border-b border-zinc-100 ${
-        highlight ? "border-l-4 border-l-green-500 pl-4" : ""
-      }`}
+    <article
+      className={
+        highlight
+          ? "nova-signal is-own"
+          : "nova-signal"
+      }
     >
-      <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 mb-2">
-        <span className="px-2 py-1 rounded-full bg-zinc-100">
+      <div className="nova-signal-meta">
+        <span className="nova-signal-source">
           {signal.source}
         </span>
 
         {signal.date && <span>{signal.date}</span>}
 
-        {signal.category && <span>{signal.category}</span>}
+        {signal.sector_label && (
+          <span className="nova-tag">
+            {signal.sector_label}
+          </span>
+        )}
+
+        {signal.lang && signal.lang !== "fr" && (
+          <span className="nova-lang">
+            {signal.lang.toUpperCase()}
+          </span>
+        )}
+
+        {tags.map((tag) => (
+          <span key={tag} className="nova-tag">
+            {tag === "grande_distribution"
+              ? "grande distribution"
+              : tag}
+          </span>
+        ))}
       </div>
 
-      <div className="font-semibold text-lg leading-snug mb-2">
+      <h3 className="nova-signal-title">
         {signal.title}
-      </div>
+      </h3>
 
       {signal.summary && (
-        <p className="text-sm text-zinc-600 mb-2">{signal.summary}</p>
+        <p className="nova-signal-summary">
+          {signal.summary}
+        </p>
       )}
 
-      {(signal.suppliers.length > 0 || signal.houses.length > 0) && (
-        <div className="text-sm text-green-700 mb-2">
+      {translation && (
+        <p className="nova-signal-translated">
+          <span className="nova-signal-translated-mark">
+            fr
+          </span>
+          {translation}
+        </p>
+      )}
+
+      {note && (
+        <p className="nova-mode-help">{note}</p>
+      )}
+
+      {(signal.suppliers.length > 0 ||
+        signal.houses.length > 0) && (
+        <p className="nova-signal-mention">
           Concerne :{" "}
-          {[...signal.suppliers, ...signal.houses].join(", ")}
-        </div>
+          {[...signal.suppliers, ...signal.houses].join(
+            ", ",
+          )}
+        </p>
       )}
 
-      {signal.link && (
-        <a
-          href={signal.link}
-          target="_blank"
-          rel="noreferrer"
-          className="text-sm text-blue-600 hover:underline break-all"
-        >
-          {signal.source}
-        </a>
-      )}
-    </div>
-  );
-}
+      <div className="nova-signal-actions">
+        {signal.link && (
+          <a
+            href={signal.link}
+            target="_blank"
+            rel="noreferrer"
+            className="nova-signal-link"
+          >
+            {signal.source}
+          </a>
+        )}
 
-function Card({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-white rounded-3xl p-8 shadow-sm">
-      <h2 className="text-2xl font-bold mb-4">{title}</h2>
-      {children}
-    </div>
+        {signal.translatable && !translation && (
+          <button
+            className="nova-ghost"
+            onClick={translate}
+            disabled={busy}
+          >
+            {busy ? "Traduction..." : "Traduire"}
+          </button>
+        )}
+      </div>
+    </article>
   );
 }

@@ -1,28 +1,42 @@
-export interface WatchSignal {
+export type WatchSignal = {
   rank: number;
   title: string;
   link: string;
+  source_url: string;
   date: string;
   summary: string;
   source: string;
-  category: string;
-  keywords: string[];
+  sector: string;
+  sectors: string[];
+  sector_label: string;
+  tags: string[];
+  innovation: boolean;
+  grande_distribution: boolean;
+  lang: string;
+  translatable: boolean;
+  has_link: boolean;
   suppliers: string[];
   houses: string[];
   clients: string[];
+  relevant: boolean;
   our_business: boolean;
-}
+};
 
-export interface WatchResult {
+export type WatchResult = {
   signals: WatchSignal[];
   total: number;
+  discarded: number;
+  show_all: boolean;
   our_business: number;
   sources_tested: string[];
   sources_failed: string[];
   errors: string[];
-  keywords: string[];
+  sectors: string[];
+  by_sector: Record<string, number>;
+  by_tag: Record<string, number>;
+  available_tags: string[];
   note: string;
   suppliers_checked?: number;
   houses_checked?: number;
   clients_checked?: number;
-}
+};
