@@ -17,6 +17,7 @@ export type Sector = {
 export type SectorCatalog = {
   catalog: Sector[];
   selected: string[];
+  show_all: boolean;
   note: string;
 };
 
@@ -25,5 +26,22 @@ export type SectorSelection = {
   selected: string[];
   ignored: string[];
   source_count: number;
+  message: string;
+};
+
+export type WatchModeOption = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+export type WatchMode = {
+  show_all: boolean;
+  modes: WatchModeOption[];
+};
+
+export type ModeResult = {
+  success: boolean;
+  show_all: boolean;
   message: string;
 };

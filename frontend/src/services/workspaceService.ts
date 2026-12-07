@@ -5,6 +5,8 @@ import type { WorkspaceStatus } from "../types/workspace";
 import type {
   SectorCatalog,
   SectorSelection,
+  WatchMode,
+  ModeResult,
 } from "../types/sectors";
 
 export function getWorkspace() {
@@ -18,6 +20,16 @@ export function getSectors() {
 export function saveSectors(sectors: string[]) {
   return apiPost<SectorSelection>("/watch/sectors", {
     sectors,
+  });
+}
+
+export function getWatchMode() {
+  return apiGet<WatchMode>("/watch/mode");
+}
+
+export function saveWatchMode(showAll: boolean) {
+  return apiPost<ModeResult>("/watch/mode", {
+    show_all: showAll,
   });
 }
 
