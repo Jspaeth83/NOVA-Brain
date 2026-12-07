@@ -8,9 +8,9 @@ Routes /watch : veille informative et sectorielle.
     POST /watch/mode         change le mode de lecture
     GET  /watch/config       la configuration active
 
-Reponse de POST /watch/sectors et POST /watch/mode : elle
-renvoie ce qui a ete ecrit SUR LE DISQUE, relu apres coup. Si
-l'ecriture echoue, success vaut false et error le dit.
+Au premier chargement, la configuration est nettoyee : les
+mots-cles d'une version anterieure sont remplaces par la liste
+neutre. L'utilisateur n'a rien a supprimer a la main.
 """
 
 from typing import List
@@ -84,16 +84,15 @@ def get_sectors():
 
     watch = MarketWatch()
 
+    watch.neutralize()
+
     return {
         "catalog": SectorCatalog.catalog(),
-        "selected": watch.config.get(
+        "selected": watch.persisted().get(
             "sectors", []
         ),
-        "show_all": watch.config.get(
+        "show_all": watch.persisted().get(
             "show_all", False
-        ),
-        "persisted": watch.persisted().get(
-            "sectors", []
         ),
     }
 
@@ -142,11 +141,10 @@ def get_mode():
 
     watch = MarketWatch()
 
+    watch.neutralize()
+
     return {
-        "show_all": watch.config.get(
-            "show_all", False
-        ),
-        "persisted": watch.persisted().get(
+        "show_all": watch.persisted().get(
             "show_all", False
         ),
         "modes": [
@@ -201,33 +199,27 @@ def get_watch_config():
 
     watch = MarketWatch()
 
-    path = watch.workspace.config_file(
-        watch.CONFIG_NAME
-    )
+    watch.neutralize()
+
+    persisted = watch.persisted()
 
     return {
-        "config_path": str(path),
-        "exists": path.exists(),
+        "config_path": str(
+            watch.workspace.config_file(
+                watch.CONFIG_NAME
+            )
+        ),
+        "exists": True,
         "active": watch.config,
-        "persisted": watch.persisted(),
+        "persisted": persisted,
         "active_sources": [
             entry.get("name", "")
             for entry in watch.active_sources()
         ],
         "keywords_are_neutral": all(
             word in MarketWatch.NEUTRAL_KEYWORDS
-            or word in (
-                "lancement",
-                "nouveaute",
-                "referencement",
-                "promotion",
-                "hausse",
-                "recul",
-                "tendance",
-                "prix",
-                "rupture",
-            )
-            for word in watch.config.get(
+            or word in MarketWatch.EXTRA_KEYWORDS
+            for word in persisted.get(
                 "keywords", []
             )
         ),

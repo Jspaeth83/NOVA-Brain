@@ -9,16 +9,15 @@ DEUX MODES DE LECTURE :
     un fournisseur, une maison ou un client.
   - "tout"   : rend tout ce que les flux publient.
 
-CONFIGURATION OBSOLETE : une version anterieure de NOVA ecrivait
-des mots-cles propres a une activite (categories de produits) dans
-veille.json. Ce fichier survit aux mises a jour du code et se
-recharge tel quel. Le module remplace donc tout mot-cle qui ne
-figure pas dans la liste neutre par la liste neutre : aucun
-ancien contenu ne peut revenir.
+MOTS-CLES : la liste neutre remplace TOUT mot-cle trouve dans le
+fichier. La version precedente les ajoutait a la suite, ce qui
+laissait revenir les categories de produits ecrites par une
+version anterieure de NOVA (noms de marques et de rayons propres
+a une activite). Un fichier obsolete ne peut donc plus rien
+ramener : ce qui compte pour l'utilisateur, ce sont ses rayons
+et ses fournisseurs, pas une liste figee dans un fichier.
 
 PERSISTANCE : chaque ecriture reprend la configuration COMPLETE.
-Une modification ne doit jamais en ecraser une autre, et une
-ecriture qui echoue le dit au lieu de renvoyer un succes muet.
 """
 
 import re
@@ -73,6 +72,14 @@ class MarketWatch:
         "rupture",
     )
 
+    EXTRA_KEYWORDS = (
+        "marche",
+        "rayon",
+        "distribution",
+        "fournisseur",
+        "marge",
+    )
+
     def __init__(self, *_ignored):
 
         self.workspace = Workspace.current()
@@ -94,9 +101,17 @@ class MarketWatch:
             default={},
         ) or {}
 
+        #
+        # Les mots-cles sont TOUJOURS la liste neutre. Rien de ce
+        # qu'un ancien fichier contient ne peut s'y ajouter.
+        #
+
         config = {
             "sources": list(self.DEFAULT_SOURCES),
-            "keywords": list(self.NEUTRAL_KEYWORDS),
+            "keywords": (
+                list(self.NEUTRAL_KEYWORDS)
+                + list(self.EXTRA_KEYWORDS)
+            ),
             "sectors": [],
             "show_all": False,
             "max_signals": self.MAX_SIGNALS,
@@ -119,27 +134,6 @@ class MarketWatch:
                 if isinstance(entry, dict)
                 and entry.get("url")
             ]
-
-        #
-        # Les mots-cles de l'utilisateur sont conserves, mais la
-        # liste neutre est toujours presente. Un fichier ecrit par
-        # une version anterieure ne peut donc pas ramener des
-        # categories propres a une activite.
-        #
-
-        keywords = list(self.NEUTRAL_KEYWORDS)
-
-        if isinstance(stored.get("keywords"), list):
-
-            for word in stored["keywords"]:
-
-                text = str(word).strip().lower()
-
-                if text and text not in keywords:
-
-                    keywords.append(text)
-
-        config["keywords"] = keywords
 
         if isinstance(stored.get("show_all"), bool):
 
@@ -196,15 +190,24 @@ class MarketWatch:
 
         """
         Relit le fichier depuis le disque et renvoie ce qu'il
-        contient REELLEMENT. Sert a prouver une persistance :
-        l'interface ne se contente pas de croire ce qu'elle a
-        envoye.
+        contient REELLEMENT. L'interface ne se contente pas de
+        croire ce qu'elle a envoye.
         """
 
         return self.workspace.read_config(
             self.CONFIG_NAME,
             default={},
         ) or {}
+
+    def neutralize(self) -> bool:
+
+        """
+        Reecrit le fichier avec la seule liste neutre. Appele au
+        premier chargement : un fichier ecrit par une version
+        anterieure est nettoye sans intervention de l'utilisateur.
+        """
+
+        return self._write()
 
     #
     # --------------------------------------------------
@@ -246,11 +249,17 @@ class MarketWatch:
 
         if isinstance(keywords, list):
 
-            self.config["keywords"] = [
+            added = [
                 str(word).strip()
                 for word in keywords
                 if str(word).strip()
             ]
+
+            self.config["keywords"] = (
+                list(MarketWatch.NEUTRAL_KEYWORDS)
+                + list(MarketWatch.EXTRA_KEYWORDS)
+                + added
+            )
 
         return self._write()
 
