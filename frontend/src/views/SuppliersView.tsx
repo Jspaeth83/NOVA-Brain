@@ -1,197 +1,160 @@
 import { useEffect, useState } from "react";
 
+import { getSuppliers } from "../services/suppliersService";
+import { openPath, tauriAvailable } from "../services/filesService";
+
 import type { SupplierRecord } from "../types/supplierRecord";
 
-import { getSuppliers } from "../services/suppliersService";
+/*
+ * Fournisseurs.
+ *
+ * Chaque fournisseur ouvre le dossier REEL de ses documents sur
+ * le disque. L'ouverture passe par Tauri : c'est le seul moyen
+ * d'atteindre l'explorateur Windows depuis l'application. Hors
+ * Tauri, NOVA copie le chemin et le dit — il ne promet pas une
+ * action qu'il ne peut pas tenir.
+ */
 
 export default function SuppliersView() {
-
   const [suppliers, setSuppliers] = useState<
     SupplierRecord[]
   >([]);
 
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const [note, setNote] = useState("");
 
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
     let active = true;
 
     getSuppliers()
       .then((value) => {
-
         if (active) {
           setSuppliers(value);
+          setError("");
         }
-
       })
       .catch((cause) => {
-
         if (active) {
-
           setError(
             cause instanceof Error
               ? cause.message
-              : "Backend injoignable",
+              : "Liste indisponible.",
           );
-
         }
-
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
       });
 
     return () => {
       active = false;
     };
-
   }, []);
 
-  if (suppliers.length === 0) {
+  async function open(folder: string, name: string) {
+    const result = await openPath(folder);
 
+    setNote(`${name} : ${result.message}`);
+  }
+
+  if (loading) {
     return (
-
-      <div className="max-w-5xl mx-auto space-y-8">
-
-        <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-16 shadow-2xl">
-
-          <h1 className="text-5xl font-black mb-8">
-            Fournisseurs
-          </h1>
-
-          <h2 className="text-3xl font-bold mb-6">
-            Aucun fournisseur identifie.
-          </h2>
-
-          <p className="text-xl text-zinc-300">
-            {error ||
-              "Commencez par importer un premier dossier metier. NOVA detectera automatiquement les fournisseurs."}
-          </p>
-
-        </div>
-
+      <div className="nova-empty">
+        Lecture des fournisseurs...
       </div>
-
     );
+  }
 
+  if (error) {
+    return (
+      <div className="nova-empty">{error}</div>
+    );
+  }
+
+  if (suppliers.length === 0) {
+    return (
+      <div className="nova-empty">
+        Aucun fournisseur identifie. Importez vos documents
+        metier : NOVA les detectera automatiquement.
+      </div>
+    );
   }
 
   return (
+    <div className="nova-suppliers">
+      <p className="nova-lead-text">
+        {suppliers.length} fournisseur(s). Chacun ouvre le
+        dossier de ses documents sur votre disque.
+      </p>
 
-    <div className="max-w-7xl mx-auto space-y-8">
-
-      <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
-
-        <h1 className="text-5xl font-black mb-4">
-          Fournisseurs
-        </h1>
-
-        <p className="text-zinc-300">
-          Fournisseurs identifies et CA associe.
+      {!tauriAvailable() && (
+        <p className="nova-mode-help">
+          L'ouverture directe d'un dossier demande
+          l'application de bureau. Dans le navigateur, le
+          chemin est copie : collez-le dans votre explorateur.
         </p>
+      )}
 
-      </div>
-
-      <div className="grid xl:grid-cols-3 lg:grid-cols-2 gap-6">
-
+      <div className="nova-supplier-list">
         {suppliers.map((supplier) => (
-
-          <SupplierCard
+          <button
             key={supplier.name}
-            supplier={supplier}
-          />
+            className="nova-supplier-row"
+            onClick={() =>
+              open(supplier.folder, supplier.name)
+            }
+            disabled={!supplier.folder}
+          >
+            <span className="nova-supplier-name">
+              {supplier.name}
+            </span>
 
+            <span className="nova-supplier-metrics">
+              <span>
+                {supplier.revenue.toLocaleString(
+                  "fr-FR",
+                  {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  },
+                )}{" "}
+                EUR
+              </span>
+
+              <span>
+                {supplier.share.toFixed(1)} % du CA
+              </span>
+
+              <span>
+                {supplier.clients} client
+                {supplier.clients > 1 ? "s" : ""}
+              </span>
+
+              {supplier.products > 0 && (
+                <span>
+                  {supplier.products} produit
+                  {supplier.products > 1 ? "s" : ""}
+                </span>
+              )}
+            </span>
+
+            <span className="nova-supplier-open">
+              {supplier.folder
+                ? "Ouvrir le dossier"
+                : "aucun dossier"}
+            </span>
+          </button>
         ))}
-
       </div>
 
+      {note && (
+        <div className="nova-status">{note}</div>
+      )}
     </div>
-
   );
-
-}
-
-function SupplierCard({
-  supplier,
-}: {
-  supplier: SupplierRecord;
-}) {
-
-  return (
-
-    <div className="bg-white rounded-3xl p-6 shadow-sm hover:shadow-xl transition-all duration-300">
-
-      <div className="mb-6">
-
-        <h2 className="text-2xl font-bold">
-          {supplier.name}
-        </h2>
-
-        <div className="text-zinc-500 text-sm mt-2">
-          {supplier.revenue.toLocaleString("fr-FR", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}{" "}
-          EUR - {supplier.share.toFixed(1)} % du CA
-        </div>
-
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-
-        <MetricTile
-          title="Commission"
-          value={supplier.commission.toLocaleString(
-            "fr-FR",
-            {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            },
-          )}
-        />
-
-        <MetricTile
-          title="Produits"
-          value={supplier.products}
-        />
-
-        <MetricTile
-          title="Offres"
-          value={supplier.offers}
-        />
-
-        <MetricTile
-          title="Contacts"
-          value={supplier.contacts}
-        />
-
-      </div>
-
-    </div>
-
-  );
-
-}
-
-function MetricTile({
-  title,
-  value,
-}: {
-  title: string;
-  value: number | string;
-}) {
-
-  return (
-
-    <div className="bg-zinc-100 rounded-2xl p-4">
-
-      <div className="text-xs uppercase tracking-wide text-zinc-500 mb-2">
-        {title}
-      </div>
-
-      <div className="text-xl font-black">
-        {value}
-      </div>
-
-    </div>
-
-  );
-
 }

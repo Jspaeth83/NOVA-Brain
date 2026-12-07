@@ -3,8 +3,14 @@ export interface SupplierRecord {
   revenue: number;
   commission: number;
   share: number;
-  documents: number;
+  clients: number;
   products: number;
-  offers: number;
-  contacts: number;
+
+  /*
+   * Chemin REEL du dossier du fournisseur sur le disque. Vide
+   * quand NOVA n'a trouve aucun dossier correspondant : l'interface
+   * n'affiche alors pas de bouton d'ouverture, plutot qu'un lien
+   * qui ne menerait nulle part.
+   */
+  folder: string;
 }

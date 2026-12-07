@@ -1,5 +1,14 @@
 import type { NavigationView } from "../types/navigation";
 
+/*
+ * Rail de navigation.
+ *
+ * Le Briefing a ete retire : il est desormais fondu dans le
+ * Centre de decision, avec lequel il faisait doublon. Le compteur
+ * de documents a ete retire du bas : il repetait l'information de
+ * la barre de commandes.
+ */
+
 const ITEMS: Array<{
   key: NavigationView;
   label: string;
@@ -16,14 +25,6 @@ const ITEMS: Array<{
   { key: "imports", label: "Import", sigil: "⊕" },
   { key: "accounts", label: "Comptes", sigil: "⊞" },
 ];
-
-/*
- * Rail de navigation.
- *
- * Le compteur de documents a ete retire du bas : il repetait
- * l'information deja presente dans la barre de commandes, et sa
- * position genait le clic sur les derniers onglets.
- */
 
 function Rail({
   view,
