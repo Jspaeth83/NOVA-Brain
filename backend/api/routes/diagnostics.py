@@ -1,14 +1,15 @@
 """
 Routes de diagnostic et de rechargement.
 
-/diagnostic repond a : "pourquoi NOVA ne voit rien ?" et montre
-l'emplacement REEL lu par le moteur.
+/diagnostic repond a : "pourquoi NOVA ne voit rien ?"
+/refresh force une nouvelle analyse et rend compte de ce qu'il a lu.
+/state dit ce que le cache contient, et depuis quand.
 """
 
 from fastapi import APIRouter
 
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 from backend.core.memory.excel_memory_builder import (
     ExcelMemoryBuilder,
@@ -40,6 +41,7 @@ def get_diagnostic():
             "vault_path": str(vault),
             "vault_exists": False,
             "documents": 0,
+            "cache": MemoryCache.state(),
             "message": (
                 "Aucun document. Importez vos "
                 "fichiers via l'onglet Import."
@@ -51,9 +53,11 @@ def get_diagnostic():
     for path in sorted(vault.rglob("*")):
 
         if not path.is_file():
+
             continue
 
         if path.suffix.lower() not in SUPPORTED:
+
             continue
 
         files.append(
@@ -92,6 +96,7 @@ def get_diagnostic():
         "documents": len(files),
         "documents_supportes": files,
         "fichiers_de_ventes": sales_files,
+        "cache": MemoryCache.state(),
         "message": (
             "Aucun document. Importez vos "
             "fichiers via l'onglet Import."
@@ -105,32 +110,57 @@ def get_diagnostic():
     }
 
 
+@router.get("/state")
+def get_state():
+
+    return MemoryCache.state()
+
+
 @router.post("/refresh")
 def post_refresh():
 
-    builder = UniversalMemoryBuilderV3()
+    memory = MemoryCache.memory(force=True)
 
-    memory = builder.build()
+    builder = MemoryCache.last_builder()
 
-    reader = builder.reader
+    reader = getattr(builder, "reader", None)
 
     return {
         "success": True,
-        "vault_path": builder.vault_path,
+        "vault_path": getattr(
+            builder, "vault_path", ""
+        ),
         "clients": len(memory.clients),
         "suppliers": len(memory.suppliers),
         "products": len(memory.products),
         "sales": len(getattr(memory, "sales", [])),
         "revenue": memory.total_revenue,
         "commission": memory.total_commission,
-        "aliases_declared": builder.aliases_declared,
-        "reference_sheet": builder.reference_sheet,
-        "sheets_skipped": builder.sheets_skipped,
-        "documents_read": builder.documents_read,
+        "aliases_declared": getattr(
+            builder, "aliases_declared", 0
+        ),
+        "reference_sheet": getattr(
+            builder, "reference_sheet", ""
+        ),
+        "sheets_skipped": getattr(
+            builder, "sheets_skipped", []
+        ),
+        "documents_read": getattr(
+            builder, "documents_read", []
+        ),
         "origins": getattr(reader, "origins", []),
-        "unreadable": getattr(reader, "unreadable", []),
+        "unreadable": getattr(
+            reader, "unreadable", []
+        ),
         "merged": getattr(reader, "merges", []),
-        "pending_merges": builder.pending_merges,
-        "excel_errors": builder.excel_errors,
-        "referential_errors": builder.referential_errors,
+        "pending_merges": getattr(
+            builder, "pending_merges", []
+        ),
+        "excel_errors": getattr(
+            builder, "excel_errors", []
+        ),
+        "referential_errors": getattr(
+            builder, "referential_errors", []
+        ),
+        "cache": MemoryCache.state(),
     }

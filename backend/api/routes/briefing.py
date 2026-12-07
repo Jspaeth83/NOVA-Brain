@@ -4,6 +4,8 @@ Routes /briefing : le resume parlable de la situation.
 Une phrase courte, construite sur les donnees reelles, que le
 navigateur lit a voix haute avec sa propre synthese vocale
 (gratuite, aucune cle, aucun service externe).
+
+La memoire vient du cache partage.
 """
 
 from fastapi import APIRouter
@@ -20,8 +22,8 @@ from backend.core.briefing.mail_classifier import (
 from backend.core.briefing.mailbox_reader import (
     MailboxReader,
 )
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 from backend.intelligence.opportunity_detector import (
     OpportunityDetector,
@@ -33,9 +35,9 @@ router = APIRouter()
 @router.get("/briefing")
 def get_briefing():
 
-    builder = UniversalMemoryBuilderV3()
+    memory = MemoryCache.memory()
 
-    memory = builder.build()
+    builder = MemoryCache.last_builder()
 
     detection = OpportunityDetector().detect(
         getattr(memory, "sales", [])
@@ -49,10 +51,14 @@ def get_briefing():
         )
     }
 
+    portfolio = getattr(
+        builder, "portfolio", None
+    )
+
     plan = ActionPlanner().build(
         detection["opportunities"],
         detection["risks"],
-        portfolio=builder.portfolio,
+        portfolio=portfolio,
         supplier_shares=shares,
     )
 
@@ -73,16 +79,13 @@ def get_briefing():
             urgent = [
                 {
                     "subject": message.get(
-                        "subject",
-                        "",
+                        "subject", ""
                     ),
                     "from": message.get(
-                        "from",
-                        "",
+                        "from", ""
                     ),
                     "date": message.get(
-                        "date",
-                        "",
+                        "date", ""
                     ),
                 }
                 for message in classified
@@ -105,19 +108,14 @@ def get_briefing():
             f"{type(error).__name__}"
         )
 
+    settled = getattr(
+        builder, "commission_settled", 0.0
+    )
+
     commissions = {
-        "total_settled": getattr(
-            builder,
-            "commission_settled",
-            0.0,
-        ),
+        "total_settled": settled,
         "total_pending": round(
-            detection["commission"]
-            - getattr(
-                builder,
-                "commission_settled",
-                0.0,
-            ),
+            detection["commission"] - settled,
             2,
         ),
     }

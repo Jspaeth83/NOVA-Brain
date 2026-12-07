@@ -4,8 +4,8 @@ from pydantic import BaseModel
 from backend.ai.ollama_client import OllamaClient
 from backend.core.brain.nova_brain import NovaBrain
 
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 
 router = APIRouter()
@@ -56,6 +56,6 @@ Tu réponds en français.
 @router.get("/brain/analyze")
 def analyze_brain():
 
-    memory = UniversalMemoryBuilderV3().build()
-
-    return brain.analyze(memory)
+    return brain.analyze(
+        MemoryCache.memory()
+    )

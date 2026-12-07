@@ -8,9 +8,8 @@ Routes /watch : veille informative et sectorielle.
     POST /watch/mode         change le mode de lecture
     GET  /watch/config       la configuration active
 
-Au premier chargement, la configuration est nettoyee : les
-mots-cles d'une version anterieure sont remplaces par la liste
-neutre. L'utilisateur n'a rien a supprimer a la main.
+La memoire vient du cache partage : les fournisseurs, maisons et
+clients ne sont plus relus depuis les documents a chaque appel.
 """
 
 from typing import List
@@ -19,8 +18,8 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 from backend.intelligence.market_watch import (
     MarketWatch,
@@ -42,39 +41,52 @@ class ModeSelection(BaseModel):
     show_all: bool = False
 
 
+def _context():
+
+    memory = MemoryCache.memory()
+
+    return {
+        "suppliers": [
+            item.get("name", "")
+            for item in memory.suppliers
+        ],
+        "houses": sorted(
+            {
+                item.get("house") or ""
+                for item in memory.products
+                if item.get("house")
+            }
+        ),
+        "clients": [
+            item.get("name", "")
+            for item in memory.clients
+        ],
+    }
+
+
 @router.get("/watch")
 def get_watch(show_all: Optional[bool] = None):
 
-    memory = UniversalMemoryBuilderV3().build()
-
-    suppliers = [
-        item.get("name", "")
-        for item in memory.suppliers
-    ]
-
-    houses = sorted(
-        {
-            item.get("house") or ""
-            for item in memory.products
-            if item.get("house")
-        }
-    )
-
-    clients = [
-        item.get("name", "")
-        for item in memory.clients
-    ]
+    context = _context()
 
     result = MarketWatch().collect(
-        suppliers=suppliers,
-        houses=houses,
-        clients=clients,
+        suppliers=context["suppliers"],
+        houses=context["houses"],
+        clients=context["clients"],
         show_all=show_all,
     )
 
-    result["suppliers_checked"] = len(suppliers)
-    result["houses_checked"] = len(houses)
-    result["clients_checked"] = len(clients)
+    result["suppliers_checked"] = len(
+        context["suppliers"]
+    )
+
+    result["houses_checked"] = len(
+        context["houses"]
+    )
+
+    result["clients_checked"] = len(
+        context["clients"]
+    )
 
     return result
 
@@ -86,14 +98,12 @@ def get_sectors():
 
     watch.neutralize()
 
+    persisted = watch.persisted()
+
     return {
         "catalog": SectorCatalog.catalog(),
-        "selected": watch.persisted().get(
-            "sectors", []
-        ),
-        "show_all": watch.persisted().get(
-            "show_all", False
-        ),
+        "selected": persisted.get("sectors", []),
+        "show_all": persisted.get("show_all", False),
     }
 
 
@@ -114,9 +124,7 @@ def post_sectors(payload: SectorSelection):
 
     return {
         "success": saved,
-        "selected": persisted.get(
-            "sectors", []
-        ),
+        "selected": persisted.get("sectors", []),
         "ignored": ignored,
         "source_count": len(
             watch.active_sources()
