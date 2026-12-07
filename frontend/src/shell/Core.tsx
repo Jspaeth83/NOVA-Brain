@@ -4,6 +4,22 @@ import type { NavigationView } from "../types/navigation";
 
 const RING_COUNT = 3;
 
+/*
+ * Le noyau.
+ *
+ * Il ne porte plus de compteur : le nombre de documents est deja
+ * affiche en haut, le repeter ici n'apprenait rien et occupait
+ * l'endroit le plus regarde de l'ecran.
+ *
+ * A la place, le mot-marque NOVA. C'est l'identite du logiciel au
+ * centre de son propre instrument — et l'emplacement reste libre
+ * pour ce qui viendra : indice de concentration, etat de la
+ * veille, ou tout autre signal choisi plus tard.
+ *
+ * Les anneaux tournent lentement et sans a-coup. Une animation ne
+ * doit jamais attirer l'oeil sur autre chose que l'information.
+ */
+
 function Core({
   view,
   documents,
@@ -54,13 +70,13 @@ function Core({
 
       <span className="nova-core-nucleus" />
 
-      <div className="nova-core-metrics">
-        <span className="nova-core-value">
-          {documents}
+      <div className="nova-core-mark">
+        <span className="nova-core-mark-name">
+          NOVA
         </span>
 
-        <span className="nova-core-unit">
-          {documents > 1 ? "documents" : "document"}
+        <span className="nova-core-mark-sub">
+          Brain
         </span>
       </div>
 
