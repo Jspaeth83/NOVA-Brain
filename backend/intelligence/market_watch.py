@@ -1,26 +1,29 @@
 """
 Veille metier : signaux de marche croises avec les donnees NOVA.
 
-NEUTRE : aucun mot-cle d'activite n'est code en dur.
+CLASSEMENT PAR RAYON :
 
-DEUX MODES DE LECTURE :
+  un article est range dans un rayon si son TEXTE touche le
+  vocabulaire de ce rayon (SectorCatalog.resolve). Un article
+  qu'aucun filtre ne reconnait n'appartient a aucun rayon : il
+  est ecarte en mode "ce qui me concerne", et simplement etiquete
+  en mode "tout ce qui parait".
 
-  - "filtre" : ne garde que les articles qui touchent un mot-cle,
-    un fournisseur, une maison ou un client.
-  - "tout"   : rend tout ce que les flux publient.
+  Chaque signal porte le rayon sous lequel il a ete retenu
+  ("sector_label"), pour que l'interface le range au bon endroit.
 
-MOTS-CLES : la liste neutre remplace TOUT mot-cle trouve dans le
-fichier. La version precedente les ajoutait a la suite, ce qui
-laissait revenir les categories de produits ecrites par une
-version anterieure de NOVA (noms de marques et de rayons propres
-a une activite). Un fichier obsolete ne peut donc plus rien
-ramener : ce qui compte pour l'utilisateur, ce sont ses rayons
-et ses fournisseurs, pas une liste figee dans un fichier.
+ETIQUETTES TRANSVERSES :
 
-PERSISTANCE : chaque ecriture reprend la configuration COMPLETE.
+  a cote de son rayon, chaque signal porte les etiquettes
+  trouvees par SectorCatalog.tags_for : "grande_distribution"
+  et "innovation". Elles ne classent pas l'article : elles
+  permettent de filtrer plus finement, quel que soit le rayon.
+
+TRAcABILITE : lien de l'article, page du media, langue.
+TRADUCTION : toute source non francophone est marquee
+  traduisible, et l'interface propose la traduction a la demande.
 """
 
-import re
 from typing import Any
 from typing import Dict
 from typing import List
@@ -101,11 +104,6 @@ class MarketWatch:
             default={},
         ) or {}
 
-        #
-        # Les mots-cles sont TOUJOURS la liste neutre. Rien de ce
-        # qu'un ancien fichier contient ne peut s'y ajouter.
-        #
-
         config = {
             "sources": list(self.DEFAULT_SOURCES),
             "keywords": (
@@ -147,12 +145,6 @@ class MarketWatch:
 
     def _write(self) -> bool:
 
-        """
-        Ecrit la configuration complete. Seul point d'ecriture du
-        module : il n'existe pas deux chemins qui pourraient se
-        contredire.
-        """
-
         payload = {
             "sectors": list(
                 self.config.get("sectors", [])
@@ -188,24 +180,12 @@ class MarketWatch:
 
     def persisted(self) -> Dict[str, Any]:
 
-        """
-        Relit le fichier depuis le disque et renvoie ce qu'il
-        contient REELLEMENT. L'interface ne se contente pas de
-        croire ce qu'elle a envoye.
-        """
-
         return self.workspace.read_config(
             self.CONFIG_NAME,
             default={},
         ) or {}
 
     def neutralize(self) -> bool:
-
-        """
-        Reecrit le fichier avec la seule liste neutre. Appele au
-        premier chargement : un fichier ecrit par une version
-        anterieure est nettoye sans intervention de l'utilisateur.
-        """
 
         return self._write()
 
@@ -249,16 +229,14 @@ class MarketWatch:
 
         if isinstance(keywords, list):
 
-            added = [
-                str(word).strip()
-                for word in keywords
-                if str(word).strip()
-            ]
-
             self.config["keywords"] = (
                 list(MarketWatch.NEUTRAL_KEYWORDS)
                 + list(MarketWatch.EXTRA_KEYWORDS)
-                + added
+                + [
+                    str(word).strip()
+                    for word in keywords
+                    if str(word).strip()
+                ]
             )
 
         return self._write()
@@ -284,10 +262,12 @@ class MarketWatch:
 
     #
     # --------------------------------------------------
-    # Lecture des articles
+    # Outils
 
     @staticmethod
     def _home_url(url: str) -> str:
+
+        import re
 
         match = re.match(
             r"^(https?://[^/]+)",
@@ -306,20 +286,6 @@ class MarketWatch:
             f"{article.get('title', '')} "
             f"{article.get('summary', '')}"
         ).lower()
-
-    def _matches(
-        self,
-        article: Dict[str, Any],
-        keywords: List[str],
-    ) -> List[str]:
-
-        haystack = self._haystack(article)
-
-        if not haystack.strip():
-
-            return []
-
-        return [w for w in keywords if w and w in haystack]
 
     def _mentions(
         self,
@@ -340,45 +306,6 @@ class MarketWatch:
             and len(name) >= 3
             and name.lower() in haystack
         ]
-
-    def _sector_filters(
-        self,
-        source: Dict[str, Any],
-    ) -> List[str]:
-
-        return [
-            str(item)
-            for item in (source.get("filters") or [])
-            if item
-        ]
-
-    def _passes_filter(
-        self,
-        article: Dict[str, Any],
-        filters: List[str],
-    ) -> bool:
-
-        if not filters:
-
-            return True
-
-        haystack = self._haystack(article)
-
-        if not haystack.strip():
-
-            return False
-
-        for expr in filters:
-
-            for word in str(expr).split("|"):
-
-                token = word.strip().lower()
-
-                if token and token in haystack:
-
-                    return True
-
-        return False
 
     #
     # --------------------------------------------------
@@ -402,18 +329,9 @@ class MarketWatch:
             else bool(self.config.get("show_all", False))
         )
 
-        keywords = [
-            str(word).lower()
-            for word in self.config.get("keywords", [])
-        ]
-
-        for supplier in suppliers or []:
-
-            name = str(supplier).strip().lower()
-
-            if len(name) >= 4 and name not in keywords:
-
-                keywords.append(name)
+        declared = list(
+            self.config.get("sectors") or []
+        )
 
         suppliers = suppliers or []
         houses = houses or []
@@ -461,6 +379,8 @@ class MarketWatch:
 
         by_sector: Dict[str, int] = {}
 
+        by_tag: Dict[str, int] = {}
+
         discarded = 0
 
         for source in sources:
@@ -477,28 +397,24 @@ class MarketWatch:
 
             tested.append(name)
 
-            sectors = source.get("sectors") or [
-                source.get("sector", "")
-            ]
-
             home = self._home_url(source["url"])
 
             lang = source.get("lang", self.FRENCH)
 
-            filters = self._sector_filters(source)
-
             for article in articles[: self.MAX_PER_SOURCE]:
 
-                if not self._passes_filter(
-                    article, filters
-                ):
+                matched = SectorCatalog.resolve(
+                    article, declared
+                )
+
+                if not matched and not keep_everything:
 
                     discarded += 1
 
                     continue
 
-                words = self._matches(
-                    article, keywords
+                tags = SectorCatalog.tags_for(
+                    article
                 )
 
                 mentionned = self._mentions(
@@ -513,22 +429,13 @@ class MarketWatch:
                     article, clients
                 )
 
-                relevant = bool(
-                    words
-                    or mentionned
-                    or related_houses
-                    or related_clients
-                )
-
-                if not keep_everything and not relevant:
-
-                    discarded += 1
-
-                    continue
-
-                link = article.get("link", "")
+                sectors = matched or [
+                    source.get("sector", "")
+                ]
 
                 sector = sectors[0] if sectors else ""
+
+                link = article.get("link", "")
 
                 signals.append(
                     {
@@ -547,16 +454,26 @@ class MarketWatch:
                             if sector
                             else ""
                         ),
+                        "tags": tags,
+                        "innovation": (
+                            "innovation" in tags
+                        ),
+                        "grande_distribution": (
+                            "grande_distribution" in tags
+                        ),
                         "lang": lang,
                         "translatable": (
                             lang != self.FRENCH
                         ),
                         "has_link": bool(link),
-                        "keywords": words,
                         "suppliers": mentionned,
                         "houses": related_houses,
                         "clients": related_clients,
-                        "relevant": relevant,
+                        "relevant": bool(
+                            mentionned
+                            or related_houses
+                            or related_clients
+                        ),
                         "our_business": bool(
                             mentionned
                             or related_houses
@@ -573,6 +490,12 @@ class MarketWatch:
 
                     by_sector[key] = (
                         by_sector.get(key, 0) + 1
+                    )
+
+                for tag in tags:
+
+                    by_tag[tag] = (
+                        by_tag.get(tag, 0) + 1
                     )
 
         signals.sort(
@@ -611,11 +534,12 @@ class MarketWatch:
             "sources_tested": tested,
             "sources_failed": failed,
             "errors": errors,
-            "keywords": keywords,
-            "sectors": self.config.get(
-                "sectors", []
-            ),
+            "sectors": declared,
             "by_sector": by_sector,
+            "by_tag": by_tag,
+            "available_tags": list(
+                SectorCatalog.TAGS.keys()
+            ),
             "note": (
                 "Veille sur flux RSS publics, sans cle API. "
                 "Chaque signal renvoie a l'article d'origine."

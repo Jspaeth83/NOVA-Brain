@@ -7,18 +7,29 @@ de distribution.
 
 REGLE DES FILTRES, ET C'EST LA REGLE CENTRALE :
 
-  un filtre ne contient QUE du vocabulaire exclusif a son rayon.
-
-  Les mots transverses sont INTERDITS : produit, rayon, marque,
-  marche, distribution, prix, gms, grande distribution, magasin,
-  agricole. Ils apparaissent dans presque tous les articles de la
-  presse professionnelle, quel que soit le sujet. Les admettre
-  faisait remonter des articles sur le colza ou les cereales dans
-  le rayon liquides.
+  un filtre de rayon ne contient QUE du vocabulaire exclusif a ce
+  rayon. Les mots transverses sont INTERDITS comme critere de
+  classement : produit, rayon, marche, prix, distribution. Ils
+  apparaissent dans presque tous les articles de la presse
+  professionnelle et feraient tomber n'importe quoi dans n'importe
+  quel rayon.
 
   Consequence assumee : un article qu'aucun filtre ne reconnait
-  n'appartient a aucun rayon. Il est ecarte, jamais range dans
-  un fourre-tout.
+  n'appartient a aucun rayon. Il est ecarte en mode "ce qui me
+  concerne", jamais range dans un fourre-tout.
+
+ETIQUETTES TRANSVERSES :
+
+  a cote de son rayon, un article peut porter deux etiquettes
+  independantes, qui ne le classent pas mais permettent de filtrer
+  plus finement :
+
+    - grande_distribution : l'article parle d'enseignes, de
+      centrales d'achat, de referencement, de GMS ;
+    - innovation : lancement, nouvelle reference, reformulation,
+      tendance de fond.
+
+  Une innovation chez une enseigne portera donc les deux.
 
 LANGUES : chaque source declare sa langue. Une source non
 francophone est marquee traduisible, et l'interface propose la
@@ -39,6 +50,43 @@ class SectorCatalog:
         "https://www.lsa-conso.fr"
         "/arc/outboundfeeds/rss/"
     )
+
+    #
+    # Etiquettes transverses : elles ne classent pas l'article dans
+    # un rayon, elles s'y ajoutent.
+    #
+
+    TAGS: Dict[str, str] = {
+        "grande_distribution": (
+            "carrefour|leclerc|intermarche|auchan|casino|"
+            "systeme u|super u|hyper u|provera|"
+            "cora|monoprix|franprix|colruyt|"
+            "lidl|aldi|netto|norma|action|"
+            "centrale d'achat|centrale|enseigne|"
+            "gms|gsa|hypermarche|supermarche|"
+            "referencement|sourcing|"
+            "marque propre|mdp|marque de distributeur|"
+            "magasin|point de vente|promotion|"
+            "catalogue|prospectus|prix|caisse|"
+            "galec|itm|distribue|"
+            "grande distribution|distribution alimentaire|"
+            "inflation|panier moyen|frequentation"
+        ),
+        "innovation": (
+            "lancement|lancer|lance|nouveaute|nouvelle|"
+            "nouveau|inedit|innovation|innove|"
+            "reformulation|nouvelle recette|"
+            "packaging|emballage|format|"
+            "tendance|tendances|marche porteur|"
+            "start-up|startup|scale-up|"
+            "vegan|vegetal|vegetale|bio|sans sucre|"
+            "sans alcool|no-low|alternatif|"
+            "exclusivite|premiere|concept|"
+            "laboratoire|recherche|developpement|"
+            "partenariat|acquisition|rachat|"
+            "innovation produit|nouvelle reference"
+        ),
+    }
 
     SECTORS: Dict[str, Dict[str, Any]] = {
 
@@ -315,6 +363,56 @@ class SectorCatalog:
             ],
         },
 
+        "dph": {
+            "label": "DPH",
+            "description": (
+                "Droguerie, parfumerie, hygiene : "
+                "soins, beaute, entretien, bebe"
+            ),
+            "sources": [
+                {
+                    "name": "LSA DPH",
+                    "url": LSA_URL,
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "dph|droguerie|parfumerie|hygiene|"
+                        "cosmetiques?|beaute|"
+                        "soins?|shampooing|gel douche|"
+                        "dentifrice|deodorant|rasage|"
+                        "maquillage|parfums?|creme|"
+                        "lessive|adoucissant|entretien|"
+                        "menage|nettoyant|vaisselle|"
+                        "couches|bebe|puericulture|"
+                        "pharmacie|parapharmacie|"
+                        "complement alimentaire|proteine"
+                    ),
+                },
+                {
+                    "name": "Lineaires DPH",
+                    "url": "https://www.lineaires.com/rss/feed/",
+                    "lang": "fr",
+                    "status": "a_tester",
+                    "filter": (
+                        "dph|droguerie|parfumerie|hygiene|"
+                        "cosmetique|beaute|soins|entretien|"
+                        "lessive|menage|bebe|puericulture"
+                    ),
+                },
+                {
+                    "name": "LSA Beaute",
+                    "url": LSA_URL,
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "beaute|cosmetique|soin|"
+                        "parfum|maquillage|hygiene|"
+                        "dermato|cheveux|peau"
+                    ),
+                },
+            ],
+        },
+
         "bazar": {
             "label": "Bazar et non-alimentaire",
             "description": (
@@ -330,9 +428,9 @@ class SectorCatalog:
                     "filter": (
                         "bazar|non-alimentaire|maison|"
                         "discount|bricolage|jardin|textile|"
-                        "destockage|equipement|droguerie|"
+                        "destockage|equipement|"
                         "meubles?|cuisine|outillage|"
-                        "literie|menage|sport|loisirs?|"
+                        "literie|sport|loisirs?|"
                         "electromenager|decoration"
                     ),
                 },
@@ -450,6 +548,29 @@ class SectorCatalog:
                 return True
 
         return False
+
+    @classmethod
+    def tags_for(
+        cls,
+        article: Dict[str, Any],
+    ) -> List[str]:
+
+        """
+        Etiquettes transverses de l'article. Elles ne le classent
+        pas dans un rayon : elles s'y ajoutent.
+        """
+
+        text = (
+            f"{article.get('title', '')} "
+            f"{article.get('summary', '')} "
+            f"{article.get('category', '')}"
+        )
+
+        return [
+            name
+            for name, expression in cls.TAGS.items()
+            if cls._matches_filter(text, expression)
+        ]
 
     @classmethod
     def filters_for(
