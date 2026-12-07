@@ -1,13 +1,12 @@
 export type NavigationView =
   | "dashboard"
   | "briefing"
-  | "accounts"
   | "actions"
-  | "analysis"
   | "watch"
-  | "knowledge"
+  | "sectors"
+  | "analysis"
+  | "suppliers"
   | "offers"
+  | "knowledge"
   | "imports"
-  | "suppliers";
-
-export type View = NavigationView;
+  | "accounts";
