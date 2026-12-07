@@ -2,19 +2,25 @@
 Routes /suppliers : liste des fournisseurs et ouverture de leurs
 dossiers.
 
-Chaque fournisseur porte le chemin REEL de son dossier dans
-l'espace de travail. L'interface s'en sert pour l'ouvrir.
+DEUX SOURCES, ET C'EST VOULU :
+
+  1. la memoire commerciale — les fournisseurs que NOVA a lus
+     dans les documents importes, avec leurs chiffres ;
+  2. les DOSSIERS du disque — ceux que l'utilisateur a ranges et
+     qui ne sont pas encore entres dans la base, faute d'avoir
+     ete analyses.
+
+La seconde source manquait : un fournisseur dont les documents
+sont deposes mais pas encore lus n'apparaissait nulle part, et
+son dossier devenait inatteignable. C'est le cas d'un import en
+cours, ou d'un dossier ajoute a la main.
 
 TROUVER LE DOSSIER : la comparaison par nom exact ne suffit pas.
 Un fournisseur nomme "GSA" peut avoir son dossier sous
-"GSA - Grossiste Alimentaire", "GSA_2026", "Fournisseur GSA", ou
-imbrique sous un dossier de regroupement. On cherche donc par
-etapes, du plus sur au plus souple :
-
-  1. le nom exact ;
-  2. le nom normalise (accents, casse, ponctuation) ;
-  3. le nom contenu dans le nom du dossier, ou l'inverse ;
-  4. les mots significatifs du nom, tous presents.
+"GSA - Grossiste Alimentaire", "GSA_2026", ou imbrique sous un
+dossier de regroupement. On cherche donc par etapes, du plus sur
+au plus souple : nom exact, nom normalise, nom contenu, puis
+mots significatifs tous presents.
 
 Rien n'est invente : si aucune etape ne trouve, le champ folder
 reste vide et l'interface le dit. Un chemin faux serait pire
@@ -71,6 +77,22 @@ STOPWORDS = {
     "the",
 }
 
+# Noms de dossier qui ne designent pas un fournisseur.
+IGNORED = {
+    "documents",
+    "document",
+    "fichiers",
+    "dossiers",
+    "import",
+    "imports",
+    "divers",
+    "autres",
+    "archive",
+    "archives",
+    "commandes",
+    "sauvegardes",
+}
+
 
 def plain(value: str) -> str:
 
@@ -95,8 +117,8 @@ def plain(value: str) -> str:
 def words(value: str) -> List[str]:
 
     """
-    Les mots significatifs : au moins deux lettres, hors
-    mots courants de raison sociale.
+    Les mots significatifs : au moins deux lettres, hors mots
+    courants de raison sociale et de classement.
     """
 
     return [
@@ -230,24 +252,92 @@ def _resolve(
     return best, best_score
 
 
+def _candidate_folders() -> List[str]:
+
+    """
+    Les dossiers qui ont l'air d'etre un fournisseur : ils
+    contiennent au moins un document metier, et leur nom n'est
+    pas un simple mot de classement.
+
+    Ils ne sont PAS dans la memoire commerciale : leurs
+    documents n'ont pas encore ete analyses.
+    """
+
+    documents = Workspace.current().documents()
+
+    if not documents.exists():
+
+        return []
+
+    supported = (
+        ".xlsx",
+        ".xlsm",
+        ".xls",
+        ".csv",
+        ".pdf",
+        ".docx",
+        ".pptx",
+        ".txt",
+    )
+
+    found: List[str] = []
+
+    for folder in documents.rglob("*"):
+
+        if not folder.is_dir():
+
+            continue
+
+        simple = plain(folder.name)
+
+        if not simple:
+
+            continue
+
+        if simple.replace(" ", "") in {
+            item.replace(" ", "") for item in IGNORED
+        }:
+
+            continue
+
+        if not words(folder.name):
+
+            continue
+
+        has_document = False
+
+        try:
+
+            for child in folder.iterdir():
+
+                if (
+                    child.is_file()
+                    and child.suffix.lower() in supported
+                ):
+
+                    has_document = True
+
+                    break
+
+        except (PermissionError, OSError):
+
+            continue
+
+        if has_document:
+
+            found.append(str(folder))
+
+    return found
+
+
 @router.get("/suppliers")
 def get_suppliers():
 
     memory = MemoryCache.memory()
 
-    builder = MemoryCache.last_builder()
-
     detection = OpportunityDetector().detect(
         getattr(memory, "sales", [])
     )
-
-    totals = {
-        row["supplier"]: row
-        for row in detection.get(
-            "supplier_dependency",
-            [],
-        )
-    }
 
     by_supplier = getattr(memory, "sales", [])
 
@@ -261,7 +351,11 @@ def get_suppliers():
         }
     )
 
-    result = []
+    total = memory.total_revenue or 0.0
+
+    result: List[Dict[str, Any]] = []
+
+    assigned: set = set()
 
     for name in names:
 
@@ -293,9 +387,11 @@ def get_suppliers():
             ]
         )
 
-        total = memory.total_revenue or 0.0
-
         folder, confidence = _resolve(name, index)
+
+        if folder:
+
+            assigned.add(folder)
 
         result.append(
             {
@@ -315,18 +411,57 @@ def get_suppliers():
                 "products": products,
                 "folder": folder,
                 "folder_confidence": confidence,
+                "known": True,
+            }
+        )
+
+    #
+    # Les dossiers du disque sans fournisseur correspondant :
+    # documents deposes, pas encore analyses. Ils apparaissent,
+    # sans chiffres, et l'interface dit lesquels sont lus.
+    #
+    for folder in _candidate_folders():
+
+        if folder in assigned:
+
+            continue
+
+        result.append(
+            {
+                "name": Path(folder).name,
+                "revenue": 0.0,
+                "commission": 0.0,
+                "share": 0.0,
+                "clients": 0,
+                "products": 0,
+                "folder": folder,
+                "folder_confidence": 0,
+                "known": False,
             }
         )
 
     result.sort(
-        key=lambda item: item["revenue"],
+        key=lambda item: (
+            item["revenue"],
+            item["name"].lower(),
+        ),
         reverse=True,
     )
 
-    missing = [
-        item["name"]
-        for item in result
-        if not item["folder"]
-    ]
-
     return result
+
+
+@router.get("/suppliers/roots")
+def get_supplier_roots():
+
+    """
+    Ou NOVA cherche les fournisseurs. L'interface s'en sert pour
+    dire a l'utilisateur ou deposer ses dossiers.
+    """
+
+    workspace = Workspace.current()
+
+    return {
+        "documents": str(workspace.documents()),
+        "root": str(workspace.root()),
+    }
