@@ -8,25 +8,33 @@ dans ce catalogue.
 
 SOURCES FRANCAISES ET ANGLOPHONES : les medias francais couvrent
 la distribution et la reglementation, les medias anglophones
-couvrent l'innovation produit et les tendances mondiales. Les deux
-sont necessaires : attendre qu'une innovation arrive en France est
-trop tard pour un chef de rayon.
+couvent l'innovation produit et les tendances mondiales.
 
-UNE SOURCE PEUT SERVIR PLUSIEURS RAYONS. LSA couvre toute la
-distribution : il est present en epicerie, en liquides, en frais et
-en bazar. Le champ "filter" restreint alors les articles retenus a
-ceux dont le texte correspond au rayon concerne. La lecture du flux
-reste unique : le filtre s'applique apres.
+REGLE DE TRI, ET C'EST LA REGLE CENTRALE :
+
+  un article n'est range dans un rayon que si la source SERT ce
+  rayon. Concretement :
+
+    - une source dediee (Vitisphere pour les liquides) ne rend
+      que pour son rayon ;
+    - une source generale (LSA) sert plusieurs rayons, et le
+      filtre de rubrique decide alors a laquelle l'article
+      appartient ;
+    - un article de LSA sans marqueur de rubrique est CLASSE PAR
+      LA SOURCE DU RAYON, jamais verse dans un fourre-tout.
+
+C'est ce defaut qui faisait remonter des articles d'oleagineux
+sous l'etiquette "Marche general" alors que seul le rayon
+liquides etait coche.
 
 ETAT DES SOURCES : "verifie" quand un outil de lecture de flux a
-confirme le fonctionnement, "a_tester" sinon. NOVA signale les
-sources en echec dans sources_failed, l'utilisateur sait donc
-toujours ce qui a repondu et ce qui n'a pas repondu.
+confirme le fonctionnement, "a_tester" sinon.
 """
 
 from typing import Any
 from typing import Dict
 from typing import List
+import re
 
 
 class SectorCatalog:
@@ -295,6 +303,129 @@ class SectorCatalog:
         return sector["label"]
 
     @classmethod
+    def _tokens(cls, expression: str) -> List[str]:
+
+        return [
+            word.strip().lower()
+            for word in str(expression).split("|")
+            if word.strip()
+        ]
+
+    @classmethod
+    def _matches_filter(
+        cls,
+        text: str,
+        expression: str,
+    ) -> bool:
+
+        haystack = str(text or "").lower()
+
+        if not haystack:
+
+            return False
+
+        for token in cls._tokens(expression):
+
+            if re.search(
+                r"\b" + re.escape(token),
+                haystack,
+            ):
+
+                return True
+
+        return False
+
+    @classmethod
+    def resolve(
+        cls,
+        article: Dict[str, Any],
+        declared: List[str],
+    ) -> List[str]:
+
+        """
+        Determine la liste des rayons auxquels un article appartient.
+
+        DEUX CAS, et c'est la correction du bug de classement :
+
+        1. La source est GENERALISTE (elle porte un filtre) : c'est
+           le texte de l'article qui decide. Un article du filtre
+           liquides appartient aux liquides, meme si la source
+           sert aussi l'epicerie ou le frais.
+
+        2. La source est DEDIEE (pas de filtre) : elle n'existe que
+           pour un rayon, l'article lui appartient donc sans
+           discussion.
+
+        Un article peut appartenir a plusieurs rayons : un vin
+        cite dans l'article "oléagineux" ne l'est pas, mais un
+        caviste peut relever de deux declarations.
+        """
+
+        text = (
+            f"{article.get('title', '')} "
+            f"{article.get('summary', '')} "
+            f"{article.get('category', '')}"
+        )
+
+        filters: Dict[str, str] = {}
+
+        filtered = False
+
+        for key in declared:
+
+            for source in cls.sources_with_filters(
+                key
+            ):
+
+                expression = source.get("filter")
+
+                if not expression:
+
+                    continue
+
+                filtered = True
+
+                filters[key] = expression
+
+        if filtered:
+
+            matched = [
+                key
+                for key, expression in filters.items()
+                if cls._matches_filter(
+                    text, expression
+                )
+            ]
+
+            if matched:
+
+                return matched
+
+            #
+            # Aucun filtre ne reconnait l'article. On ne le jette
+            # pas et on ne le verse pas dans un fourre-tout : il
+            # est classe sous la source qui l'a fourni.
+            #
+
+            return []
+
+        return list(declared)
+
+    @classmethod
+    def sources_with_filters(
+        cls,
+        key: str,
+    ) -> List[Dict[str, Any]]:
+
+        sector = cls.get(key)
+
+        if sector is None:
+
+            return []
+
+        return list(sector["sources"])
+
+    @classmethod
     def sources_for(
         cls,
         keys: List[str],
@@ -304,9 +435,6 @@ class SectorCatalog:
         Sources des rayons demandes, sans doublon d'URL. Une meme
         source peut servir plusieurs rayons : elle n'est lue qu'une
         fois, mais chaque rayon garde son propre filtre.
-
-        Les entrees sont donc regroupees par URL, avec la liste des
-        couples (rayon, filtre) a appliquer.
         """
 
         grouped: Dict[str, Dict[str, Any]] = {}
@@ -355,36 +483,7 @@ class SectorCatalog:
         return list(grouped.values())
 
     @classmethod
-    def keywords_for(
-        cls,
-        keys: List[str],
-    ) -> List[str]:
-
-        """
-        Mots-cles neutres de filtrage. Generiques : aucun nom de
-        marque, aucune categorie propre a une activite.
-        """
-
-        return [
-            "lancement",
-            "nouveaute",
-            "innovation",
-            "referencement",
-            "promotion",
-            "prix",
-            "hausse",
-            "recul",
-            "tendance",
-            "rupture",
-        ]
-
-    @classmethod
     def catalog(cls) -> List[Dict[str, Any]]:
-
-        """
-        Catalogue complet, tel que l'interface l'affiche : chaque
-        rayon avec son libelle, sa description et ses sources.
-        """
 
         return [
             {
