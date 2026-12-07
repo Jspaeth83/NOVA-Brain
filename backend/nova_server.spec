@@ -2,26 +2,40 @@
 #
 # Specification PyInstaller du backend NOVA.
 #
+# CHEMINS : le fichier .spec est dans backend/. PyInstaller resout
+# les chemins qui lui sont donnes RELATIVEMENT AU DOSSIER DU SPEC.
+# Le point d'entree est donc "sidecar.py", et non "backend/sidecar.py"
+# — une version precedente doublait le nom du dossier et echouait.
+#
+# pathex doit porter la RACINE du projet, pour que l'import
+# "backend.api.main:app" soit resolvable depuis le binaire gele.
+#
 # MODE "onedir", PAS "onefile", ET C'EST UN CHOIX DELIBERE :
 #
-#   en mode onefile, tout le code et les dependances sont extraits
-#   dans un dossier temporaire a chaque demarrage. Le lancement prend
-#   plusieurs secondes, et surtout le processus reel est un ENFANT
-#   du lanceur : l'application de bureau ne peut pas l'arreter, et un
-#   serveur orphelin garderait le port 8000 occupe.
+#   en mode onefile, tout est extrait dans un dossier temporaire a
+#   chaque demarrage. Le lancement prend plusieurs secondes, et
+#   surtout le processus reel est un ENFANT du lanceur : l'application
+#   de bureau ne peut pas l'arreter, et un serveur orphelin garderait
+#   le port 8000 occupe.
 #
-#   en mode onedir, le dossier contient l'executable et ses
-#   dependances cote a cote. Le demarrage est immediat, et le
-#   garde-fou de parent_pid() suffit a garantir l'arret.
+#   en mode onedir, l'executable et ses dependances sont cote a cote.
+#   Le demarrage est immediat, et le garde-fou de parent_pid() suffit
+#   a garantir l'arret.
+
+import os
 
 from PyInstaller.utils.hooks import (
     collect_submodules,
 )
 
+PROJECT_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(SPECPATH), "..")
+)
+
 hiddenimports = []
 
 #
-# uvicorn choisit dynamiquement son boucle d'evenements et son
+# uvicorn choisit dynamiquement sa boucle d'evenements et son
 # implementation HTTP : l'analyse statique ne les voit pas.
 #
 hiddenimports += collect_submodules("uvicorn")
@@ -29,6 +43,7 @@ hiddenimports += collect_submodules("uvicorn")
 #
 # FastAPI et pydantic resolvent certains modules a l'execution.
 #
+hiddenimports += collect_submodules("fastapi")
 hiddenimports += collect_submodules("pydantic")
 
 #
@@ -38,7 +53,7 @@ hiddenimports += collect_submodules("pydantic")
 hiddenimports += collect_submodules("backend")
 
 #
-# openpyxl, pdfplumber et pypdf chargeont des moteurs a l'execution.
+# openpyxl, pdfplumber et pypdf chargent des moteurs a l'execution.
 #
 for module in (
     "openpyxl",
@@ -60,8 +75,8 @@ for module in (
 
 
 a = Analysis(
-    ["backend/sidecar.py"],
-    pathex=["."],
+    [os.path.join(SPECPATH, "sidecar.py")],
+    pathex=[PROJECT_ROOT],
     binaries=[],
     datas=[],
     hiddenimports=hiddenimports,
