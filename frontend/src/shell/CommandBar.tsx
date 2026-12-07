@@ -5,7 +5,6 @@ import TranslateBadge from "./TranslateBadge";
 
 const TITLES: Record<NavigationView, string> = {
   dashboard: "Centre de decision",
-  briefing: "Briefing",
   actions: "Plan d'action",
   watch: "Veille",
   sectors: "Marches",
@@ -19,7 +18,6 @@ const TITLES: Record<NavigationView, string> = {
 
 const SUBTITLES: Record<NavigationView, string> = {
   dashboard: "Ce qu'il faut faire cette semaine",
-  briefing: "La situation en une phrase",
   actions: "Priorites datees et argumentees",
   watch: "Ce qui bouge sur vos marches",
   sectors: "Les rayons que vous suivez",

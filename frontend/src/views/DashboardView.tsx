@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { getActions } from "../services/actionsService";
+import { getActionPlan } from "../services/actionsService";
 import { getBriefing } from "../services/briefingService";
 
-import type { ActionsPlan, Action } from "../types/actions";
+import type { ActionPlan, ActionItem } from "../types/actions";
 import type { Briefing } from "../types/briefing";
 
 /*
@@ -11,8 +11,9 @@ import type { Briefing } from "../types/briefing";
  *
  * FUSION avec le Briefing : les deux vues repondaient a la meme
  * question — que dois-je faire aujourd'hui. Le briefing donne la
- * phrase parlable, le plan donne les gestes. Une seule vue porte
- * desormais les deux, dans cet ordre : on lit, puis on agit.
+ * phrase parlable (champ "spoken"), le plan donne les gestes. Une
+ * seule vue porte desormais les deux, dans cet ordre : on lit,
+ * puis on agit.
  *
  * AUCUNE REDONDANCE : le CA, le nombre de fournisseurs et celui
  * des documents ne figurent pas ici. Ils appartiennent a Savoir et
@@ -25,7 +26,7 @@ function DashboardView({
 }: {
   onRefresh?: () => void;
 }) {
-  const [plan, setPlan] = useState<ActionsPlan | null>(null);
+  const [plan, setPlan] = useState<ActionPlan | null>(null);
 
   const [briefing, setBriefing] =
     useState<Briefing | null>(null);
@@ -39,7 +40,7 @@ function DashboardView({
   useEffect(() => {
     let active = true;
 
-    Promise.all([getActions(), getBriefing()])
+    Promise.all([getActionPlan(), getBriefing()])
       .then(([planValue, briefingValue]) => {
         if (!active) {
           return;
@@ -70,7 +71,9 @@ function DashboardView({
   }, []);
 
   function speak() {
-    if (!briefing?.sentence) {
+    const phrase = briefing?.spoken;
+
+    if (!phrase) {
       return;
     }
 
@@ -84,7 +87,7 @@ function DashboardView({
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(
-      briefing.sentence,
+      phrase,
     );
 
     utterance.lang = "fr-FR";
@@ -114,16 +117,20 @@ function DashboardView({
 
   const week = plan.week?.actions || [];
 
-  const ownSources = plan.all_actions.filter(
+  const fromVeille = (plan.all_actions || []).filter(
     (action) => action.origin === "veille",
   ).length;
 
+  const arbitrated = plan.arbitrated || [];
+
+  const failed = plan.sources_failed || [];
+
   return (
     <div className="nova-center">
-      {briefing?.sentence && (
+      {briefing?.spoken && (
         <section className="nova-verdict">
           <p className="nova-verdict-text">
-            {briefing.sentence}
+            {briefing.spoken}
           </p>
 
           <div className="nova-verdict-actions">
@@ -174,15 +181,15 @@ function DashboardView({
         </section>
       )}
 
-      {plan.arbitrated?.length > 0 && (
+      {arbitrated.length > 0 && (
         <details className="nova-watch-details">
           <summary>
-            {plan.arbitrated.length} conseil(s) ecarte(s)
+            {arbitrated.length} conseil(s) ecarte(s)
             pour cause de contradiction
           </summary>
 
           <div>
-            {plan.arbitrated.map((item, index) => (
+            {arbitrated.map((item, index) => (
               <div key={index}>
                 {item.title} — {item.reason}
               </div>
@@ -191,22 +198,22 @@ function DashboardView({
         </details>
       )}
 
-      {ownSources > 0 && (
+      {fromVeille > 0 && (
         <p className="nova-mode-help">
-          {ownSources} action(s) proviennent de la veille :
+          {fromVeille} action(s) proviennent de la veille :
           leur source est ouverte, vous jugez sur piece.
         </p>
       )}
 
-      {plan.sources_failed?.length > 0 && (
+      {failed.length > 0 && (
         <details className="nova-watch-details">
           <summary>
-            {plan.sources_failed.length} source(s) de veille
+            {failed.length} source(s) de veille
             injoignable(s)
           </summary>
 
           <div>
-            {plan.sources_failed.map((name) => (
+            {failed.map((name) => (
               <div key={name}>{name}</div>
             ))}
           </div>
@@ -216,7 +223,7 @@ function DashboardView({
   );
 }
 
-function ActionCard({ action }: { action: Action }) {
+function ActionCard({ action }: { action: ActionItem }) {
   const sources = action.sources || [];
 
   return (

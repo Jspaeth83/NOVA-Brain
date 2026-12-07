@@ -42,9 +42,32 @@ foreach ($tool in @("python", "node", "npm", "rustc")) {
 Write-Host ""
 Write-Host "[2/4] Dependances Python..."
 
+#
+# Les paquets sont installes nommement : le projet n'a pas de
+# requirements.txt, et un fichier absent faisait echouer cette
+# etape sans interrompre le script.
+#
+$packages = @(
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+    "openpyxl",
+    "pypdf",
+    "pdfplumber",
+    "pypdfium2",
+    "python-docx",
+    "python-pptx",
+    "requests",
+    "pyinstaller"
+)
+
 Push-Location $root
-python -m pip install --upgrade -r requirements.txt
-python -m pip install --upgrade pyinstaller
+
+foreach ($package in $packages) {
+    Write-Host "  $package"
+    python -m pip install --upgrade $package
+}
+
 Pop-Location
 
 Write-Host "Dependances JavaScript..."
