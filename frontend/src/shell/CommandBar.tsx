@@ -1,6 +1,8 @@
 import type { NavigationView } from "../types/navigation";
 import type { WorkspaceStatus } from "../types/workspace";
 
+import TranslateBadge from "./TranslateBadge";
+
 const TITLES: Record<NavigationView, string> = {
   dashboard: "Centre de decision",
   briefing: "Briefing",
@@ -16,7 +18,7 @@ const TITLES: Record<NavigationView, string> = {
 };
 
 const SUBTITLES: Record<NavigationView, string> = {
-  dashboard: "Ce qui faut faire cette semaine",
+  dashboard: "Ce qu'il faut faire cette semaine",
   briefing: "La situation en une phrase",
   actions: "Priorites datees et argumentees",
   watch: "Ce qui bouge sur vos marches",
@@ -59,19 +61,19 @@ function CommandBar({
       <div className="nova-command-meta">
         <span
           className={
-            count > 0
-              ? "nova-state is-live"
-              : "nova-state"
+            count > 0 ? "nova-state is-live" : "nova-state"
           }
         >
           <span className="nova-state-dot" />
 
           {count > 0
-            ? `${count} document${
+            ? `${count} document${count > 1 ? "s" : ""} lu${
                 count > 1 ? "s" : ""
-              } lu${count > 1 ? "s" : ""}`
+              }`
             : "aucun document"}
         </span>
+
+        <TranslateBadge />
 
         {migration && (
           <span className="nova-command-note">
@@ -79,10 +81,7 @@ function CommandBar({
           </span>
         )}
 
-        <button
-          className="nova-ghost"
-          onClick={onRefresh}
-        >
+        <button className="nova-ghost" onClick={onRefresh}>
           Rafraichir
         </button>
       </div>
