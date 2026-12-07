@@ -12,9 +12,10 @@ Routes /orders : commandes et factures pro forma.
     GET    /orders/company             coordonnees de l'emetteur
     POST   /orders/company             enregistrer ces coordonnees
 
-Les documents sont ecrits dans Documents\NOVA\Commandes, ou dans
-le dossier transmis par l'interface quand l'utilisateur en choisit
-un autre.
+Les documents sont ecrits dans le dossier Commandes du dossier
+Documents de la session, visible et transmissible, ou dans le
+dossier transmis par l'interface quand l'utilisateur en choisit un
+autre.
 """
 
 from typing import Any
