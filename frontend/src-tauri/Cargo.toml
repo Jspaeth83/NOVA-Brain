@@ -29,6 +29,3 @@ tauri-plugin-dialog = "2.8.4"
 # systeme. C'est le seul moyen d'y parvenir depuis l'application :
 # un onglet de navigateur en est incapable.
 tauri-plugin-opener = "2"
-
-# Lancement du backend embarque au demarrage de l'application.
-tauri-plugin-shell = "2"
