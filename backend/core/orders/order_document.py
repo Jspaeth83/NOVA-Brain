@@ -11,8 +11,8 @@ DEUX MODES :
   - le MODELE vierge, a remplir soi-meme dans Excel ;
   - le DOCUMENT rempli, pre-rempli depuis une commande du registre.
 
-EMPLACEMENT : Documents\NOVA\Commandes. Un dossier visible,
-sauvegardable, imprimable — pas un dossier cache. Le dossier peut
+EMPLACEMENT : le dossier Commandes du dossier Documents de la
+session, visible, sauvegardable et imprimable. Le dossier peut
 etre remplace par un autre, choisi par l'utilisateur.
 """
 
@@ -55,8 +55,7 @@ class OrderDocument:
     def default_folder() -> Path:
 
         """
-        Documents\NOVA\Commandes sous Windows, le dossier
-        Documents de la session ailleurs.
+        Le dossier Commandes sous Documents de la session.
 
         Si aucun dossier Documents n'existe, on retombe sur le
         dossier de donnees : mieux vaut un emplacement convenable

@@ -1,9 +1,10 @@
 """
 Registre des commandes et factures pro forma.
 
-Il vit dans %APPDATA%\NOVA\config\commandes.json : ce sont des
+Il vit dans le dossier de configuration de NOVA : ce sont des
 donnees de travail, pas des documents a transmettre. Les FICHIERS
-expediables, eux, sont ecrits dans Documents\NOVA\Commandes.
+expediables, eux, sont ecrits dans le dossier Commandes de
+Documents.
 
 NUMEROTATION : une commande porte un numero de la forme
 CMD-2026-0001, une facture pro forma PF-2026-0001. Le compteur
