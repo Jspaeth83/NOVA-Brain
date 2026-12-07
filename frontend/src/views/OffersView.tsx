@@ -5,10 +5,9 @@
  * produit, EAN, prix — soit exactement ce que porte le catalogue
  * produits. Avec des tarifs consultables par ailleurs, elle
  * creait un second endroit ou lire un prix, donc un risque reel
- * de se tromper.
+ * de se tromper. Elle n'est pas a retablir : les tarifs font foi.
  *
- * RETABLIR : si un jour les offres doivent porter ce que les
- * tarifs ne portent pas — une remise negociee, une duree de
- * validite, une condition d'achat — la vue se reconstruit depuis
- * la route /offers, qui est intacte.
+ * La route /offers reste cote backend, sans appelant : la
+ * retirer est un autre chantier, a faire quand on saura si
+ * quelque chose d'autre s'y adosse.
  */
