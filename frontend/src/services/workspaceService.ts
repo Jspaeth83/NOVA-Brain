@@ -1,4 +1,4 @@
-import { request } from "./apiClient";
+import { apiGet, apiPost } from "./apiClient";
 
 import type { WorkspaceStatus } from "../types/workspace";
 
@@ -8,22 +8,21 @@ import type {
 } from "../types/sectors";
 
 export function getWorkspace() {
-  return request<WorkspaceStatus>("/workspace");
+  return apiGet<WorkspaceStatus>("/workspace");
 }
 
 export function getSectors() {
-  return request<SectorCatalog>("/watch/sectors");
+  return apiGet<SectorCatalog>("/watch/sectors");
 }
 
 export function saveSectors(sectors: string[]) {
-  return request<SectorSelection>("/watch/sectors", {
-    method: "POST",
-    body: JSON.stringify({ sectors }),
+  return apiPost<SectorSelection>("/watch/sectors", {
+    sectors,
   });
 }
 
 export function getDocuments() {
-  return request<{
+  return apiGet<{
     root: string;
     count: number;
     documents: Array<{
@@ -35,11 +34,9 @@ export function getDocuments() {
 }
 
 export function clearDocuments() {
-  return request<{
+  return apiPost<{
     success: boolean;
     removed: number;
     message: string;
-  }>("/workspace/clear", {
-    method: "POST",
-  });
+  }>("/workspace/clear", {});
 }

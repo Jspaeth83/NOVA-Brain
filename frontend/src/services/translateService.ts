@@ -1,4 +1,4 @@
-import { request } from "./apiClient";
+import { apiGet, apiPost } from "./apiClient";
 
 import type {
   TranslateResult,
@@ -6,7 +6,7 @@ import type {
 } from "../types/translate";
 
 export function getTranslateStatus() {
-  return request<TranslateStatus>("/translate/status");
+  return apiGet<TranslateStatus>("/translate/status");
 }
 
 export function translateText(
@@ -14,12 +14,9 @@ export function translateText(
   sourceLang: string,
   targetLang = "fr",
 ) {
-  return request<TranslateResult>("/translate", {
-    method: "POST",
-    body: JSON.stringify({
-      text,
-      source_lang: sourceLang,
-      target_lang: targetLang,
-    }),
+  return apiPost<TranslateResult>("/translate", {
+    text,
+    source_lang: sourceLang,
+    target_lang: targetLang,
   });
 }
