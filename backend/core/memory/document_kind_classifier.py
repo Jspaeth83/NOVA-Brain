@@ -9,7 +9,7 @@ dossier fournisseur contenant des factures a produit un CA de
 plusieurs milliards d'euros.
 
 REGLE : avant toute extraction, NOVA decide de la nature du
-document. Chaque nature a son traitement.
+document.
 
   VENTES      lignes de vente, alimentent le CA et les commissions
   TARIF       produits et prix, alimentent le catalogue seulement
@@ -19,16 +19,21 @@ document. Chaque nature a son traitement.
   FACTURE     piece de suivi, ne produit aucun chiffre
   INCONNU     signale, jamais devine
 
-INDICES, par ordre de fiabilite :
+BORNES DE REMONTEE, ET C'EST LA CORRECTION DU BLOCAGE :
 
-  1. le SOUS-DOSSIER, quand il nomme la nature ("Tarifs", "BL
-     Signes", "Factures", "Commande") ;
-  2. le NOM DU FICHIER, qui porte souvent le type et le numero ;
-  3. le CONTENU : vocabulaire propre a chaque piece.
+  l'exploration ne remonte PAS au-dela du dossier des donnees.
+  Une version precedente remontait jusqu'a la racine du disque et
+testait chaque nom de dossier par inclusion : le dossier
+"NO\u2026\u2026" ou "Roaming" pouvaient alors correspondre a un token
+comme "ca" ou "bl", et l'analyse ne rendait plus la main.
 
-L'indice du contenu ne sert QUE si les deux premiers sont muets.
-Un fichier range dans "Factures" est une facture, meme si son
-contenu parle de livraison.
+  Desormais :
+
+    - remontee limitee aux trois niveaux sous les donnees ;
+    - correspondance EXACTE sur le nom de dossier, jamais par
+      inclusion ;
+    - les tokens de moins de quatre lettres ne sont acceptes que
+      sur un nom de dossier rigoureusement identique.
 """
 
 import re
@@ -38,6 +43,7 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
+from typing import Tuple
 
 
 class DocumentKindClassifier:
@@ -66,7 +72,14 @@ class DocumentKindClassifier:
     )
 
     #
-    # Dossiers et mots de dossier
+    # Profondeur maximale de remontee : le document, son dossier,
+    # puis le dossier du fournisseur. Au-dela, on ne cherche plus.
+    #
+
+    MAX_PARENTS = 3
+
+    #
+    # Noms de dossiers reconnus. La comparaison est EXACTE.
     #
 
     FOLDERS: Dict[str, str] = {
@@ -74,10 +87,12 @@ class DocumentKindClassifier:
         "tarif": TARIF,
         "pricing": TARIF,
         "prix": TARIF,
+        "grille tarifaire": TARIF,
         "bl": LIVRAISON,
         "bl signes": LIVRAISON,
-        "bons de livraison": LIVRAISON,
+        "bl signe": LIVRAISON,
         "bon de livraison": LIVRAISON,
+        "bons de livraison": LIVRAISON,
         "livraison": LIVRAISON,
         "livraisons": LIVRAISON,
         "commande": COMMANDE,
@@ -86,13 +101,14 @@ class DocumentKindClassifier:
         "bons de commande": COMMANDE,
         "proforma": PROFORMA,
         "pro forma": PROFORMA,
+        "factures pro forma": PROFORMA,
         "facture": FACTURE,
         "factures": FACTURE,
         "facturation": FACTURE,
+        "factures definitives": FACTURE,
         "ventes": VENTES,
         "vente": VENTES,
         "sales": VENTES,
-        "ca": VENTES,
         "chiffre d'affaires": VENTES,
         "commissions": VENTES,
     }
@@ -105,8 +121,8 @@ class DocumentKindClassifier:
     CONTENT: Dict[str, str] = {
         "proforma": (
             "facture pro forma|facture proforma|"
-            "pro forma|proforma|devis|"
-            "offre de prix|offre commerciale"
+            "pro forma|proforma|offre de prix|"
+            "offre commerciale"
         ),
         "commande": (
             "bon de commande|numero de commande|"
@@ -119,40 +135,39 @@ class DocumentKindClassifier:
             "livre conforme|recu le|colis"
         ),
         "facture": (
-            "facture|facture n|n° de facture|"
-            "total ttc|montant ttc|echeance|"
-            "a payer|reglement|virement|"
-            "tva|ht|ttc"
+            "facture n|n° de facture|total ttc|"
+            "montant ttc|echeance|a payer|"
+            "reglement|virement"
         ),
         "tarif": (
             "tarif|prix unitaire|prix public|"
             "condition tarifaire|grille de prix|"
-            "remise|conditions de vente|prix conseille"
+            "prix conseille|conditions de vente"
         ),
     }
 
     #
-    # Noms de fichiers qui annoncent une nature
+    # Noms de fichiers qui annoncent une nature.
     #
 
     NAME_PATTERNS: Dict[str, str] = {
         "proforma": (
-            r"pro[\s_-]?forma|pf[\s_-]?\d"
+            r"pro[\s_-]?forma|\bpf[\s_-]?\d"
         ),
         "commande": (
             r"\bbc[\s_-]?\d|bon[\s_-]?de[\s_-]?commande|"
-            r"commande"
+            r"\bcmd[\s_-]?\d"
         ),
         "livraison": (
             r"\bbl[\s_-]?\d|bon[\s_-]?de[\s_-]?livraison|"
-            r"bordereau|livraison"
+            r"bordereau"
         ),
         "facture": (
             r"\bfac[\s_-]?\d|facture|invoice|"
             r"\bft[\s_-]?\d"
         ),
         "tarif": (
-            r"tarif|prix|price[\s_-]?list|grille"
+            r"tarif|price[\s_-]?list|grille"
         ),
     }
 
@@ -175,7 +190,26 @@ class DocumentKindClassifier:
             if not unicodedata.combining(character)
         )
 
-        return re.sub(r"\s+", " ", stripped)
+        return re.sub(r"\s+", " ", stripped).strip()
+
+    def _known(
+        self,
+        name: str,
+    ) -> Optional[str]:
+
+        """
+        Nature annoncee par un nom de dossier, en correspondance
+        EXACTE. Aucune inclusion : un dossier nomme "NOVA" ou
+        "Roaming" ne doit jamais correspondre a "ca" ou "bl".
+        """
+
+        key = self._plain(name)
+
+        if not key:
+
+            return None
+
+        return self.FOLDERS.get(key)
 
     #
     # --------------------------------------------------
@@ -184,29 +218,67 @@ class DocumentKindClassifier:
     def _from_folder(
         self,
         path: Path,
+        roots: Optional[List[Path]] = None,
     ) -> Optional[str]:
 
         """
-        Le sous-dossier le plus profond qui nomme une nature.
+        Nature annoncee par le dossier du document, puis par ses
+        parents, SANS jamais remonter au-dela de la racine des
+        donnees quand elle est connue.
 
-        On remonte les parents du plus proche au plus lointain :
-        "Gouts/Factures/2026/a.pdf" doit donner FACTURE, pas
-        VENTES si le dossier racine portait "Ventes".
+        Le dossier le plus proche gagne :
+        "Gouts/Factures/2026/a.pdf" donne FACTURE.
         """
+
+        allowed: List[Path] = []
+
+        if roots:
+
+            for root in roots:
+
+                try:
+
+                    allowed.append(
+                        root.resolve()
+                    )
+
+                except OSError:
+
+                    continue
+
+        depth = 0
 
         for parent in path.parents:
 
-            key = self._plain(parent.name)
+            if depth >= self.MAX_PARENTS:
 
-            if key in self.FOLDERS:
+                break
 
-                return self.FOLDERS[key]
+            depth += 1
 
-            for token, kind in self.FOLDERS.items():
+            if allowed:
 
-                if token in key:
+                try:
 
-                    return kind
+                    resolved = parent.resolve()
+
+                except OSError:
+
+                    continue
+
+                if not any(
+                    resolved == root
+                    or root in resolved.parents
+                    for root in allowed
+                ):
+
+                    break
+
+            found = self._known(parent.name)
+
+            if found:
+
+                return found
 
         return None
 
@@ -217,11 +289,21 @@ class DocumentKindClassifier:
 
         stem = self._plain(path.stem)
 
+        if not stem.strip():
+
+            return None
+
         for kind, pattern in self.NAME_PATTERNS.items():
 
-            if re.search(pattern, stem):
+            try:
 
-                return kind
+                if re.search(pattern, stem):
+
+                    return kind
+
+            except re.error:
+
+                continue
 
         return None
 
@@ -294,6 +376,7 @@ class DocumentKindClassifier:
         content: str = "",
         sheet_kind: str = "",
         roles: Optional[List[str]] = None,
+        roots: Optional[List[Path]] = None,
     ) -> Dict[str, Any]:
 
         """
@@ -302,21 +385,15 @@ class DocumentKindClassifier:
         plutot que de la subir.
         """
 
-        folder = self._from_folder(path)
+        folder = self._from_folder(path, roots)
 
         name = self._from_name(path)
 
         declared = (
-            self._normalize_sheet(sheet_kind)
+            self._known(sheet_kind)
             if sheet_kind
             else None
         )
-
-        #
-        # Une feuille peut annoncer sa nature : "Factures 2026",
-        # "Tarifs", "Ventes". C'est un indice fort, au meme titre
-        # que le dossier.
-        #
 
         for candidate, origin in (
             (folder, "dossier"),
@@ -355,9 +432,9 @@ class DocumentKindClassifier:
             }
 
         #
-        # Aucun indice. Un classeur dont les roles portent une date
-        # et un montant reste une source de ventes plausible ; tout
-        # le reste est INCONNU et sera signale, jamais additionne.
+        # Aucun indice textuel. Un classeur dont les colonnes
+        # portent un montant ou une commission reste une source de
+        # ventes plausible ; tout le reste est INCONNU et signale.
         #
 
         if roles:
@@ -382,26 +459,3 @@ class DocumentKindClassifier:
             "commercial": False,
             "tracked": False,
         }
-
-    def _normalize_sheet(
-        self,
-        value: str,
-    ) -> Optional[str]:
-
-        key = self._plain(value)
-
-        if not key:
-
-            return None
-
-        if key in self.FOLDERS:
-
-            return self.FOLDERS[key]
-
-        for token, kind in self.FOLDERS.items():
-
-            if token in key:
-
-                return kind
-
-        return None
