@@ -3,12 +3,22 @@ Veille metier : signaux de marche croises avec les donnees NOVA.
 
 NEUTRE : aucun mot-cle d'activite n'est code en dur. Les mots-cles
 viennent de config/veille.json (renseigne par l'utilisateur) et des
-noms de fournisseurs trouves dans SES documents. Sans configuration,
-NOVA surveille uniquement des termes commerciaux generiques.
+noms de fournisseurs trouves dans SES documents.
+
+VEILLE SECTORIELLE : si l'utilisateur a declare des rayons, NOVA
+lit les sources correspondantes du catalogue sectoriel, francaises
+et anglophones, en appliquant le filtre de rubrique propre a
+chaque rayon.
+
+TRAcABILITE : chaque signal porte le lien de l'article d'origine,
+la page du media, sa langue et un drapeau de traduction possible.
+L'utilisateur remonte toujours a la source : NOVA restitue, il
+n'interprete pas.
 
 Gratuit, sans cle API.
 """
 
+import re
 from typing import Any
 from typing import Dict
 from typing import List
@@ -18,6 +28,9 @@ from backend.core.storage.workspace import (
 )
 from backend.intelligence.feed_reader import (
     FeedReader,
+)
+from backend.intelligence.sector_catalog import (
+    SectorCatalog,
 )
 
 
@@ -31,11 +44,17 @@ class MarketWatch:
 
     MAX_WORKERS = 6
 
+    FRENCH = "fr"
+
     DEFAULT_SOURCES = (
         {
             "name": "LSA Conso",
-            "url": "https://www.lsa-conso.fr/arc/outboundfeeds/rss/",
-            "category": "grande distribution",
+            "url": (
+                "https://www.lsa-conso.fr"
+                "/arc/outboundfeeds/rss/"
+            ),
+            "lang": "fr",
+            "status": "verifie",
         },
     )
 
@@ -69,8 +88,18 @@ class MarketWatch:
         config = {
             "sources": list(self.DEFAULT_SOURCES),
             "keywords": list(self.DEFAULT_KEYWORDS),
+            "sectors": [],
             "max_signals": self.MAX_SIGNALS,
         }
+
+        if isinstance(stored.get("sectors"), list):
+
+            config["sectors"] = [
+                str(key).strip().lower()
+                for key in stored["sectors"]
+                if str(key).strip()
+                and SectorCatalog.get(key) is not None
+            ]
 
         if isinstance(stored.get("sources"), list):
 
@@ -94,10 +123,56 @@ class MarketWatch:
 
         return config
 
+    #
+    # --------------------------------------------------
+    # Rayons
+
+    def set_sectors(self, keys: List[str]) -> bool:
+
+        cleaned = [
+            str(key).strip().lower()
+            for key in keys or []
+            if str(key).strip()
+            and SectorCatalog.get(key) is not None
+        ]
+
+        payload: Dict[str, Any] = {
+            "sectors": cleaned,
+            "keywords": self.config.get("keywords", []),
+            "max_signals": self.config.get(
+                "max_signals", self.MAX_SIGNALS
+            ),
+        }
+
+        saved = self.workspace.write_config(
+            self.CONFIG_NAME, payload
+        )
+
+        if saved:
+
+            self.config = self._load_config()
+
+        return saved
+
+    def active_sources(self) -> List[Dict[str, Any]]:
+
+        sectors = self.config.get("sectors") or []
+
+        if sectors:
+
+            return SectorCatalog.sources_for(
+                sectors
+            )
+
+        return list(
+            self.config.get("sources")
+            or self.DEFAULT_SOURCES
+        )
+
     def save_config(self, sources=None, keywords=None) -> bool:
 
         payload: Dict[str, Any] = {
-            "sources": self.config.get("sources", []),
+            "sectors": self.config.get("sectors", []),
             "keywords": self.config.get("keywords", []),
             "max_signals": self.config.get(
                 "max_signals", self.MAX_SIGNALS
@@ -130,6 +205,29 @@ class MarketWatch:
 
         return saved
 
+    #
+    # --------------------------------------------------
+    # Lecture
+
+    @staticmethod
+    def _home_url(url: str) -> str:
+
+        """
+        Page d'accueil du media, deduite de l'adresse du flux. Sert
+        de repli si un article n'a pas de lien exploitable.
+        """
+
+        match = re.match(
+            r"^(https?://[^/]+)",
+            str(url or ""),
+        )
+
+        if match:
+
+            return match.group(1)
+
+        return ""
+
     def _haystack(self, article: Dict[str, Any]) -> str:
 
         return (
@@ -142,6 +240,7 @@ class MarketWatch:
         haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         return [w for w in keywords if w and w in haystack]
@@ -151,6 +250,7 @@ class MarketWatch:
         haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         return [
@@ -159,6 +259,57 @@ class MarketWatch:
             if name and len(name) >= 3 and name.lower() in haystack
         ]
 
+    def _sector_filters(
+        self,
+        source: Dict[str, Any],
+    ) -> List[str]:
+
+        filters = source.get("filters") or []
+
+        return [
+            str(item)
+            for item in filters
+            if item
+        ]
+
+    def _passes_filter(
+        self,
+        article: Dict[str, Any],
+        filters: List[str],
+    ) -> bool:
+
+        """
+        Un article de LSA n'est retenu pour le rayon liquides que si
+        son texte touche une des expressions du filtre. Sans filtre,
+        l'article passe : le rayon n'est pas restreint.
+        """
+
+        if not filters:
+
+            return True
+
+        haystack = self._haystack(article)
+
+        if not haystack.strip():
+
+            return False
+
+        for expr in filters:
+
+            for word in str(expr).split("|"):
+
+                token = word.strip().lower()
+
+                if token and token in haystack:
+
+                    return True
+
+        return False
+
+    #
+    # --------------------------------------------------
+    # Collecte
+
     def collect(
         self,
         suppliers: List[str] = None,
@@ -166,7 +317,9 @@ class MarketWatch:
         clients: List[str] = None,
     ) -> Dict[str, Any]:
 
-        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import (
+            ThreadPoolExecutor,
+        )
 
         keywords = [
             str(word).lower()
@@ -178,6 +331,7 @@ class MarketWatch:
             name = str(supplier).strip().lower()
 
             if len(name) >= 4 and name not in keywords:
+
                 keywords.append(name)
 
         suppliers = suppliers or []
@@ -186,11 +340,12 @@ class MarketWatch:
 
         sources = [
             entry
-            for entry in self.config.get("sources", [])
+            for entry in self.active_sources()
             if entry.get("url")
         ]
 
         results: Dict[str, List[Dict[str, Any]]] = {}
+
         errors: List[str] = []
 
         def read(source):
@@ -211,12 +366,19 @@ class MarketWatch:
                     read, sources
                 ):
 
-                    results[source.get("name", source["url"])] = articles
+                    results[
+                        source.get("name", source["url"])
+                    ] = articles
+
                     errors.extend(found)
 
         signals: List[Dict[str, Any]] = []
+
         tested = []
+
         failed = []
+
+        by_sector: Dict[str, int] = {}
 
         for source in sources:
 
@@ -225,61 +387,139 @@ class MarketWatch:
             articles = results.get(name)
 
             if not articles:
+
                 failed.append(name)
+
                 continue
 
             tested.append(name)
 
+            sectors = source.get("sectors") or [
+                source.get("sector", "")
+            ]
+
+            home = self._home_url(source["url"])
+
+            lang = source.get("lang", self.FRENCH)
+
+            filters = self._sector_filters(source)
+
             for article in articles[: self.MAX_PER_SOURCE]:
+
+                if not self._passes_filter(
+                    article, filters
+                ):
+
+                    continue
 
                 words = self._matches(article, keywords)
 
-                if not words:
-                    continue
+                mentionned = self._mentions(
+                    article, suppliers
+                )
 
-                mentioned = self._mentions(article, suppliers)
-                related_houses = self._mentions(article, houses)
-                related_clients = self._mentions(article, clients)
+                related_houses = self._mentions(
+                    article, houses
+                )
+
+                related_clients = self._mentions(
+                    article, clients
+                )
+
+                if not words and not mentionned:
+
+                    if not related_houses and not related_clients:
+
+                        continue
+
+                link = article.get("link", "")
+
+                sector = sectors[0] if sectors else ""
 
                 signals.append(
                     {
                         "title": article.get("title", ""),
-                        "link": article.get("link", ""),
+                        "link": link,
+                        "source_url": home,
                         "date": article.get("date", ""),
                         "summary": article.get("summary", ""),
                         "source": name,
-                        "category": source.get("category", ""),
+                        "sector": sector,
+                        "sectors": sectors,
+                        "sector_label": (
+                            SectorCatalog.label(sector)
+                            if sector
+                            else ""
+                        ),
+                        "lang": lang,
+                        "translatable": (
+                            lang != self.FRENCH
+                        ),
+                        "has_link": bool(link),
                         "keywords": words,
-                        "suppliers": mentioned,
+                        "suppliers": mentionned,
                         "houses": related_houses,
                         "clients": related_clients,
                         "our_business": bool(
-                            mentioned or related_houses or related_clients
+                            mentionned
+                            or related_houses
+                            or related_clients
                         ),
                     }
                 )
 
+                for key in sectors:
+
+                    if not key:
+
+                        continue
+
+                    by_sector[key] = (
+                        by_sector.get(key, 0) + 1
+                    )
+
         signals.sort(
-            key=lambda item: (item["our_business"], item["date"]),
+            key=lambda item: (
+                item["our_business"],
+                item["date"],
+            ),
             reverse=True,
         )
 
-        kept = signals[: int(self.config.get("max_signals", self.MAX_SIGNALS))]
+        kept = signals[
+            : int(
+                self.config.get(
+                    "max_signals",
+                    self.MAX_SIGNALS,
+                )
+            )
+        ]
 
         for index, signal in enumerate(kept, start=1):
+
             signal["rank"] = index
 
         return {
             "signals": kept,
             "total": len(signals),
-            "our_business": len([s for s in signals if s["our_business"]]),
+            "our_business": len(
+                [
+                    item
+                    for item in signals
+                    if item["our_business"]
+                ]
+            ),
             "sources_tested": tested,
             "sources_failed": failed,
             "errors": errors,
             "keywords": keywords,
+            "sectors": self.config.get(
+                "sectors", []
+            ),
+            "by_sector": by_sector,
             "note": (
                 "Veille sur flux RSS publics, sans cle API. "
-                "Declarez vos propres mots-cles dans la "
-                "configuration de la veille."
+                "Chaque signal renvoie a l'article d'origine : "
+                "NOVA rapproche, il n'interprete pas."
             ),
         }

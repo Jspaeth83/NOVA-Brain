@@ -1,3 +1,12 @@
+"""
+NOVA Brain : l'application FastAPI.
+
+L'application FastAPI est declaree dans ce module sous le nom
+"app". C'est ce module qu'uvicorn charge :
+
+    python -m uvicorn backend.api.main:app
+"""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -49,6 +58,10 @@ from backend.api.routes.workspace import (
     router as workspace_router,
 )
 
+from backend.api.routes.translate import (
+    router as translate_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -59,7 +72,7 @@ from backend.core.brain.decision_engine import (
 
 app = FastAPI(
     title="NOVA Brain",
-    version="2.23.0",
+    version="2.24.0",
     description=(
         "Directeur commercial IA : "
         "documents -> connaissances -> "
@@ -101,6 +114,7 @@ app.include_router(watch_router)
 app.include_router(briefing_router)
 app.include_router(accounts_router)
 app.include_router(workspace_router)
+app.include_router(translate_router)
 
 memory = BusinessMemory()
 
@@ -113,7 +127,7 @@ def root():
     return {
         "application": "NOVA Brain",
         "status": "online",
-        "version": "2.23.0",
+        "version": "2.24.0",
     }
 
 
