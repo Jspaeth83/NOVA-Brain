@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { getOffers } from "../services/offersService";
+import { getSuppliers } from "../services/suppliersService";
 
-import type { Offer } from "../types/offer";
+import type { SupplierRecord } from "../types/supplierRecord";
 
 import type { OrderLinePayload } from "../services/ordersService";
 
 /*
  * Composeur de commande.
  *
- * LE GESTE : on choisit un fournisseur, puis on pioche dans le
- * catalogue que NOVA connait deja — les produits et prix extraits
- * des tarifs importes. Aucun prix n'est invente : la liste vient
- * des documents de l'utilisateur, et reste vide tant qu'il n'en a
- * pas depose.
+ * LE GESTE : on choisit un fournisseur, puis on compose les
+ * lignes.
  *
- * Les fournisseurs proposes sont ceux qui ont REELLEMENT des
- * produits au catalogue. Proposer un fournisseur sans tarif
- * mene a une liste vide et a une deception.
+ * POURQUOI PLUS D'OFFRES ICI : le composeur piochait ses produits
+ * dans la route /offers, qui n'etait qu'une recopie du catalogue
+ * (fournisseur, designation, EAN, prix). Le module Offres a ete
+ * retire parce qu'il doublonnait les tarifs ; le composeur prend
+ * donc maintenant le catalogue la ou il vit vraiment.
+ *
+ * AUCUN PRIX N'EST INVENTE : la liste des fournisseurs vient des
+ * documents importes. Elle reste vide tant qu'il n'y en a pas, et
+ * l'interface le dit.
  */
 
 function emptyLine(): OrderLinePayload {
@@ -28,18 +31,6 @@ function emptyLine(): OrderLinePayload {
     quantity: 1,
     unit: "U",
     price: 0,
-    discount: 0,
-  };
-}
-
-function toLine(offer: Offer): OrderLinePayload {
-  return {
-    reference: offer.ean13 || "",
-    name: offer.product,
-    ean: offer.ean13 || "",
-    quantity: 1,
-    unit: "U",
-    price: offer.price || 0,
     discount: 0,
   };
 }
@@ -78,15 +69,15 @@ export default function OrderBuilder({
     lines: OrderLinePayload[];
   }) => void;
 }) {
-  const [offers, setOffers] = useState<Offer[]>([]);
+  const [suppliers, setSuppliers] = useState<
+    SupplierRecord[]
+  >([]);
 
   const [supplier, setSupplier] = useState("");
 
   const [client, setClient] = useState("");
 
   const [note, setNote] = useState("");
-
-  const [filter, setFilter] = useState("");
 
   const [lines, setLines] = useState<OrderLinePayload[]>([
     emptyLine(),
@@ -97,15 +88,15 @@ export default function OrderBuilder({
   useEffect(() => {
     let active = true;
 
-    getOffers()
+    getSuppliers()
       .then((value) => {
         if (active) {
-          setOffers(value || []);
+          setSuppliers(value || []);
         }
       })
       .catch(() => {
         if (active) {
-          setOffers([]);
+          setSuppliers([]);
         }
       });
 
@@ -114,32 +105,19 @@ export default function OrderBuilder({
     };
   }, []);
 
-  const suppliers = useMemo(() => {
-    const names = new Set<string>();
-
-    offers.forEach((offer) => {
-      if (offer.supplier) {
-        names.add(offer.supplier);
-      }
-    });
-
-    return Array.from(names).sort();
-  }, [offers]);
-
-  const catalogue = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-
-    return offers
-      .filter((offer) =>
-        supplier ? offer.supplier === supplier : true,
-      )
-      .filter((offer) =>
-        needle
-          ? offer.product.toLowerCase().includes(needle)
-          : true,
-      )
-      .slice(0, 60);
-  }, [offers, supplier, filter]);
+  /*
+   * On ne propose que les fournisseurs qui ont reellement des
+   * produits au catalogue : en choisir un sans tarif mene a une
+   * commande vide.
+   */
+  const names = useMemo(
+    () =>
+      suppliers
+        .filter((record) => record.products > 0)
+        .map((record) => record.name)
+        .sort(),
+    [suppliers],
+  );
 
   const totals = compute(lines);
 
@@ -202,10 +180,10 @@ export default function OrderBuilder({
               }
             >
               <option value="">
-                Tous les fournisseurs du catalogue
+                Choisir un fournisseur
               </option>
 
-              {suppliers.map((name) => (
+              {names.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
@@ -225,50 +203,13 @@ export default function OrderBuilder({
             />
           </label>
         </div>
-      </section>
 
-      <section className="nova-orders-section">
-        <h2>Catalogue</h2>
-
-        {offers.length === 0 && (
+        {names.length === 0 && (
           <div className="nova-empty">
-            Aucun produit au catalogue. Importez un tarif
-            fournisseur : les lignes se rempliront a partir de vos
-            propres prix.
+            Aucun fournisseur avec des produits au catalogue.
+            Importez un tarif fournisseur : les fournisseurs
+            apparaitront ici.
           </div>
-        )}
-
-        {offers.length > 0 && (
-          <>
-            <input
-              className="nova-field-input nova-order-search"
-              placeholder="Rechercher un produit..."
-              value={filter}
-              onChange={(event) =>
-                setFilter(event.target.value)
-              }
-            />
-
-            <div className="nova-catalogue">
-              {catalogue.map((offer, index) => (
-                <button
-                  key={`${offer.ean13}-${index}`}
-                  className="nova-catalogue-item"
-                  onClick={() => addLine(toLine(offer))}
-                >
-                  <span className="nova-catalogue-name">
-                    {offer.product}
-                  </span>
-
-                  <span className="nova-catalogue-meta">
-                    {offer.supplier}
-                    {" · "}
-                    {offer.price.toFixed(2)} EUR
-                  </span>
-                </button>
-              ))}
-            </div>
-          </>
         )}
       </section>
 
