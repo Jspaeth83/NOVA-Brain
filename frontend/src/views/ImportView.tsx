@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import {
   importFile,
+  importFolder,
   scanFolder,
   type ImportResult,
 } from "../services/importsService";
@@ -9,16 +10,19 @@ import {
 /*
  * Import de documents.
  *
- * DEUX CHEMINS, selon l'environnement :
+ * TROIS CHEMINS, selon ce que l'utilisateur possede et
+ * l'environnement dans lequel il travaille :
  *
- *   - dans l'application de bureau (Tauri), on ouvre la boite de
- *     dialogue du systeme, qui donne un CHEMIN ;
- *   - dans un navigateur, cette boite n'existe pas : on utilise
- *     le selecteur de fichier HTML, qui donne le CONTENU du
- *     fichier, envoye au backend autrement.
- *
- * Sans ce repli, l'import restait bloque hors Tauri : c'est la
- * cause du bouton qui ne repondait pas dans le navigateur.
+ *   1. dans l'application de bureau (Tauri), la boite de dialogue
+ *      du systeme donne un CHEMIN : le backend lit le dossier
+ *      directement ;
+ *   2. dans un navigateur, un fichier seul est envoye par son
+ *      CONTENU ;
+ *   3. dans un navigateur, un DOSSIER COMPLET est envoye par son
+ *      contenu, sous-dossiers compris, grace a l'attribut
+ *      webkitdirectory. L'arborescence est reconstituee cote
+ *      backend : NOVA en deduit le fournisseur et la nature de
+ *      chaque document.
  */
 
 function tauriAvailable(): boolean {
@@ -27,6 +31,9 @@ function tauriAvailable(): boolean {
     "__TAURI_INTERNALS__" in window
   );
 }
+
+const ACCEPTED =
+  ".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.pptx,.txt";
 
 export default function ImportView({
   onImported,
@@ -42,66 +49,18 @@ export default function ImportView({
   const [result, setResult] =
     useState<ImportResult | null>(null);
 
-  async function browse(directory: boolean) {
+  async function send(
+    task: () => Promise<ImportResult>,
+    label: string,
+  ) {
+    setLoading(true);
     setError("");
 
-    if (!tauriAvailable()) {
-      const input = document.createElement("input");
-
-      input.type = "file";
-
-      if (!directory) {
-        input.accept =
-          ".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.pptx,.txt";
-      }
-
-      input.onchange = async () => {
-        const file = input.files?.[0];
-
-        if (!file) {
-          return;
-        }
-
-        setSelectedPath(file.name);
-
-        await sendFile(file);
-      };
-
-      input.click();
-
-      return;
-    }
-
     try {
-      const dialog = await import(
-        "@tauri-apps/plugin-dialog"
-      );
+      const response = await task();
 
-      const selected = await dialog.open({
-        directory,
-        multiple: false,
-      });
-
-      if (typeof selected === "string") {
-        setSelectedPath(selected);
-      }
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Selecteur indisponible.",
-      );
-    }
-  }
-
-  async function sendFile(file: File) {
-    setLoading(true);
-
-    try {
-      const response = await importFile(file);
-
-      setResult(response as ImportResult);
-
+      setResult(response);
+      setSelectedPath(label);
       onImported?.();
     } catch (cause) {
       setError(
@@ -114,40 +73,105 @@ export default function ImportView({
     }
   }
 
-  async function handleScan() {
-    if (!selectedPath.trim()) {
-      setError("Selectionnez un document.");
+  function pickFile() {
+    const input = document.createElement("input");
+
+    input.type = "file";
+    input.accept = ACCEPTED;
+
+    input.onchange = async () => {
+      const file = input.files?.[0];
+
+      if (!file) {
+        return;
+      }
+
+      await send(
+        () => importFile(file),
+        file.name,
+      );
+    };
+
+    input.click();
+  }
+
+  function pickFolder() {
+    if (tauriAvailable()) {
+      pickFolderTauri();
 
       return;
     }
 
-    setLoading(true);
-    setError("");
+    const input = document.createElement("input");
 
+    input.type = "file";
+
+    input.setAttribute("webkitdirectory", "");
+
+    input.setAttribute("directory", "");
+
+    input.multiple = true;
+
+    input.onchange = async () => {
+      const list = input.files;
+
+      if (!list || list.length === 0) {
+        return;
+      }
+
+      const files = Array.from(list);
+
+      const first =
+        (files[0] as File & {
+          webkitRelativePath?: string;
+        }).webkitRelativePath || "";
+
+      const root = first.split("/")[0] || "import";
+
+      await send(
+        () => importFolder(files, root),
+        `${root} (${files.length} fichiers)`,
+      );
+    };
+
+    input.click();
+  }
+
+  async function pickFolderTauri() {
     try {
-      const response = await scanFolder(selectedPath);
+      const dialog = await import(
+        "@tauri-apps/plugin-dialog"
+      );
 
-      setResult(response);
+      const selected = await dialog.open({
+        directory: true,
+        multiple: false,
+      });
 
-      onImported?.();
+      if (typeof selected !== "string") {
+        return;
+      }
+
+      await send(
+        () => scanFolder(selected),
+        selected,
+      );
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Impossible d'analyser la selection.",
+          : "Selecteur indisponible.",
       );
-    } finally {
-      setLoading(false);
     }
   }
 
   return (
     <div className="nova-import">
       <p className="nova-lead-text">
-        Selectionnez un document metier ou un dossier complet.
+        Deposez un document ou un dossier fournisseur complet.
         NOVA analyse son contenu et enrichit sa memoire. Aucun
-        chemin de dossier n'est a retenir : vous choisissez,
-        l'application dispose.
+        chemin n'est a retenir : vous choisissez, l'application
+        dispose.
       </p>
 
       <div className="nova-import-box">
@@ -158,38 +182,29 @@ export default function ImportView({
         <div className="nova-import-actions">
           <button
             className="nova-primary"
-            onClick={() => browse(false)}
+            onClick={pickFolder}
             disabled={loading}
           >
-            Choisir un fichier
+            {loading
+              ? "Analyse en cours..."
+              : "Importer un dossier fournisseur"}
           </button>
 
           <button
             className="nova-ghost"
-            onClick={() => browse(true)}
+            onClick={pickFile}
             disabled={loading}
           >
-            Importer un dossier fournisseur
+            Importer un fichier
           </button>
-
-          {tauriAvailable() && (
-            <button
-              className="nova-ghost"
-              onClick={handleScan}
-              disabled={loading}
-            >
-              {loading ? "Analyse..." : "Analyser"}
-            </button>
-          )}
         </div>
 
-        {!tauriAvailable() && (
-          <p className="nova-mode-help">
-            Dans le navigateur, l'import se fait fichier par
-            fichier. L'import de dossier complet demande
-            l'application de bureau.
-          </p>
-        )}
+        <p className="nova-mode-help">
+          Un dossier fournisseur peut contenir des sous-dossiers
+          (Tarifs, Factures, Clients, Commissions). NOVA les
+          conserve : c'est ainsi qu'il reconnait la nature de
+          chaque document.
+        </p>
       </div>
 
       {error && (
@@ -199,14 +214,33 @@ export default function ImportView({
       {result && (
         <div className="nova-import-result">
           <span>
-            {result.documents_count} document(s) integre(s).
+            {result.documents_count} document(s) integre(s)
+            {result.skipped_count
+              ? `, ${result.skipped_count} ignore(s)`
+              : ""}
+            .
           </span>
 
-          <span>
-            {result.supplier
-              ? `Fournisseur reconnu : ${result.supplier}`
-              : "Fournisseur non nomme dans le document."}
-          </span>
+          {result.supplier && (
+            <span>
+              Fournisseur : {result.supplier}
+            </span>
+          )}
+
+          {result.documents?.length ? (
+            <span>
+              {result.documents
+                .slice(0, 8)
+                .map(
+                  (item) =>
+                    item.relative || item.name,
+                )
+                .join(" · ")}
+              {result.documents.length > 8
+                ? ` · +${result.documents.length - 8} autres`
+                : ""}
+            </span>
+          ) : null}
         </div>
       )}
     </div>
