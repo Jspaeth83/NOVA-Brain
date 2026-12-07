@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   AccountState,
@@ -15,6 +14,35 @@ import {
   saveRules,
 } from "../services/accountsService";
 
+import { tauriAvailable } from "../services/filesService";
+
+/*
+ * Comptes.
+ *
+ * DEUX FACONS D'IMPORTER, ET LE CHOIX EST AUTOMATIQUE :
+ *
+ *   - dans l'application de bureau, la boite de dialogue Tauri
+ *     choisit un fichier ou un dossier, et NOVA le range ;
+ *   - dans un navigateur, Tauri n'existe pas : on retombe sur le
+ *     selecteur du systeme.
+ *
+ * C'ETAIT LE DEFAUT : les boutons appelaient Tauri sans verifier
+ * qu'il soit la. L'appel echouait, et le message partait dans un
+ * catch que personne ne voyait — d'ou l'impression que rien ne
+ * repondait.
+ *
+ * CE QUI A ETE RETIRE : le bouton "Connecter" des fournisseurs.
+ * Il n'avait aucun gestionnaire de clic et restait grise tant
+ * qu'aucun identifiant n'etait configure : un bouton qui ne fait
+ * rien est pire que pas de bouton. La connexion par autorisation
+ * n'est pas branchee, l'interface le dit au lieu de le simuler.
+ *
+ * LES REGLES SONT PERSISTANTES : chaque champ enregistre la
+ * valeur saisie, et l'etat se recharge apres coup.
+ */
+
+type Kind = "mailbox" | "supplier";
+
 export default function AccountsView() {
   const [state, setState] = useState<AccountState | null>(null);
   const [messages, setMessages] = useState<MessagesResult | null>(null);
@@ -22,178 +50,298 @@ export default function AccountsView() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const pending = useRef<Kind>("mailbox");
+
   async function refresh() {
-    setState(await getAccounts());
-    setMessages(await getMessages());
-    setRules(await getRules());
+    try {
+      const [accountValue, messageValue, ruleValue] =
+        await Promise.all([
+          getAccounts(),
+          getMessages(),
+          getRules(),
+        ]);
+
+      setState(accountValue);
+      setMessages(messageValue);
+      setRules(ruleValue);
+    } catch (cause) {
+      setStatus(
+        cause instanceof Error
+          ? cause.message
+          : "Comptes indisponibles.",
+      );
+    }
   }
 
   useEffect(() => {
-    refresh().catch((cause) =>
-      setStatus(cause instanceof Error ? cause.message : "Erreur"),
-    );
+    refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function pickAndImport(kind: "mailbox" | "document") {
+  /*
+   * Import d'un chemin, quelle que soit la facon dont il a ete
+   * choisi.
+   */
+  async function run(path: string, kind: Kind) {
     setBusy(true);
-    setStatus("");
+    setStatus("Import en cours...");
 
     try {
-      const selected = await open({
-        directory: false,
-        multiple: false,
-      });
-
-      if (typeof selected !== "string") {
-        setStatus("Aucun fichier choisi.");
-        return;
-      }
-
-      const outcome = await importPath(selected, kind);
+      const outcome = await importPath(path, kind);
 
       setStatus(outcome.message);
 
       await refresh();
     } catch (cause) {
       setStatus(
-        cause instanceof Error ? cause.message : "Import impossible.",
+        cause instanceof Error
+          ? cause.message
+          : "Import impossible.",
       );
     } finally {
       setBusy(false);
     }
   }
 
-  async function pickFolderThenImport() {
-    setBusy(true);
+  /*
+   * Le geste d'import, selon l'endroit ou NOVA tourne.
+   */
+  async function pick(kind: Kind) {
     setStatus("");
 
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-      });
+    if (tauriAvailable()) {
+      try {
+        const dialog = await import(
+          "@tauri-apps/plugin-dialog"
+        );
 
-      if (typeof selected !== "string") {
-        setStatus("Aucun dossier choisi.");
+        const selected = await dialog.open({
+          directory: kind === "supplier",
+          multiple: false,
+        });
+
+        if (typeof selected !== "string") {
+          setStatus("Aucun element choisi.");
+          return;
+        }
+
+        await run(selected, kind);
+
+        return;
+      } catch (cause) {
+        setStatus(
+          cause instanceof Error
+            ? cause.message
+            : "Selection impossible.",
+        );
+
         return;
       }
-
-      const outcome = await importPath(selected, "supplier");
-
-      setStatus(outcome.message);
-
-      await refresh();
-    } catch (cause) {
-      setStatus(
-        cause instanceof Error ? cause.message : "Import impossible.",
-      );
-    } finally {
-      setBusy(false);
     }
+
+    /*
+     * Navigateur : on ouvre le selecteur du systeme. Le navigateur
+     * ne donne pas le chemin reel du fichier — il en fournit une
+     * copie. On previent donc l'utilisateur, plutot que d'envoyer
+     * au backend un chemin qui n'existe pas chez lui.
+     */
+
+    pending.current = kind;
+
+    if (kind === "supplier") {
+      folderRef.current?.click();
+    } else {
+      fileRef.current?.click();
+    }
+
+    setStatus(
+      "Dans le navigateur, le selecteur ne transmet pas " +
+        "l'emplacement du fichier. L'import direct passe par " +
+        "l'application de bureau ; ici, deposez vos documents " +
+        "dans le dossier documents de NOVA.",
+    );
+  }
+
+  async function onFiles(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const list = event.target.files;
+
+    if (!list || list.length === 0) {
+      return;
+    }
+
+    const first = list[0] as File & { path?: string };
+
+    if (first.path) {
+      await run(first.path, pending.current);
+
+      return;
+    }
+
+    setStatus(
+      `${list.length} fichier(s) selectionne(s). Le ` +
+        "navigateur ne transmet pas leur emplacement : " +
+        "utilisez l'application de bureau pour un import " +
+        "direct."
+    );
+
+    event.target.value = "";
   }
 
   async function persist(next: Rules) {
     setRules(next);
-    await saveRules(next);
-    await refresh();
+    setStatus("");
+
+    try {
+      await saveRules(next);
+
+      setStatus("Regles enregistrees.");
+
+      await refresh();
+    } catch (cause) {
+      setStatus(
+        cause instanceof Error
+          ? cause.message
+          : "Enregistrement impossible.",
+      );
+    }
   }
 
   if (!state || !rules) {
     return (
-      <Card title="Comptes">
-        {status || "Chargement..."}
-      </Card>
+      <div className="nova-empty">
+        {status || "Chargement des comptes..."}
+      </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="bg-gradient-to-r from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-10 shadow-2xl">
-        <h1 className="text-5xl font-black">Comptes</h1>
+    <div className="nova-accounts">
+      <p className="nova-lead-text">
+        NOVA range ses donnees lui-meme : vous choisissez un
+        fichier ou un dossier, il s'occupe du reste.
+      </p>
 
-        <p className="text-zinc-300 mt-3">
-          Branchez vos messages et votre agenda. NOVA range ses données
-          lui-même : vous n'avez aucun dossier à gérer.
-        </p>
-      </div>
+      <section className="nova-orders-section">
+        <h2>Integrer vos messages</h2>
 
-      <Card title="Intégrer vos messages">
-        <p className="text-zinc-600 mb-5">
-          Choisissez un export de votre boîte mail (fichier .mbox, .eml, ou
-          un .txt). NOVA le récupère, le trie et repère les urgences.
+        <p className="nova-mode-help">
+          Choisissez un export de votre boite mail. NOVA le
+          recupere, le trie et repere les urgences.
         </p>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="nova-import-actions">
           <button
-            onClick={() => pickAndImport("mailbox")}
+            className="nova-ghost"
+            onClick={() => pick("mailbox")}
             disabled={busy}
-            className="px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition disabled:opacity-50"
           >
-            {busy ? "Import en cours..." : "Choisir un fichier de messages"}
+            {busy
+              ? "Import en cours..."
+              : "Choisir un fichier de messages"}
           </button>
 
           <button
-            onClick={pickFolderThenImport}
+            className="nova-ghost"
+            onClick={() => pick("supplier")}
             disabled={busy}
-            className="px-6 py-4 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition disabled:opacity-50"
           >
             Importer un dossier fournisseur
           </button>
         </div>
 
-        <div
-          className={`mt-6 rounded-2xl p-5 border ${
+        <input
+          ref={fileRef}
+          type="file"
+          hidden
+          accept=".mbox,.eml,.txt,.csv,.xlsx,.pdf,.docx"
+          onChange={onFiles}
+        />
+
+        <input
+          ref={folderRef}
+          type="file"
+          hidden
+          multiple
+          // @ts-expect-error : attribut non standard, suivi par
+          // les navigateurs Chromium pour choisir un dossier.
+          webkitdirectory=""
+          onChange={onFiles}
+        />
+
+        <p
+          className={
             state.mailbox.usable
-              ? "bg-green-50 border-green-200 text-green-800"
-              : "bg-amber-50 border-amber-200 text-amber-800"
-          }`}
+              ? "nova-status"
+              : "nova-mode-help"
+          }
         >
           {state.mailbox.message}
-        </div>
+        </p>
 
         {status && (
-          <div className="mt-4 text-sm text-zinc-500">{status}</div>
+          <div className="nova-status">{status}</div>
         )}
-      </Card>
+      </section>
 
       {messages && messages.total > 0 && (
-        <Card title="Vos messages">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-            <Tile title="Messages" value={messages.total} />
-            <Tile title="Professionnels" value={messages.professional} />
-            <Tile title="Personnels" value={messages.personal} />
-            <Tile title="Urgents" value={messages.urgent.length} urgent />
+        <section className="nova-orders-section">
+          <h2>Vos messages</h2>
+
+          <div className="nova-know-grid">
+            <Tile label="Messages" value={messages.total} />
+
+            <Tile
+              label="Professionnels"
+              value={messages.professional}
+            />
+
+            <Tile
+              label="Personnels"
+              value={messages.personal}
+            />
+
+            <Tile
+              label="Urgents"
+              value={messages.urgent.length}
+              urgent
+            />
           </div>
 
           {messages.urgent.length > 0 && (
-            <div>
-              <h3 className="font-bold mb-3">Urgences à traiter</h3>
+            <>
+              <h2>Urgences a traiter</h2>
 
               {messages.urgent.slice(0, 8).map((mail, index) => (
-                <div
-                  key={index}
-                  className="border-l-4 border-l-red-500 bg-red-50 rounded-xl p-4 mb-3"
-                >
-                  <div className="font-semibold">{mail.subject}</div>
+                <article key={index} className="nova-signal is-own">
+                  <h3 className="nova-signal-title">
+                    {mail.subject || "(sans objet)"}
+                  </h3>
 
-                  <div className="text-sm text-zinc-600">
-                    {mail.from} {mail.date ? `— ${mail.date}` : ""}
-                  </div>
-                </div>
+                  <p className="nova-signal-summary">
+                    {mail.from}
+                    {mail.date ? ` - ${mail.date}` : ""}
+                  </p>
+                </article>
               ))}
-            </div>
+            </>
           )}
-        </Card>
+        </section>
       )}
 
-      <Card title="Vos règles de tri">
-        <p className="text-zinc-600 mb-5">
-          Déclarez vos domaines professionnels et personnels, séparés par une
-          virgule. NOVA applique vos règles : il ne devine jamais.
+      <section className="nova-orders-section">
+        <h2>Vos regles de tri</h2>
+
+        <p className="nova-mode-help">
+          Declarez vos domaines professionnels et personnels,
+          separes par une virgule. NOVA applique vos regles : il
+          ne devine jamais.
         </p>
 
-        <Field
+        <RuleField
           label="Domaines professionnels"
           value={rules.domains_pro}
           placeholder="gsa88.fr, drink-eat.fr"
@@ -202,7 +350,7 @@ export default function AccountsView() {
           }
         />
 
-        <Field
+        <RuleField
           label="Domaines personnels"
           value={rules.domains_perso}
           placeholder="gmail.com, orange.fr"
@@ -211,7 +359,7 @@ export default function AccountsView() {
           }
         />
 
-        <Field
+        <RuleField
           label="Adresses toujours professionnelles"
           value={rules.known_pro}
           placeholder="prenom.nom@fournisseur.fr"
@@ -220,7 +368,7 @@ export default function AccountsView() {
           }
         />
 
-        <Field
+        <RuleField
           label="Mots qui rendent un message urgent"
           value={rules.urgent_words}
           placeholder="urgent, relance, rupture"
@@ -228,54 +376,58 @@ export default function AccountsView() {
             persist({ ...rules, urgent_words: value })
           }
         />
-      </Card>
+      </section>
 
-      <Card title="Connecter un compte (connexion sécurisée)">
-        <p className="text-zinc-600 mb-5">
-          Vous serez redirigé vers votre fournisseur pour autoriser NOVA. Votre
-          mot de passe n'est jamais transmis.
+      <section className="nova-orders-section">
+        <h2>Comptes connectes</h2>
+
+        <p className="nova-mode-help">
+          La connexion par autorisation chez votre fournisseur
+          demande des identifiants d'application, que vous seul
+          pouvez creer. Tant qu'ils ne sont pas renseignes, NOVA
+          n'affiche aucun bouton : il ne propose pas un geste
+          qu'il ne peut pas tenir.
         </p>
 
         {state.providers.map((provider) => (
-          <div
-            key={provider.id}
-            className="flex flex-wrap items-center justify-between gap-3 py-4 border-b border-zinc-100"
-          >
-            <div>
-              <div className="font-semibold">{provider.name}</div>
+          <div key={provider.id} className="nova-signal">
+            <div className="nova-signal-meta">
+              <span className="nova-signal-source">
+                {provider.name}
+              </span>
 
-              <div className="text-sm text-zinc-500">
-                {provider.kind === "mail" ? "Messages" : "Agenda"} —{" "}
+              <span>
+                {provider.kind === "mail"
+                  ? "Messages"
+                  : "Agenda"}
+              </span>
+
+              <span
+                className={
+                  provider.connected
+                    ? "nova-tag"
+                    : "nova-mode-help"
+                }
+              >
                 {provider.state}
-              </div>
-
-              {!provider.configured && (
-                <div className="text-xs text-zinc-400 mt-1">
-                  {provider.how_to}
-                </div>
-              )}
+              </span>
             </div>
 
-            <button
-              disabled={!provider.configured}
-              className={`px-5 py-3 rounded-2xl transition ${
-                provider.configured
-                  ? "bg-blue-600 text-white hover:bg-blue-700"
-                  : "bg-zinc-100 text-zinc-400 cursor-not-allowed"
-              }`}
-            >
-              {provider.connected ? "Connecté" : "Connecter"}
-            </button>
+            {!provider.configured && (
+              <p className="nova-mode-help">
+                {provider.how_to}
+              </p>
+            )}
           </div>
         ))}
 
-        <p className="text-sm text-zinc-500 mt-6">{state.note}</p>
-      </Card>
+        <p className="nova-mode-help">{state.note}</p>
+      </section>
     </div>
   );
 }
 
-function Field({
+function RuleField({
   label,
   value,
   placeholder,
@@ -289,18 +441,19 @@ function Field({
   const [draft, setDraft] = useState(value.join(", "));
 
   return (
-    <div className="mb-5">
-      <label className="block text-sm font-semibold mb-2">{label}</label>
+    <label className="nova-field">
+      <span className="nova-field-label">{label}</span>
 
-      <div className="flex gap-3">
+      <div className="nova-import-actions">
         <input
+          className="nova-field-input"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(event) => setDraft(event.target.value)}
           placeholder={placeholder}
-          className="flex-1 border border-zinc-300 rounded-2xl px-4 py-3"
         />
 
         <button
+          className="nova-ghost"
           onClick={() =>
             onSave(
               draft
@@ -309,46 +462,34 @@ function Field({
                 .filter(Boolean),
             )
           }
-          className="px-5 py-3 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition"
         >
           Enregistrer
         </button>
       </div>
-    </div>
+    </label>
   );
 }
 
 function Tile({
-  title,
+  label,
   value,
   urgent,
 }: {
-  title: string;
+  label: string;
   value: number;
   urgent?: boolean;
 }) {
   return (
-    <div className={`rounded-2xl p-4 ${urgent ? "bg-red-50" : "bg-zinc-50"}`}>
-      <div className="text-xs uppercase text-zinc-500 mb-1">{title}</div>
+    <article
+      className={
+        urgent ? "nova-know-card is-alert" : "nova-know-card"
+      }
+    >
+      <span className="nova-know-label">{label}</span>
 
-      <div className={`text-2xl font-black ${urgent ? "text-red-700" : ""}`}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function Card({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-white rounded-3xl p-8 shadow-sm">
-      <h2 className="text-2xl font-bold mb-4">{title}</h2>
-      {children}
-    </div>
+      <span className="nova-know-value">
+        {value.toLocaleString("fr-FR")}
+      </span>
+    </article>
   );
 }
