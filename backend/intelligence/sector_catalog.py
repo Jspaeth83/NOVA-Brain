@@ -12,6 +12,12 @@ couvrent l'innovation produit et les tendances mondiales. Les deux
 sont necessaires : attendre qu'une innovation arrive en France est
 trop tard pour un chef de rayon.
 
+UNE SOURCE PEUT SERVIR PLUSIEURS RAYONS. LSA couvre toute la
+distribution : il est present en epicerie, en liquides, en frais et
+en bazar. Le champ "filter" restreint alors les articles retenus a
+ceux dont le texte correspond au rayon concerne. La lecture du flux
+reste unique : le filtre s'applique apres.
+
 ETAT DES SOURCES : "verifie" quand un outil de lecture de flux a
 confirme le fonctionnement, "a_tester" sinon. NOVA signale les
 sources en echec dans sources_failed, l'utilisateur sait donc
@@ -27,6 +33,11 @@ class SectorCatalog:
 
     """Rayons de distribution et sources associees."""
 
+    LSA_URL = (
+        "https://www.lsa-conso.fr"
+        "/arc/outboundfeeds/rss/"
+    )
+
     SECTORS: Dict[str, Dict[str, Any]] = {
 
         "epicerie": {
@@ -38,10 +49,7 @@ class SectorCatalog:
             "sources": [
                 {
                     "name": "LSA Conso",
-                    "url": (
-                        "https://www.lsa-conso.fr"
-                        "/arc/outboundfeeds/rss/"
-                    ),
+                    "url": LSA_URL,
                     "lang": "fr",
                     "status": "verifie",
                 },
@@ -85,6 +93,20 @@ class SectorCatalog:
                 "bieres, sans alcool"
             ),
             "sources": [
+                {
+                    "name": "LSA Boissons",
+                    "url": LSA_URL,
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "vin|vins|liquide|boisson|boissons|"
+                        "spiritueux|biere|bieres|champagne|"
+                        "cremant|cave|caviste|alcool|"
+                        "brasserie|cognac|whisky|rhum|gin|"
+                        "cocktail|canette|energisante|"
+                        "soft|sans alcool"
+                    ),
+                },
                 {
                     "name": "Vitisphere",
                     "url": "https://www.vitisphere.com/rss",
@@ -147,6 +169,17 @@ class SectorCatalog:
             ),
             "sources": [
                 {
+                    "name": "LSA Frais",
+                    "url": LSA_URL,
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "frais|cremerie|charcuterie|traiteur|"
+                        "fromage|laitier|viande|volaille|"
+                        "legume|fruit|surgel|bio|poisson"
+                    ),
+                },
+                {
                     "name": "Lineaires",
                     "url": "https://www.lineaires.com/rss/feed/",
                     "lang": "fr",
@@ -188,14 +221,13 @@ class SectorCatalog:
             "sources": [
                 {
                     "name": "LSA Bazar",
-                    "url": (
-                        "https://www.lsa-conso.fr"
-                        "/arc/outboundfeeds/rss/"
-                    ),
+                    "url": LSA_URL,
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "bazar|non-alimentaire|maison|discount"
+                        "bazar|non-alimentaire|maison|discount|"
+                        "bricolage|jardin|textile|destockage|"
+                        "equipement|droguerie|sport|loisir"
                     ),
                 },
                 {
@@ -269,13 +301,15 @@ class SectorCatalog:
     ) -> List[Dict[str, Any]]:
 
         """
-        Sources des rayons demandes, sans doublon. Une meme source
-        peut servir plusieurs rayons : elle n'est lue qu'une fois.
+        Sources des rayons demandes, sans doublon d'URL. Une meme
+        source peut servir plusieurs rayons : elle n'est lue qu'une
+        fois, mais chaque rayon garde son propre filtre.
+
+        Les entrees sont donc regroupees par URL, avec la liste des
+        couples (rayon, filtre) a appliquer.
         """
 
-        seen = set()
-
-        result = []
+        grouped: Dict[str, Dict[str, Any]] = {}
 
         for key in keys or []:
 
@@ -289,20 +323,36 @@ class SectorCatalog:
 
                 url = source["url"]
 
-                if url in seen:
+                entry = grouped.get(url)
+
+                if entry is None:
+
+                    entry = {
+                        **source,
+                        "sector": key,
+                        "sectors": [key],
+                        "filters": (
+                            [source["filter"]]
+                            if source.get("filter")
+                            else []
+                        ),
+                    }
+
+                    grouped[url] = entry
 
                     continue
 
-                seen.add(url)
+                if key not in entry["sectors"]:
 
-                result.append(
-                    {
-                        **source,
-                        "sector": key,
-                    }
-                )
+                    entry["sectors"].append(key)
 
-        return result
+                if source.get("filter"):
+
+                    entry["filters"].append(
+                        source["filter"]
+                    )
+
+        return list(grouped.values())
 
     @classmethod
     def keywords_for(
@@ -311,11 +361,11 @@ class SectorCatalog:
     ) -> List[str]:
 
         """
-        Mots-cles neutres associes aux rayons choisis. Sert a
-        filtrer les articles quand l'utilisateur n'a rien declare.
+        Mots-cles neutres de filtrage. Generiques : aucun nom de
+        marque, aucune categorie propre a une activite.
         """
 
-        generic = (
+        return [
             "lancement",
             "nouveaute",
             "innovation",
@@ -326,11 +376,7 @@ class SectorCatalog:
             "recul",
             "tendance",
             "rupture",
-            "marche",
-            "rayon",
-        )
-
-        return list(generic)
+        ]
 
     @classmethod
     def catalog(cls) -> List[Dict[str, Any]]:
@@ -356,6 +402,9 @@ class SectorCatalog:
                         "url": source["url"],
                         "lang": source["lang"],
                         "status": source["status"],
+                        "filtered": bool(
+                            source.get("filter")
+                        ),
                     }
                     for source in sector[
                         "sources"
