@@ -3,11 +3,14 @@ Routes /watch : veille informative et sectorielle.
 
     GET  /watch              les signaux du moment
     GET  /watch/sectors      le catalogue des rayons disponibles
-    GET  /watch/config       la configuration active
     POST /watch/sectors      enregistre les rayons de l'utilisateur
+    GET  /watch/mode         filtre ou tout afficher
+    POST /watch/mode         change le mode de lecture
+    GET  /watch/config       la configuration active
 """
 
 from typing import List
+from typing import Optional
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -30,8 +33,13 @@ class SectorSelection(BaseModel):
     sectors: List[str] = []
 
 
+class ModeSelection(BaseModel):
+
+    show_all: bool = False
+
+
 @router.get("/watch")
-def get_watch():
+def get_watch(show_all: Optional[bool] = None):
 
     memory = UniversalMemoryBuilderV3().build()
 
@@ -59,6 +67,7 @@ def get_watch():
         suppliers=suppliers,
         houses=houses,
         clients=clients,
+        show_all=show_all,
     )
 
     result["suppliers_checked"] = len(suppliers)
@@ -77,6 +86,9 @@ def get_sectors():
         "catalog": SectorCatalog.catalog(),
         "selected": watch.config.get(
             "sectors", []
+        ),
+        "show_all": watch.config.get(
+            "show_all", False
         ),
         "note": (
             "Choisissez vos rayons : NOVA lit les "
@@ -113,6 +125,59 @@ def post_sectors(payload: SectorSelection):
         "message": (
             f"{len(watch.config.get('sectors', []))} "
             "rayon(s) enregistre(s)."
+        ),
+    }
+
+
+@router.get("/watch/mode")
+def get_mode():
+
+    watch = MarketWatch()
+
+    return {
+        "show_all": watch.config.get(
+            "show_all", False
+        ),
+        "modes": [
+            {
+                "key": "filtre",
+                "label": "Seulement ce qui me concerne",
+                "description": (
+                    "NOVA ne retient que les articles "
+                    "qui touchent un fournisseur, une "
+                    "maison, un client ou un mot-cle suivi."
+                ),
+            },
+            {
+                "key": "tout",
+                "label": "Tout ce qui parait",
+                "description": (
+                    "NOVA rend tout ce que les flux "
+                    "publient, ranges par rayon et par date."
+                ),
+            },
+        ],
+    }
+
+
+@router.post("/watch/mode")
+def post_mode(payload: ModeSelection):
+
+    watch = MarketWatch()
+
+    saved = watch.set_show_all(
+        payload.show_all
+    )
+
+    return {
+        "success": saved,
+        "show_all": watch.config.get(
+            "show_all", False
+        ),
+        "message": (
+            "Mode : tout ce qui parait."
+            if payload.show_all
+            else "Mode : seulement ce qui me concerne."
         ),
     }
 
