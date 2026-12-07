@@ -1,18 +1,26 @@
 """
 Lecture universelle des documents metier.
 
-NATURE AVANT EXTRACTION : chaque document est classe avant d'etre
-lu (DocumentKindClassifier). Seule une piece COMMERCIALE (liste de
-ventes) produit des lignes de vente. Un tarif alimente le
-catalogue. Un BL, une commande, une facture pro forma ou une
-facture definitive sont CONSERVES et INDEXES, mais ne produisent
-aucun chiffre : c'est ce defaut qui faisait entrer un pied de
-facture dans le chiffre d'affaires.
+PARTAGE DES RESPONSABILITES, ET C'EST LA CORRECTION DU BLOCAGE :
+
+  CLASSEUR EXCEL : c'est SheetSelector qui decide quelles feuilles
+  sont exploitables. Il connait les regles metier (une feuille de
+  synthese fait reference, les onglets mensuels en sont des
+  extraits, aucune ligne n'est fusionnee). La nature du FICHIER ne
+  doit pas bloquer ses feuilles : un classeur nomme "budget
+  final.xlsx" porte bel et bien un livre de ventes.
+
+  PDF ET WORD : la, le classifieur s'applique. C'est son vrai
+  terrain : un BL, une commande ou une facture ne doivent jamais
+  produire de ligne de vente. Leur contenu est indexe, sans
+  alimenter les chiffres.
+
+  DOSSIER : la comparaison reste EXACTE. Un dossier nomme "NOVA"
+  ou "Roaming" ne doit pas correspondre a un token court comme
+  "ca" ou "bl" — c'est ce faux positif qui figeait l'analyse.
 
 ORIGINE : le fournisseur est cherche dans tout le chemin, via le
-          referentiel de l'utilisateur (alias declares dans son
-          classeur). Les sous-dossiers sous le fournisseur
-          deviennent la maison, jamais la nature.
+referentiel de l'utilisateur (alias declares dans son classeur).
 """
 
 from pathlib import Path
@@ -131,16 +139,29 @@ class UniversalDocumentReader:
 
     #
     # --------------------------------------------------
-    # Nature des documents
+    # Nature des documents de suivi
 
-    def _note_kind(
-        self,
-        kind: str,
-    ) -> None:
+    def _note_kind(self, kind: str) -> None:
 
         self.kind_counts[kind] = (
             self.kind_counts.get(kind, 0) + 1
         )
+
+    def _document_roots(self) -> List[Path]:
+
+        from backend.core.storage.workspace import (
+            Workspace,
+        )
+
+        try:
+
+            return [
+                Workspace.current().documents()
+            ]
+
+        except Exception:
+
+            return []
 
     #
     # --------------------------------------------------
@@ -393,17 +414,9 @@ class UniversalDocumentReader:
 
         merged = self._harmonize(rows)
 
-        #
-        # Une piece de SUIVI (BL, commande, facture) est conservee
-        # et indexee, mais ne nourrit jamais la memoire chiffree.
-        #
-
         if commercial:
 
-            self.feeder.feed(
-                memory,
-                rows,
-            )
+            self.feeder.feed(memory, rows)
 
         else:
 
@@ -465,6 +478,7 @@ class UniversalDocumentReader:
         decision = self.kinds.classify(
             path,
             content or "",
+            roots=self._document_roots(),
         )
 
         nature = decision["kind"]
@@ -472,8 +486,7 @@ class UniversalDocumentReader:
         self._note_kind(nature)
 
         #
-        # Les tableaux d'une piece de suivi sont lus pour etre
-        # indexes, jamais pour alimenter le CA.
+        # Une piece de suivi est indexee, jamais additionnee.
         #
 
         for block in (
@@ -508,8 +521,7 @@ class UniversalDocumentReader:
             )
 
         #
-        # Un tarif alimente le catalogue, sans jamais creer de
-        # ligne de vente.
+        # Un tarif alimente le catalogue, sans creer de vente.
         #
 
         if nature == DocumentKindClassifier.TARIF:
@@ -600,6 +612,12 @@ class UniversalDocumentReader:
 
             extension = path.suffix.lower()
 
+            #
+            # CLASSEUR : SheetSelector fait reference. On ne lui
+            # ajoute aucun filtre : c'est lui qui connait les
+            # regles metier du choix de source.
+            #
+
             if extension in self.EXCEL:
 
                 sheets = self._excel_sheets(
@@ -623,15 +641,8 @@ class UniversalDocumentReader:
 
                 for entry in decision["kept"]:
 
-                    entry_kind = self.kinds.classify(
-                        path,
-                        "",
-                        entry["name"],
-                        entry.get("roles"),
-                    )
-
                     self._note_kind(
-                        entry_kind["kind"]
+                        DocumentKindClassifier.VENTES
                     )
 
                     self._consume(
@@ -640,8 +651,8 @@ class UniversalDocumentReader:
                         path.name,
                         entry["name"],
                         "feuille",
-                        entry_kind["kind"],
-                        entry_kind["commercial"],
+                        DocumentKindClassifier.VENTES,
+                        True,
                     )
 
                 for entry in decision[
@@ -655,6 +666,10 @@ class UniversalDocumentReader:
 
                 continue
 
+            #
+            # CSV : lu comme un tableau, sans filtre de nature.
+            #
+
             if extension in self.CSV:
 
                 matrix = self._csv_matrix(path)
@@ -667,16 +682,9 @@ class UniversalDocumentReader:
                     str(path),
                 )
 
-                summary = self.engine.summary()
-
-                csv_kind = self.kinds.classify(
-                    path,
-                    "",
-                    path.stem,
-                    summary["roles"],
+                self._note_kind(
+                    DocumentKindClassifier.VENTES
                 )
-
-                self._note_kind(csv_kind["kind"])
 
                 self._consume(
                     memory,
@@ -684,11 +692,16 @@ class UniversalDocumentReader:
                     path.name,
                     path.name,
                     "csv",
-                    csv_kind["kind"],
-                    csv_kind["commercial"],
+                    DocumentKindClassifier.VENTES,
+                    True,
                 )
 
                 continue
+
+            #
+            # PDF ET WORD : le classifieur decide. Une piece de
+            # suivi ne produit aucune vente.
+            #
 
             if extension in self.TEXT:
 
