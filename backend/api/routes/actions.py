@@ -9,6 +9,9 @@ Le plan croise deux origines :
 
 Chaque action porte ses sources : pour la veille le lien vers
 l'article d'origine, pour les ventes les chiffres qui la fondent.
+
+La memoire vient du cache partage : elle n'est plus recalculee a
+chaque appel, ce qui rend l'ouverture des onglets instantanee.
 """
 
 from fastapi import APIRouter
@@ -16,8 +19,8 @@ from fastapi import APIRouter
 from backend.core.brain.action_planner import (
     ActionPlanner,
 )
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
 from backend.intelligence.market_watch import (
     MarketWatch,
@@ -31,9 +34,9 @@ router = APIRouter()
 
 def _detect():
 
-    builder = UniversalMemoryBuilderV3()
+    memory = MemoryCache.memory()
 
-    memory = builder.build()
+    builder = MemoryCache.last_builder()
 
     detection = OpportunityDetector().detect(
         getattr(memory, "sales", [])
@@ -43,12 +46,6 @@ def _detect():
 
 
 def _signals(memory):
-
-    """
-    Signaux de veille rattaches a l'activite. Une erreur reseau ne
-    doit pas priver l'utilisateur de son plan : on retourne une
-    liste vide et le plan reste construit sur les ventes.
-    """
 
     try:
 
@@ -104,10 +101,14 @@ def _plan(builder, detection, signals):
         for row in dependency
     }
 
+    portfolio = getattr(
+        builder, "portfolio", None
+    )
+
     return ActionPlanner().build(
         detection["opportunities"],
         detection["risks"],
-        portfolio=builder.portfolio,
+        portfolio=portfolio,
         supplier_shares=shares,
         dependency_table=dependency,
         signals=signals,
@@ -159,21 +160,26 @@ def get_actions():
         [],
     )
 
-    plan["aliases_declared"] = (
-        builder.aliases_declared
+    plan["aliases_declared"] = getattr(
+        builder, "aliases_declared", 0
     )
 
-    plan["merged"] = builder.merged
+    plan["merged"] = getattr(
+        builder, "merged", []
+    )
 
-    plan["pending_merges"] = (
-        builder.pending_merges
+    plan["pending_merges"] = getattr(
+        builder, "pending_merges", []
     )
 
     plan["portfolio_declared"] = (
-        not builder.portfolio.is_empty()
+        portfolio is not None
+        and not portfolio.is_empty()
     )
 
-    plan["vault_path"] = builder.vault_path
+    plan["vault_path"] = getattr(
+        builder, "vault_path", ""
+    )
 
     return plan
 
@@ -197,6 +203,10 @@ def get_portfolio():
 
     builder, memory, detection = _detect()
 
+    portfolio = getattr(
+        builder, "portfolio", None
+    )
+
     by_supplier = {
         row["supplier"]: row["revenue"]
         for row in detection.get(
@@ -205,13 +215,20 @@ def get_portfolio():
         )
     }
 
+    if portfolio is None:
+
+        return {
+            "declared": [],
+            "is_empty": True,
+            "suppliers": [],
+            "undeclared": sorted(by_supplier),
+        }
+
     return {
-        "declared": builder.portfolio.suppliers,
-        "is_empty": builder.portfolio.is_empty(),
-        "suppliers": builder.portfolio.apply(
-            by_supplier
-        ),
-        "undeclared": builder.portfolio.undeclared(
+        "declared": portfolio.suppliers,
+        "is_empty": portfolio.is_empty(),
+        "suppliers": portfolio.apply(by_supplier),
+        "undeclared": portfolio.undeclared(
             by_supplier
         ),
     }
