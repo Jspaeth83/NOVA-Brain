@@ -1,23 +1,22 @@
 """
 Plan d'action commercial quotidien.
 
-Un conseil n'est utile que s'il dit QUOI FAIRE, A QUI, et COMBIEN
-cela peut rapporter. Ce planificateur remplace les formulations
-vagues par des gestes concrets, en s'appuyant sur les cibles
-reelles de la memoire.
+Un conseil n'est utile que s'il dit QUOI FAIRE, A QUI, COMBIEN cela
+peut rapporter, et D'OU VIENT l'information.
 
-DEUX PRINCIPES :
+TROIS PRINCIPES :
 
-1. Aucune contradiction. Le detecteur a deja ecarte les
-   opportunites contredites par un risque. Ici, quand un
-   fournisseur est a la fois en croissance et en dependance, on
-   ne l'ignore pas : on produit UNE action qui traite les deux,
-   la securisation avant l'extension.
+1. Aucune contradiction. Le detecteur ecarte les opportunites
+   contredites par un risque.
 
 2. Des cibles nommees. "Identifier des fournisseurs alternatifs"
-   ne veut rien dire. "Demander une offre a Nova by Horcher et
-   Drink'Eat, qui livrent deja 16 et 6 de vos clients" se
-   comprend et se fait.
+   ne veut rien dire ; "Demander une offre comparative a X et Y"
+   se comprend et se fait.
+
+3. Des sources citables. Une action issue d'un article de presse
+   arrive avec ses references : titre, media, date, lien. Une
+   action issue des ventes indique les chiffres qui la fondent.
+   L'utilisateur remonte toujours a l'information d'origine.
 """
 
 from datetime import date
@@ -38,6 +37,8 @@ class ActionPlanner:
 
     MAX_ALTERNATIVES = 2
 
+    MAX_SOURCES = 3
+
     def build(
         self,
         opportunities,
@@ -47,6 +48,7 @@ class ActionPlanner:
         supplier_shares=None,
         dependency_table=None,
         supplier_clients=None,
+        signals=None,
     ) -> Dict[str, Any]:
 
         today = reference or date.today()
@@ -79,6 +81,7 @@ class ActionPlanner:
             )
 
             if action:
+
                 actions.append(action)
 
         for opportunity in opportunities or []:
@@ -92,6 +95,20 @@ class ActionPlanner:
             )
 
             if action:
+
+                actions.append(action)
+
+        for signal in self._business_signals(
+            signals
+        ):
+
+            action = self._from_signal(
+                signal,
+                today,
+            )
+
+            if action:
+
                 actions.append(action)
 
         actions.sort(
@@ -133,12 +150,12 @@ class ActionPlanner:
             "kind_counts": self._kind_counts(
                 actions
             ),
+            "origin_counts": self._origin_counts(
+                actions
+            ),
         }
 
-    def _kind_counts(
-        self,
-        actions,
-    ) -> Dict[str, int]:
+    def _kind_counts(self, actions) -> Dict[str, int]:
 
         counts: Dict[str, int] = {}
 
@@ -152,11 +169,21 @@ class ActionPlanner:
 
         return counts
 
-    def _in_portfolio(
-        self,
-        name,
-        portfolio,
-    ) -> bool:
+    def _origin_counts(self, actions) -> Dict[str, int]:
+
+        counts: Dict[str, int] = {}
+
+        for action in actions:
+
+            origin = action.get("origin", "donnees")
+
+            counts[origin] = (
+                counts.get(origin, 0) + 1
+            )
+
+        return counts
+
+    def _in_portfolio(self, name, portfolio) -> bool:
 
         if not name or portfolio is None:
 
@@ -174,12 +201,6 @@ class ActionPlanner:
         dependent,
     ) -> List[str]:
 
-        """
-        Les deux fournisseurs les plus solides qui ne sont PAS
-        en situation de dependance : ce sont ceux a qui demander
-        une offre comparative.
-        """
-
         candidates = [
             row["supplier"]
             for row in dependency
@@ -190,6 +211,116 @@ class ActionPlanner:
         return candidates[
             : self.MAX_ALTERNATIVES
         ]
+
+    #
+    # --------------------------------------------------
+    # Veille : articles retenus parce qu'ils touchent votre activite
+
+    def _business_signals(
+        self,
+        signals,
+    ) -> List[Dict[str, Any]]:
+
+        """
+        Ne garde que les signaux rattaches a l'activite : un client,
+        un fournisseur ou une maison reconnue dans l'article.
+        """
+
+        return [
+            signal
+            for signal in (signals or [])
+            if signal.get("our_business")
+        ]
+
+    def _from_signal(
+        self,
+        signal,
+        today,
+    ):
+
+        supplier = (
+            signal.get("suppliers") or [""]
+        )[0]
+
+        client = (
+            signal.get("clients") or [""]
+        )[0]
+
+        house = (
+            signal.get("houses") or [""]
+        )[0]
+
+        if supplier:
+
+            target, target_type = supplier, "supplier"
+
+        elif client:
+
+            target, target_type = client, "client"
+
+        elif house:
+
+            target, target_type = house, "produit"
+
+        else:
+
+            return None
+
+        sector_label = signal.get("sector_label") or ""
+
+        context = (
+            f" votre rayon {sector_label}"
+            if sector_label
+            else " votre activite"
+        )
+
+        return self._action(
+            kind="veille",
+            target=target,
+            target_type=target_type,
+            title=(
+                f"Verifier {target} : "
+                f"{signal.get('title', '')[:60]}"
+            ),
+            why=signal.get("summary", ""),
+            gesture=(
+                "Lire l'article d'origine, puis "
+                f"verifier l'effet sur{context} "
+                "avant la prochaine commande."
+            ),
+            argument=(
+                f"{signal.get('source', '')} signale "
+                f"un mouvement qui touche "
+                f"{target}. Source ouverte : "
+                "vous jugez sur piece."
+            ),
+            potential=0.0,
+            priority="moyenne",
+            due=today + timedelta(days=7),
+            origin="veille",
+            sources=[self._signal_source(signal)],
+        )
+
+    def _signal_source(
+        self,
+        signal,
+    ) -> Dict[str, Any]:
+
+        """Reference citable d'un article de veille."""
+
+        return {
+            "title": signal.get("title", ""),
+            "media": signal.get("source", ""),
+            "date": signal.get("date", ""),
+            "url": (
+                signal.get("link")
+                or signal.get("source_url", "")
+            ),
+            "lang": signal.get("lang", "fr"),
+            "translatable": bool(
+                signal.get("translatable")
+            ),
+        }
 
     #
     # --------------------------------------------------
@@ -206,23 +337,13 @@ class ActionPlanner:
 
         risk_type = risk.get("type", "")
 
-        severity = risk.get(
-            "severity",
-            "eleve",
-        )
+        severity = risk.get("severity", "eleve")
 
-        revenue = float(
-            risk.get("revenue", 0) or 0
-        )
+        revenue = float(risk.get("revenue", 0) or 0)
 
         if risk_type == "inactive_client":
 
-            months = risk.get(
-                "months_inactive",
-                0,
-            )
-
-            was = revenue
+            months = risk.get("months_inactive", 0)
 
             return self._action(
                 kind="visite",
@@ -234,20 +355,17 @@ class ActionPlanner:
                 ),
                 why=risk.get("detail", ""),
                 gesture=(
-                    "Appeler cette semaine, "
-                    "puis proposer un "
-                    "rendez-vous de 30 minutes. "
-                    "Preparer la liste des "
-                    "references qu'il achetait "
-                    f"avant ({was:,.0f} EUR "
-                    "au total)."
+                    "Appeler cette semaine, puis "
+                    "proposer un rendez-vous de 30 "
+                    "minutes. Preparer la liste des "
+                    "references qu'il achetait avant "
+                    f"({revenue:,.0f} EUR au total)."
                 ),
                 argument=(
                     "Un client qui commandait "
-                    "regulierement est plus "
-                    "facile a reactiver qu'un "
-                    "prospect : il connait "
-                    "deja la gamme."
+                    "regulierement est plus facile a "
+                    "reactiver qu'un prospect : il "
+                    "connait deja la gamme."
                 ),
                 potential=revenue * 0.20,
                 priority=(
@@ -256,41 +374,54 @@ class ActionPlanner:
                     else "moyenne"
                 ),
                 due=today + timedelta(days=3),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": (
+                            "Ventes du client "
+                            f"{risk.get('client', '')}"
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": (
+                            f"Aucune commande depuis "
+                            f"{months} mois, "
+                            f"{revenue:,.0f} EUR "
+                            "au total."
+                        ),
+                    }
+                ],
             )
 
         if risk_type == "supplier_dependency":
 
-            share = float(
-                risk.get("share", 0) or 0
-            )
+            share = float(risk.get("share", 0) or 0)
 
-            supplier = risk.get(
-                "supplier",
-                "",
-            )
+            supplier = risk.get("supplier", "")
 
             names = alternatives or []
 
             if names:
 
                 gesture = (
-                    "Demander une offre "
-                    "comparative a "
-                    + " et ".join(names)
-                    + ", sur les references "
-                    f"que vous achetez chez "
-                    f"{supplier}."
+                    "Demander une offre comparative "
+                    "a " + " et ".join(names)
+                    + ", sur les references que "
+                    f"vous achetez chez {supplier}."
                 )
 
             else:
 
                 gesture = (
-                    "Demander une offre "
-                    "comparative a un "
-                    "fournisseur non encore "
-                    "represente, sur les "
-                    f"references achetees "
-                    f"chez {supplier}."
+                    "Demander une offre comparative "
+                    "a un fournisseur non encore "
+                    "represente, sur les references "
+                    f"achetees chez {supplier}."
                 )
 
             return self._action(
@@ -298,33 +429,50 @@ class ActionPlanner:
                 target=supplier,
                 target_type="supplier",
                 title=(
-                    "Securiser "
-                    f"{supplier} "
+                    f"Securiser {supplier} "
                     f"({share:.0f} % du CA)"
                 ),
                 why=risk.get("detail", ""),
                 gesture=gesture,
                 argument=(
-                    f"{revenue:,.0f} EUR de "
-                    "votre chiffre d'affaires "
-                    "reposent sur un seul "
-                    "fournisseur. Une rupture "
-                    "d'approvisionnement ou "
-                    "une hausse tarifaire "
-                    "aurait un effet immediat."
+                    f"{revenue:,.0f} EUR de votre "
+                    "chiffre d'affaires reposent sur "
+                    "un seul fournisseur. Une rupture "
+                    "d'approvisionnement ou une hausse "
+                    "tarifaire aurait un effet "
+                    "immediat."
                 ),
                 potential=revenue * 0.05,
                 priority=(
                     "haute" if share >= 40 else "moyenne"
                 ),
                 due=today + timedelta(days=7),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": (
+                            "Ventes du fournisseur "
+                            f"{supplier}"
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": (
+                            f"{revenue:,.2f} EUR, "
+                            f"soit {share:.1f} % du "
+                            "chiffre d'affaires suivi."
+                        ),
+                    }
+                ],
             )
 
         if risk_type == "client_concentration":
 
-            share = float(
-                risk.get("share", 0) or 0
-            )
+            share = float(risk.get("share", 0) or 0)
 
             return self._action(
                 kind="fidelisation",
@@ -337,22 +485,41 @@ class ActionPlanner:
                 ),
                 why=risk.get("detail", ""),
                 gesture=(
-                    "Proposer un engagement "
-                    "annuel avec un tarif "
-                    "preferentiel, et verifier "
-                    "qu'un second contact est "
+                    "Proposer un engagement annuel "
+                    "avec un tarif preferentiel, et "
+                    "verifier qu'un second contact est "
                     "identifie chez ce client."
                 ),
                 argument=(
-                    "Un client qui pese "
-                    f"{share:.0f} % du CA est "
-                    "une force et une fragilite : "
-                    "le perdre ferait basculer "
-                    "l'exercice."
+                    f"Un client qui pese {share:.0f} % "
+                    "du CA est une force et une "
+                    "fragilite : le perdre ferait "
+                    "basculer l'exercice."
                 ),
                 potential=revenue * 0.08,
                 priority="haute",
                 due=today + timedelta(days=10),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": (
+                            "Ventes du client "
+                            f"{risk.get('client', '')}"
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": (
+                            f"{revenue:,.2f} EUR, "
+                            f"soit {share:.1f} % du "
+                            "chiffre d'affaires suivi."
+                        ),
+                    }
+                ],
             )
 
         return None
@@ -373,31 +540,21 @@ class ActionPlanner:
         kind = opportunity.get("type", "")
 
         impact = float(
-            opportunity.get("impact", 0)
-            or 0
+            opportunity.get("impact", 0) or 0
         )
 
-        supplier = opportunity.get(
-            "supplier",
-            "",
-        )
+        supplier = opportunity.get("supplier", "")
+
+        client = opportunity.get("client", "")
 
         in_portfolio = self._in_portfolio(
             supplier,
             portfolio,
         )
 
-        share = float(
-            (shares or {}).get(supplier, 0.0)
-            or 0.0
-        )
-
         if kind == "supplier_growth":
 
-            growth = opportunity.get(
-                "growth",
-                0,
-            )
+            growth = opportunity.get("growth", 0)
 
             trend = (
                 "a la hausse"
@@ -413,23 +570,19 @@ class ActionPlanner:
                     f"Accompagner {supplier} "
                     f"({growth:+.0f} %)"
                 ),
-                why=opportunity.get(
-                    "detail",
-                    "",
-                ),
+                why=opportunity.get("detail", ""),
                 gesture=(
                     "Demander les references "
-                    "manquantes au catalogue "
-                    f"et negocier un volume "
-                    f"sur {supplier}, dont les "
-                    f"ventes sont {trend}."
+                    "manquantes au catalogue et "
+                    "negocier un volume sur "
+                    f"{supplier}, dont les ventes "
+                    f"sont {trend}."
                 ),
                 argument=(
-                    "Une marque que vous "
-                    "representez et qui bouge "
-                    "merite un ajustement de "
-                    "vos conditions, pas "
-                    "seulement un constat."
+                    "Une marque que vous representez "
+                    "et qui bouge merite un ajustement "
+                    "de vos conditions, pas seulement "
+                    "un constat."
                 ),
                 potential=abs(impact),
                 priority=(
@@ -439,40 +592,48 @@ class ActionPlanner:
                     else "moyenne"
                 ),
                 due=today + timedelta(days=5),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": (
+                            "Ventes du fournisseur "
+                            f"{supplier}"
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": opportunity.get(
+                            "detail", ""
+                        ),
+                    }
+                ],
             )
 
         if kind == "client_potential":
-
-            client = opportunity.get(
-                "client",
-                "",
-            )
 
             return self._action(
                 kind="developpement",
                 target=client,
                 target_type="client",
                 title=(
-                    f"Etendre la gamme chez "
-                    f"{client}"
+                    f"Etendre la gamme chez {client}"
                 ),
-                why=opportunity.get(
-                    "detail",
-                    "",
-                ),
+                why=opportunity.get("detail", ""),
                 gesture=(
-                    "Preparer un rendez-vous "
-                    "avec le catalogue "
-                    "complet, en ciblant les "
-                    "references qu'il n'achete "
-                    "pas encore."
+                    "Preparer un rendez-vous avec "
+                    "le catalogue complet, en ciblant "
+                    "les references qu'il n'achete pas "
+                    "encore."
                 ),
                 argument=(
-                    "C'est l'un de vos "
-                    "premiers clients : un "
-                    "rayon supplementaire chez "
-                    "lui vaut plus qu'un "
-                    "nouveau prospect."
+                    "C'est l'un de vos premiers "
+                    "clients : un rayon supplementaire "
+                    "chez lui vaut plus qu'un nouveau "
+                    "prospect."
                 ),
                 potential=impact,
                 priority=(
@@ -481,6 +642,25 @@ class ActionPlanner:
                     else "moyenne"
                 ),
                 due=today + timedelta(days=7),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": (
+                            "Ventes du client "
+                            f"{client}"
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": opportunity.get(
+                            "detail", ""
+                        ),
+                    }
+                ],
             )
 
         if kind in (
@@ -490,32 +670,26 @@ class ActionPlanner:
 
             return self._action(
                 kind="diversification",
-                target=opportunity.get(
-                    "client",
-                    "",
+                target=client
+                or opportunity.get(
+                    "supplier", ""
                 ),
-                target_type="client",
-                title=opportunity.get(
-                    "title",
-                    "",
+                target_type=(
+                    "client" if client else "supplier"
                 ),
-                why=opportunity.get(
-                    "detail",
-                    "",
-                ),
+                title=opportunity.get("title", ""),
+                why=opportunity.get("detail", ""),
                 gesture=(
-                    "Presenter les references "
-                    "d'une deuxieme marque que "
-                    "vous representez, en "
-                    "commencant par celles du "
-                    "meme univers."
+                    "Presenter les references d'une "
+                    "deuxieme marque que vous "
+                    "representez, en commencant par "
+                    "celles du meme univers."
                 ),
                 argument=(
                     "Un client qui ne connait "
                     "qu'une marque de votre "
-                    "portefeuille est un client "
-                    "a qui il reste beaucoup a "
-                    "vendre."
+                    "portefeuille est un client a qui "
+                    "il reste beaucoup a vendre."
                 ),
                 potential=impact,
                 priority=(
@@ -524,6 +698,24 @@ class ActionPlanner:
                     else "basse"
                 ),
                 due=today + timedelta(days=14),
+                origin="donnees",
+                sources=[
+                    {
+                        "title": opportunity.get(
+                            "title", ""
+                        ),
+                        "media": (
+                            "Votre fichier de ventes"
+                        ),
+                        "date": "",
+                        "url": "",
+                        "lang": "fr",
+                        "translatable": False,
+                        "evidence": opportunity.get(
+                            "detail", ""
+                        ),
+                    }
+                ],
             )
 
         return None
@@ -544,6 +736,8 @@ class ActionPlanner:
         potential,
         priority,
         due,
+        origin="donnees",
+        sources=None,
     ):
 
         score = potential
@@ -556,8 +750,28 @@ class ActionPlanner:
 
             score += 5000
 
+        cleaned = [
+            {
+                "title": source.get("title", ""),
+                "media": source.get("media", ""),
+                "date": source.get("date", ""),
+                "url": source.get("url", ""),
+                "lang": source.get("lang", "fr"),
+                "translatable": bool(
+                    source.get("translatable")
+                ),
+                "evidence": source.get(
+                    "evidence", ""
+                ),
+            }
+            for source in (sources or [])
+            if source.get("title")
+            or source.get("url")
+        ][: self.MAX_SOURCES]
+
         return {
             "kind": kind,
+            "origin": origin,
             "target": target,
             "target_type": target_type,
             "title": title,
@@ -571,4 +785,6 @@ class ActionPlanner:
                 "%d/%m/%Y"
             ),
             "score": round(score, 2),
+            "sources": cleaned,
+            "has_sources": bool(cleaned),
         }

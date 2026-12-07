@@ -7,12 +7,18 @@ noms de fournisseurs trouves dans SES documents.
 
 VEILLE SECTORIELLE : si l'utilisateur a declare des rayons, NOVA
 lit les sources correspondantes du catalogue sectoriel, francaises
-et anglophones. Sans rayons declares, il retombe sur sa source par
-defaut : NOVA fonctionne des le premier lancement.
+et anglophones, en appliquant le filtre de rubrique propre a
+chaque rayon.
+
+TRAcABILITE : chaque signal porte le lien de l'article d'origine,
+la page du media, sa langue et un drapeau de traduction possible.
+L'utilisateur remonte toujours a la source : NOVA restitue, il
+n'interprete pas.
 
 Gratuit, sans cle API.
 """
 
+import re
 from typing import Any
 from typing import Dict
 from typing import List
@@ -37,6 +43,8 @@ class MarketWatch:
     MAX_SIGNALS = 25
 
     MAX_WORKERS = 6
+
+    FRENCH = "fr"
 
     DEFAULT_SOURCES = (
         {
@@ -90,8 +98,7 @@ class MarketWatch:
                 str(key).strip().lower()
                 for key in stored["sectors"]
                 if str(key).strip()
-                and SectorCatalog.get(key)
-                is not None
+                and SectorCatalog.get(key) is not None
             ]
 
         if isinstance(stored.get("sources"), list):
@@ -122,11 +129,6 @@ class MarketWatch:
 
     def set_sectors(self, keys: List[str]) -> bool:
 
-        """
-        Enregistre les rayons choisis. Un rayon inconnu du
-        catalogue est ignore plutot que stocke.
-        """
-
         cleaned = [
             str(key).strip().lower()
             for key in keys or []
@@ -142,10 +144,6 @@ class MarketWatch:
             ),
         }
 
-        if self.config.get("sources"):
-
-            payload["sources"] = self.config["sources"]
-
         saved = self.workspace.write_config(
             self.CONFIG_NAME, payload
         )
@@ -157,12 +155,6 @@ class MarketWatch:
         return saved
 
     def active_sources(self) -> List[Dict[str, Any]]:
-
-        """
-        Sources a lire : celles des rayons choisis si l'utilisateur
-        en a declare, sinon celles de la configuration, sinon la
-        source par defaut.
-        """
 
         sectors = self.config.get("sectors") or []
 
@@ -177,11 +169,7 @@ class MarketWatch:
             or self.DEFAULT_SOURCES
         )
 
-    def save_config(
-        self,
-        sources=None,
-        keywords=None,
-    ) -> bool:
+    def save_config(self, sources=None, keywords=None) -> bool:
 
         payload: Dict[str, Any] = {
             "sectors": self.config.get("sectors", []),
@@ -217,6 +205,29 @@ class MarketWatch:
 
         return saved
 
+    #
+    # --------------------------------------------------
+    # Lecture
+
+    @staticmethod
+    def _home_url(url: str) -> str:
+
+        """
+        Page d'accueil du media, deduite de l'adresse du flux. Sert
+        de repli si un article n'a pas de lien exploitable.
+        """
+
+        match = re.match(
+            r"^(https?://[^/]+)",
+            str(url or ""),
+        )
+
+        if match:
+
+            return match.group(1)
+
+        return ""
+
     def _haystack(self, article: Dict[str, Any]) -> str:
 
         return (
@@ -247,6 +258,57 @@ class MarketWatch:
             for name in (names or [])
             if name and len(name) >= 3 and name.lower() in haystack
         ]
+
+    def _sector_filters(
+        self,
+        source: Dict[str, Any],
+    ) -> List[str]:
+
+        filters = source.get("filters") or []
+
+        return [
+            str(item)
+            for item in filters
+            if item
+        ]
+
+    def _passes_filter(
+        self,
+        article: Dict[str, Any],
+        filters: List[str],
+    ) -> bool:
+
+        """
+        Un article de LSA n'est retenu pour le rayon liquides que si
+        son texte touche une des expressions du filtre. Sans filtre,
+        l'article passe : le rayon n'est pas restreint.
+        """
+
+        if not filters:
+
+            return True
+
+        haystack = self._haystack(article)
+
+        if not haystack.strip():
+
+            return False
+
+        for expr in filters:
+
+            for word in str(expr).split("|"):
+
+                token = word.strip().lower()
+
+                if token and token in haystack:
+
+                    return True
+
+        return False
+
+    #
+    # --------------------------------------------------
+    # Collecte
 
     def collect(
         self,
@@ -332,9 +394,23 @@ class MarketWatch:
 
             tested.append(name)
 
-            sector = source.get("sector", "")
+            sectors = source.get("sectors") or [
+                source.get("sector", "")
+            ]
+
+            home = self._home_url(source["url"])
+
+            lang = source.get("lang", self.FRENCH)
+
+            filters = self._sector_filters(source)
 
             for article in articles[: self.MAX_PER_SOURCE]:
+
+                if not self._passes_filter(
+                    article, filters
+                ):
+
+                    continue
 
                 words = self._matches(article, keywords)
 
@@ -350,36 +426,36 @@ class MarketWatch:
                     article, clients
                 )
 
-                #
-                # Un article est retenu s'il touche un mot-cle, un
-                # fournisseur, une maison ou un client. Sinon il
-                # reste hors des signaux : NOVA informe, il ne
-                # noie pas l'utilisateur sous tout un flux.
-                #
-
                 if not words and not mentionned:
 
                     if not related_houses and not related_clients:
 
                         continue
 
+                link = article.get("link", "")
+
+                sector = sectors[0] if sectors else ""
+
                 signals.append(
                     {
                         "title": article.get("title", ""),
-                        "link": article.get("link", ""),
+                        "link": link,
+                        "source_url": home,
                         "date": article.get("date", ""),
                         "summary": article.get("summary", ""),
                         "source": name,
                         "sector": sector,
+                        "sectors": sectors,
                         "sector_label": (
                             SectorCatalog.label(sector)
                             if sector
                             else ""
                         ),
-                        "category": source.get(
-                            "category", ""
+                        "lang": lang,
+                        "translatable": (
+                            lang != self.FRENCH
                         ),
-                        "lang": source.get("lang", "fr"),
+                        "has_link": bool(link),
                         "keywords": words,
                         "suppliers": mentionned,
                         "houses": related_houses,
@@ -392,10 +468,14 @@ class MarketWatch:
                     }
                 )
 
-                if sector:
+                for key in sectors:
 
-                    by_sector[sector] = (
-                        by_sector.get(sector, 0) + 1
+                    if not key:
+
+                        continue
+
+                    by_sector[key] = (
+                        by_sector.get(key, 0) + 1
                     )
 
         signals.sort(
@@ -439,8 +519,7 @@ class MarketWatch:
             "by_sector": by_sector,
             "note": (
                 "Veille sur flux RSS publics, sans cle API. "
-                "Articles restitues tels que leurs sources les "
-                "publient : NOVA n'interprete pas un signal, "
-                "il le rapproche de vos fournisseurs et clients."
+                "Chaque signal renvoie a l'article d'origine : "
+                "NOVA rapproche, il n'interprete pas."
             ),
         }
