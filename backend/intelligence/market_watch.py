@@ -6,16 +6,16 @@ NEUTRE : aucun mot-cle d'activite n'est code en dur.
 DEUX MODES DE LECTURE :
 
   - "filtre" : ne garde que les articles qui touchent un mot-cle,
-    un fournisseur, une maison ou un client. Mode par defaut :
-    NOVA informe, il ne noie pas.
-  - "tout"   : rend tout ce que les flux publient, sans exception.
-    L'utilisateur explore ce qui parait sur ses marches.
+    un fournisseur, une maison ou un client.
+  - "tout"   : rend tout ce que les flux publient.
 
-Le mode se choisit dans la configuration (show_all) et s'enregistre
-depuis l'interface.
+PERSISTANCE : chaque ecriture reprend la configuration COMPLETE
+avant de la modifier. Une modification ne doit jamais en ecraser
+une autre. C'est ce defaut qui faisait disparaitre les rayons
+coches : l'enregistrement des rayons reecrivait le fichier sans
+reprendre le mode de lecture, et inversement.
 
-TRAcABILITE : chaque signal porte le lien de l'article d'origine et
-la page du media.
+TRAcABILITE : chaque signal porte le lien de l'article d'origine.
 """
 
 import re
@@ -78,6 +78,10 @@ class MarketWatch:
 
         self.config = self._load_config()
 
+    #
+    # --------------------------------------------------
+    # Configuration
+
     def _load_config(self) -> Dict[str, Any]:
 
         stored = self.workspace.read_config(
@@ -107,7 +111,8 @@ class MarketWatch:
             config["sources"] = [
                 entry
                 for entry in stored["sources"]
-                if isinstance(entry, dict) and entry.get("url")
+                if isinstance(entry, dict)
+                and entry.get("url")
             ]
 
         if isinstance(stored.get("keywords"), list):
@@ -128,9 +133,41 @@ class MarketWatch:
 
         return config
 
+    def _write(self) -> bool:
+
+        """
+        Ecrit la configuration complete. C'est le SEUL point
+        d'ecriture : il n'existe donc pas deux chemins qui
+        pourraient se contredire.
+        """
+
+        payload = {
+            "sectors": list(
+                self.config.get("sectors", [])
+            ),
+            "keywords": list(
+                self.config.get("keywords", [])
+            ),
+            "sources": list(
+                self.config.get("sources", [])
+            ),
+            "show_all": bool(
+                self.config.get("show_all", False)
+            ),
+            "max_signals": int(
+                self.config.get(
+                    "max_signals", self.MAX_SIGNALS
+                )
+            ),
+        }
+
+        return self.workspace.write_config(
+            self.CONFIG_NAME, payload
+        )
+
     #
     # --------------------------------------------------
-    # Rayons et mode de lecture
+    # Reglages
 
     def set_sectors(self, keys: List[str]) -> bool:
 
@@ -141,36 +178,44 @@ class MarketWatch:
             and SectorCatalog.get(key) is not None
         ]
 
-        return self._save({"sectors": cleaned})
+        self.config["sectors"] = cleaned
+
+        return self._write()
 
     def set_show_all(self, value: bool) -> bool:
 
-        return self._save({"show_all": bool(value)})
+        self.config["show_all"] = bool(value)
 
-    def _save(self, changes: Dict[str, Any]) -> bool:
+        return self._write()
 
-        payload: Dict[str, Any] = {
-            "sectors": self.config.get("sectors", []),
-            "keywords": self.config.get("keywords", []),
-            "show_all": bool(
-                self.config.get("show_all", False)
-            ),
-            "max_signals": self.config.get(
-                "max_signals", self.MAX_SIGNALS
-            ),
-        }
+    def save_config(
+        self,
+        sources=None,
+        keywords=None,
+    ) -> bool:
 
-        payload.update(changes)
+        if isinstance(sources, list):
 
-        saved = self.workspace.write_config(
-            self.CONFIG_NAME, payload
-        )
+            self.config["sources"] = [
+                entry
+                for entry in sources
+                if isinstance(entry, dict)
+                and entry.get("url")
+            ]
 
-        if saved:
+        if isinstance(keywords, list):
 
-            self.config = self._load_config()
+            self.config["keywords"] = [
+                str(word).strip()
+                for word in keywords
+                if str(word).strip()
+            ]
 
-        return saved
+        return self._write()
+
+    #
+    # --------------------------------------------------
+    # Sources actives
 
     def active_sources(self) -> List[Dict[str, Any]]:
 
@@ -187,31 +232,9 @@ class MarketWatch:
             or self.DEFAULT_SOURCES
         )
 
-    def save_config(self, sources=None, keywords=None) -> bool:
-
-        changes: Dict[str, Any] = {}
-
-        if isinstance(sources, list):
-
-            changes["sources"] = [
-                entry
-                for entry in sources
-                if isinstance(entry, dict) and entry.get("url")
-            ]
-
-        if isinstance(keywords, list):
-
-            changes["keywords"] = [
-                str(word).strip()
-                for word in keywords
-                if str(word).strip()
-            ]
-
-        return self._save(changes)
-
     #
     # --------------------------------------------------
-    # Lecture
+    # Lecture des articles
 
     @staticmethod
     def _home_url(url: str) -> str:
@@ -234,7 +257,11 @@ class MarketWatch:
             f"{article.get('summary', '')}"
         ).lower()
 
-    def _matches(self, article, keywords: List[str]) -> List[str]:
+    def _matches(
+        self,
+        article: Dict[str, Any],
+        keywords: List[str],
+    ) -> List[str]:
 
         haystack = self._haystack(article)
 
@@ -244,7 +271,11 @@ class MarketWatch:
 
         return [w for w in keywords if w and w in haystack]
 
-    def _mentions(self, article, names: List[str]) -> List[str]:
+    def _mentions(
+        self,
+        article: Dict[str, Any],
+        names: List[str],
+    ) -> List[str]:
 
         haystack = self._haystack(article)
 
@@ -255,7 +286,9 @@ class MarketWatch:
         return [
             name
             for name in (names or [])
-            if name and len(name) >= 3 and name.lower() in haystack
+            if name
+            and len(name) >= 3
+            and name.lower() in haystack
         ]
 
     def _sector_filters(
@@ -414,7 +447,9 @@ class MarketWatch:
 
                     continue
 
-                words = self._matches(article, keywords)
+                words = self._matches(
+                    article, keywords
+                )
 
                 mentionned = self._mentions(
                     article, suppliers
@@ -451,7 +486,9 @@ class MarketWatch:
                         "link": link,
                         "source_url": home,
                         "date": article.get("date", ""),
-                        "summary": article.get("summary", ""),
+                        "summary": article.get(
+                            "summary", ""
+                        ),
                         "source": name,
                         "sector": sector,
                         "sectors": sectors,
