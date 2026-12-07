@@ -3,38 +3,28 @@ Catalogue des sources de veille, classees par rayon.
 
 NEUTRE : aucune marque du portefeuille de l'utilisateur n'apparait
 ici. Ce sont des medias professionnels publics, classes par rayon
-de distribution. L'utilisateur choisit ses rayons, NOVA pioche
-dans ce catalogue.
+de distribution.
 
-SOURCES FRANCAISES ET ANGLOPHONES : les medias francais couvrent
-la distribution et la reglementation, les medias anglophones
-couvent l'innovation produit et les tendances mondiales.
+REGLE DE TRI :
 
-REGLE DE TRI, ET C'EST LA REGLE CENTRALE :
+  TOUTE source porte un filtre de rubrique, y compris les plus
+  specialisees. Un media viticole publie aussi des sujets
+  agricoles larges (cereales, oleagineux, fongicides) : sans
+  filtre, ces articles tombaient dans le rayon liquides. Un
+  article n'appartient donc a un rayon que si son texte touche
+  le vocabulaire de ce rayon.
 
-  un article n'est range dans un rayon que si la source SERT ce
-  rayon. Concretement :
-
-    - une source dediee (Vitisphere pour les liquides) ne rend
-      que pour son rayon ;
-    - une source generale (LSA) sert plusieurs rayons, et le
-      filtre de rubrique decide alors a laquelle l'article
-      appartient ;
-    - un article de LSA sans marqueur de rubrique est CLASSE PAR
-      LA SOURCE DU RAYON, jamais verse dans un fourre-tout.
-
-C'est ce defaut qui faisait remonter des articles d'oleagineux
-sous l'etiquette "Marche general" alors que seul le rayon
-liquides etait coche.
+  Un article qu'aucun filtre ne reconnait n'est range nulle part
+  en mode "ce qui me concerne". Il n'existe pas de fourre-tout.
 
 ETAT DES SOURCES : "verifie" quand un outil de lecture de flux a
 confirme le fonctionnement, "a_tester" sinon.
 """
 
+import re
 from typing import Any
 from typing import Dict
 from typing import List
-import re
 
 
 class SectorCatalog:
@@ -60,18 +50,35 @@ class SectorCatalog:
                     "url": LSA_URL,
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "epicerie|conserve|conservees|pate|pates|"
+                        "riz|huile|huiles|condiment|sauce|"
+                        "biscuit|chocolat|cafe|the|ceréale|ceréales|"
+                        "farine|sucre|petit-dejeuner|epicerie|"
+                        "rayon|marque|mdp|produit|gms|grande distribution"
+                    ),
                 },
                 {
                     "name": "Lineaires",
                     "url": "https://www.lineaires.com/rss/feed/",
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "epicerie|frais|rayon|produit|"
+                        "marque|lancement|referencement|"
+                        "gms|grande distribution|magasin"
+                    ),
                 },
                 {
                     "name": "Reussir",
                     "url": "https://www.reussir.fr/rss.xml",
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "epicerie|alimentaire|consommation|"
+                        "prix|marche|filiere|produit|rayon|"
+                        "distribution|gms|magasin"
+                    ),
                 },
                 {
                     "name": "FoodNavigator",
@@ -81,6 +88,12 @@ class SectorCatalog:
                     ),
                     "lang": "en",
                     "status": "verifie",
+                    "filter": (
+                        "snack|grocery|ingredient|retail|"
+                        "launch|brand|packaging|food|"
+                        "shelf|supermarket|product|"
+                        "convenience|flavour|sugar|reformulation"
+                    ),
                 },
                 {
                     "name": "Food Business News",
@@ -90,6 +103,11 @@ class SectorCatalog:
                     ),
                     "lang": "en",
                     "status": "verifie",
+                    "filter": (
+                        "retail|grocery|snack|brand|"
+                        "launch|category|sales|ingredient|"
+                        "consumer|product|packaging"
+                    ),
                 },
             ],
         },
@@ -109,10 +127,11 @@ class SectorCatalog:
                     "filter": (
                         "vin|vins|liquide|boisson|boissons|"
                         "spiritueux|biere|bieres|champagne|"
-                        "cremant|cave|caviste|alcool|"
-                        "brasserie|cognac|whisky|rhum|gin|"
-                        "cocktail|canette|energisante|"
-                        "soft|sans alcool"
+                        "cremant|caviste|alcool|brasserie|"
+                        "cognac|whisky|rhum|gin|cocktail|"
+                        "canette|energisante|soft|sans alcool|"
+                        "bouteille|millésime|millesime|cepage|"
+                        "viticole|vigneron|sommelier|caviste"
                     ),
                 },
                 {
@@ -120,6 +139,13 @@ class SectorCatalog:
                     "url": "https://www.vitisphere.com/rss",
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "vin|vins|vigne|viticole|vigneron|"
+                        "cepage|vendange|millésime|millesime|"
+                        "oenolog|chai|cave|caviste|bouteille|"
+                        "agricole|raisin|alcool|distillation|"
+                        "domaine|appellation|negociant"
+                    ),
                 },
                 {
                     "name": "Rayon Boissons",
@@ -129,6 +155,12 @@ class SectorCatalog:
                     ),
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "vin|boisson|biere|spiritueux|"
+                        "rayon|marque|lancement|prix|"
+                        "gms|grande distribution|promotion|"
+                        "bouteille|cave|alcool"
+                    ),
                 },
                 {
                     "name": "Reussir Vigne",
@@ -138,6 +170,13 @@ class SectorCatalog:
                     ),
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "vigne|vin|viticole|viticulteur|"
+                        "vigneron|cepage|vendange|millésime|"
+                        "millesime|oenolog|chai|cave|"
+                        "raisin|appellation|domaine|bouteille|"
+                        "degustation|sommelier|negociant"
+                    ),
                 },
                 {
                     "name": "The Drinks Business",
@@ -147,6 +186,13 @@ class SectorCatalog:
                     ),
                     "lang": "en",
                     "status": "verifie",
+                    "filter": (
+                        "wine|spirit|beer|drink|"
+                        "whisky|whiskey|gin|rum|vodka|"
+                        "champagne|brewery|distiller|"
+                        "retail|brand|launch|market|"
+                        "bottle|vintage|cocktail"
+                    ),
                 },
                 {
                     "name": "The Spirits Business",
@@ -156,6 +202,12 @@ class SectorCatalog:
                     ),
                     "lang": "en",
                     "status": "verifie",
+                    "filter": (
+                        "spirit|whisky|whiskey|gin|rum|"
+                        "vodka|tequila|brandy|cognac|"
+                        "liqueur|distiller|bottle|brand|"
+                        "market|launch|cocktail|bar"
+                    ),
                 },
                 {
                     "name": "Vinetur",
@@ -165,6 +217,12 @@ class SectorCatalog:
                     ),
                     "lang": "es",
                     "status": "verifie",
+                    "filter": (
+                        "vino|vinos|bodega|uva|"
+                        "cosecha|denominacion|destilado|"
+                        "cerveza|licor|espirituoso|"
+                        "champan|cava|botella|vendimia"
+                    ),
                 },
             ],
         },
@@ -184,7 +242,8 @@ class SectorCatalog:
                     "filter": (
                         "frais|cremerie|charcuterie|traiteur|"
                         "fromage|laitier|viande|volaille|"
-                        "legume|fruit|surgel|bio|poisson"
+                        "legume|fruit|surgel|bio|poisson|"
+                        "yaourt|beurre|boucherie|poissonnerie"
                     ),
                 },
                 {
@@ -192,6 +251,11 @@ class SectorCatalog:
                     "url": "https://www.lineaires.com/rss/feed/",
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "frais|cremerie|charcuterie|"
+                        "fromage|laitier|viande|"
+                        "legume|fruit|surgel|rayon"
+                    ),
                 },
                 {
                     "name": "Process Alimentaire",
@@ -201,12 +265,22 @@ class SectorCatalog:
                     ),
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "frais|laitier|viande|fromage|"
+                        "legume|fruit|surgel|agroalimentaire|"
+                        "usine|production|qualite"
+                    ),
                 },
                 {
                     "name": "RIA",
                     "url": "https://www.ria.fr/rss",
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "laitier|viande|fromage|"
+                        "legume|fruit|surgel|traiteur|"
+                        "cremerie|charcuterie|produit frais"
+                    ),
                 },
                 {
                     "name": "FoodNavigator Europe",
@@ -216,6 +290,11 @@ class SectorCatalog:
                     ),
                     "lang": "en",
                     "status": "verifie",
+                    "filter": (
+                        "dairy|meat|cheese|fresh|"
+                        "chilled|produce|frozen|seafood|"
+                        "bakery|plant-based|ingredient|retail"
+                    ),
                 },
             ],
         },
@@ -235,7 +314,8 @@ class SectorCatalog:
                     "filter": (
                         "bazar|non-alimentaire|maison|discount|"
                         "bricolage|jardin|textile|destockage|"
-                        "equipement|droguerie|sport|loisir"
+                        "equipement|droguerie|sport|loisir|"
+                        "meuble|cuisine|jardin|outillage"
                     ),
                 },
                 {
@@ -246,6 +326,11 @@ class SectorCatalog:
                     ),
                     "lang": "fr",
                     "status": "a_tester",
+                    "filter": (
+                        "negoce|distributeur|magasin|"
+                        "bricolage|materiaux|outillage|"
+                        "point de vente|reseau"
+                    ),
                 },
             ],
         },
@@ -261,6 +346,12 @@ class SectorCatalog:
                     "url": "https://www.francebleu.fr/rss",
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "commerce|magasin|entreprise|"
+                        "economie|emploi|distribution|"
+                        "marche|prix|ouverture|fermeture|"
+                        "producteur|agriculteur|filiere"
+                    ),
                 },
                 {
                     "name": "Le Journal des Entreprises",
@@ -270,6 +361,12 @@ class SectorCatalog:
                     ),
                     "lang": "fr",
                     "status": "verifie",
+                    "filter": (
+                        "commerce|distribution|agroalimentaire|"
+                        "entreprise|economie|marche|"
+                        "croissance|rachat|investissement|"
+                        "magasin|reseau|franchise"
+                    ),
                 },
             ],
         },
@@ -336,6 +433,43 @@ class SectorCatalog:
         return False
 
     @classmethod
+    def filters_for(
+        cls,
+        keys: List[str],
+    ) -> Dict[str, str]:
+
+        """
+        Filtres de rubrique des rayons demandes. Une source peut
+        servir plusieurs rayons : chacun garde sa propre expression.
+        """
+
+        filters: Dict[str, str] = {}
+
+        for key in keys or []:
+
+            sector = cls.get(key)
+
+            if sector is None:
+
+                continue
+
+            expressions = [
+                source["filter"]
+                for source in sector["sources"]
+                if source.get("filter")
+            ]
+
+            if not expressions:
+
+                continue
+
+            filters[key] = "|".join(
+                expressions
+            )
+
+        return filters
+
+    @classmethod
     def resolve(
         cls,
         article: Dict[str, Any],
@@ -343,22 +477,14 @@ class SectorCatalog:
     ) -> List[str]:
 
         """
-        Determine la liste des rayons auxquels un article appartient.
+        Rayons auxquels un article appartient.
 
-        DEUX CAS, et c'est la correction du bug de classement :
+        TOUTE source est filtree, meme la plus specialisee : un
+        media viticole publie aussi des sujets sur les cereales.
 
-        1. La source est GENERALISTE (elle porte un filtre) : c'est
-           le texte de l'article qui decide. Un article du filtre
-           liquides appartient aux liquides, meme si la source
-           sert aussi l'epicerie ou le frais.
-
-        2. La source est DEDIEE (pas de filtre) : elle n'existe que
-           pour un rayon, l'article lui appartient donc sans
-           discussion.
-
-        Un article peut appartenir a plusieurs rayons : un vin
-        cite dans l'article "oléagineux" ne l'est pas, mais un
-        caviste peut relever de deux declarations.
+        Un article qu'aucun filtre ne reconnait n'appartient a
+        aucun rayon : il est ecarte, jamais range dans un
+        fourre-tout.
         """
 
         text = (
@@ -367,63 +493,19 @@ class SectorCatalog:
             f"{article.get('category', '')}"
         )
 
-        filters: Dict[str, str] = {}
+        filters = cls.filters_for(declared)
 
-        filtered = False
+        if not filters:
 
-        for key in declared:
+            return list(declared)
 
-            for source in cls.sources_with_filters(
-                key
-            ):
+        matched = [
+            key
+            for key, expression in filters.items()
+            if cls._matches_filter(text, expression)
+        ]
 
-                expression = source.get("filter")
-
-                if not expression:
-
-                    continue
-
-                filtered = True
-
-                filters[key] = expression
-
-        if filtered:
-
-            matched = [
-                key
-                for key, expression in filters.items()
-                if cls._matches_filter(
-                    text, expression
-                )
-            ]
-
-            if matched:
-
-                return matched
-
-            #
-            # Aucun filtre ne reconnait l'article. On ne le jette
-            # pas et on ne le verse pas dans un fourre-tout : il
-            # est classe sous la source qui l'a fourni.
-            #
-
-            return []
-
-        return list(declared)
-
-    @classmethod
-    def sources_with_filters(
-        cls,
-        key: str,
-    ) -> List[Dict[str, Any]]:
-
-        sector = cls.get(key)
-
-        if sector is None:
-
-            return []
-
-        return list(sector["sources"])
+        return matched
 
     @classmethod
     def sources_for(
@@ -459,11 +541,6 @@ class SectorCatalog:
                         **source,
                         "sector": key,
                         "sectors": [key],
-                        "filters": (
-                            [source["filter"]]
-                            if source.get("filter")
-                            else []
-                        ),
                     }
 
                     grouped[url] = entry
@@ -473,12 +550,6 @@ class SectorCatalog:
                 if key not in entry["sectors"]:
 
                     entry["sectors"].append(key)
-
-                if source.get("filter"):
-
-                    entry["filters"].append(
-                        source["filter"]
-                    )
 
         return list(grouped.values())
 
