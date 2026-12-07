@@ -1,21 +1,18 @@
 """
 Lecture universelle des documents metier.
 
-    Excel  -> une feuille de reference (SheetSelector)
-    CSV    -> lignes lues comme matrice
-    PDF    -> tableaux reconstruits, puis tarifs en texte libre
-    Word   -> idem
-    TXT    -> idem
+NATURE AVANT EXTRACTION : chaque document est classe avant d'etre
+lu (DocumentKindClassifier). Seule une piece COMMERCIALE (liste de
+ventes) produit des lignes de vente. Un tarif alimente le
+catalogue. Un BL, une commande, une facture pro forma ou une
+facture definitive sont CONSERVES et INDEXES, mais ne produisent
+aucun chiffre : c'est ce defaut qui faisait entrer un pied de
+facture dans le chiffre d'affaires.
 
-ORIGINE : le fournisseur est cherche dans TOUT le chemin, via le
-          REFERENTIEL de l'utilisateur (alias declares dans son
-          classeur). Exemple : un dossier "Go\u00fbts et Saveurs
-          d'Aujourd'hui" correspond a l'alias declare et devient
-          GSA, malgre l'apostrophe et les accents.
-          Les dossiers sous le fournisseur deviennent la maison.
-
-RAPPROCHEMENT : registre PARTAGE avec le constructeur de memoire.
-                Lieux -> regime sur ; produits -> regime prudent.
+ORIGINE : le fournisseur est cherche dans tout le chemin, via le
+          referentiel de l'utilisateur (alias declares dans son
+          classeur). Les sous-dossiers sous le fournisseur
+          deviennent la maison, jamais la nature.
 """
 
 from pathlib import Path
@@ -25,6 +22,9 @@ from typing import List
 
 from backend.core.memory.business_memory import (
     BusinessMemory,
+)
+from backend.core.memory.document_kind_classifier import (
+    DocumentKindClassifier,
 )
 from backend.core.memory.document_origin_resolver import (
     DocumentOriginResolver,
@@ -79,6 +79,8 @@ class UniversalDocumentReader:
 
         self.origin = DocumentOriginResolver()
 
+        self.kinds = DocumentKindClassifier()
+
         self.registry = (
             registry
             if registry is not None
@@ -117,7 +119,28 @@ class UniversalDocumentReader:
             Dict[str, Any]
         ] = []
 
+        self.tracked: List[
+            Dict[str, Any]
+        ] = []
+
+        self.kind_counts: Dict[str, int] = {}
+
         self.reference_sheet = ""
+
+        self.feeder.reset()
+
+    #
+    # --------------------------------------------------
+    # Nature des documents
+
+    def _note_kind(
+        self,
+        kind: str,
+    ) -> None:
+
+        self.kind_counts[kind] = (
+            self.kind_counts.get(kind, 0) + 1
+        )
 
     #
     # --------------------------------------------------
@@ -287,6 +310,7 @@ class UniversalDocumentReader:
                 value = row.get(field) or ""
 
                 if not value:
+
                     continue
 
                 names.append(value)
@@ -318,6 +342,7 @@ class UniversalDocumentReader:
                 value = row.get(field) or ""
 
                 if not value:
+
                     continue
 
                 resolved = mapping.get(
@@ -358,23 +383,51 @@ class UniversalDocumentReader:
         document: str,
         sheet: str,
         kind: str = "tableau",
+        nature: str = DocumentKindClassifier.INCONNU,
+        commercial: bool = True,
     ) -> int:
 
         if not rows:
+
             return 0
 
         merged = self._harmonize(rows)
 
-        self.feeder.feed(
-            memory,
-            rows,
-        )
+        #
+        # Une piece de SUIVI (BL, commande, facture) est conservee
+        # et indexee, mais ne nourrit jamais la memoire chiffree.
+        #
+
+        if commercial:
+
+            self.feeder.feed(
+                memory,
+                rows,
+            )
+
+        else:
+
+            self.tracked.append(
+                {
+                    "document": document,
+                    "sheet": sheet,
+                    "nature": nature,
+                    "rows": len(rows),
+                    "supplier": (
+                        rows[0].get("supplier", "")
+                        if rows
+                        else ""
+                    ),
+                }
+            )
 
         self.report.append(
             {
                 "document": document,
                 "sheet": sheet,
                 "kind": kind,
+                "nature": nature,
+                "commercial": commercial,
                 "roles": sorted(
                     self.engine.mapping
                 ),
@@ -393,11 +446,6 @@ class UniversalDocumentReader:
         known_suppliers=None,
     ) -> None:
 
-        #
-        # Le registre de l'utilisateur est transmis : c'est lui qui
-        # reconnait un dossier comme un fournisseur.
-        #
-
         origin = self.origin.resolve(
             path,
             content or "",
@@ -413,6 +461,20 @@ class UniversalDocumentReader:
                 "source": origin["source"],
             }
         )
+
+        decision = self.kinds.classify(
+            path,
+            content or "",
+        )
+
+        nature = decision["kind"]
+
+        self._note_kind(nature)
+
+        #
+        # Les tableaux d'une piece de suivi sont lus pour etre
+        # indexes, jamais pour alimenter le CA.
+        #
 
         for block in (
             self.builder.candidate_blocks(
@@ -441,48 +503,65 @@ class UniversalDocumentReader:
                 path.name,
                 path.name,
                 "tableau",
+                nature,
+                decision["commercial"],
             )
 
-        price_rows = self.prices.read(
-            content or "",
-            str(path),
-            supplier=origin["supplier"],
-            supplier_source=origin["source"],
-        )
+        #
+        # Un tarif alimente le catalogue, sans jamais creer de
+        # ligne de vente.
+        #
 
-        if price_rows:
+        if nature == DocumentKindClassifier.TARIF:
 
-            before = self.feeder.products_added
-
-            merged = self._harmonize(
-                price_rows
+            price_rows = self.prices.read(
+                content or "",
+                str(path),
+                supplier=origin["supplier"],
+                supplier_source=origin["source"],
             )
 
-            self.feeder.feed(
-                memory,
-                price_rows,
-            )
+            if price_rows:
 
-            added = (
-                self.feeder.products_added
-                - before
-            )
+                for row in price_rows:
 
-            self.report.append(
-                {
-                    "document": path.name,
-                    "sheet": "",
-                    "kind": "tarif",
-                    "roles": [
-                        "product",
-                        "price",
-                        "supplier",
-                        "house",
-                    ],
-                    "rows": added,
-                    "merged": len(merged),
-                }
-            )
+                    row.pop("revenue", None)
+
+                    row.pop("commission", None)
+
+                before = self.feeder.products_added
+
+                merged = self._harmonize(
+                    price_rows
+                )
+
+                self.feeder.feed(
+                    memory,
+                    price_rows,
+                )
+
+                added = (
+                    self.feeder.products_added
+                    - before
+                )
+
+                self.report.append(
+                    {
+                        "document": path.name,
+                        "sheet": "",
+                        "kind": "tarif",
+                        "nature": nature,
+                        "commercial": False,
+                        "roles": [
+                            "product",
+                            "price",
+                            "supplier",
+                            "house",
+                        ],
+                        "rows": added,
+                        "merged": len(merged),
+                    }
+                )
 
         info = self.inspector.inspect(
             path,
@@ -544,12 +623,25 @@ class UniversalDocumentReader:
 
                 for entry in decision["kept"]:
 
+                    entry_kind = self.kinds.classify(
+                        path,
+                        "",
+                        entry["name"],
+                        entry.get("roles"),
+                    )
+
+                    self._note_kind(
+                        entry_kind["kind"]
+                    )
+
                     self._consume(
                         memory,
                         entry["rows"],
                         path.name,
                         entry["name"],
                         "feuille",
+                        entry_kind["kind"],
+                        entry_kind["commercial"],
                     )
 
                 for entry in decision[
@@ -575,12 +667,25 @@ class UniversalDocumentReader:
                     str(path),
                 )
 
+                summary = self.engine.summary()
+
+                csv_kind = self.kinds.classify(
+                    path,
+                    "",
+                    path.stem,
+                    summary["roles"],
+                )
+
+                self._note_kind(csv_kind["kind"])
+
                 self._consume(
                     memory,
                     rows,
                     path.name,
                     path.name,
                     "csv",
+                    csv_kind["kind"],
+                    csv_kind["commercial"],
                 )
 
                 continue
