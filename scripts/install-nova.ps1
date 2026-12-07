@@ -6,7 +6,7 @@
 #   1. verification de Python, Node et Rust
 #   2. installation des dependances Python et JavaScript
 #   3. fabrication du backend executable (PyInstaller)
-#   4. compilation de l'application de bureau (Tauri)
+#   4. compilation de l'interface, puis de l'application de bureau
 #
 # Resultat : un installateur dans
 #   frontend/src-tauri/target/release/bundle/
@@ -83,9 +83,28 @@ Write-Host "[3/4] Fabrication du backend..."
 & (Join-Path $root "scripts/build-sidecar.ps1")
 
 # 4. Application.
+#
+# L'interface est compilee AVANT Tauri : celui-ci a besoin du
+# dossier dist pour l'embarquer. Sans cette etape, Tauri echoue
+# avec "Unable to find your web assets".
+#
 Write-Host ""
-Write-Host "[4/4] Compilation de l'application."
-Write-Host "      Cela prend plusieurs minutes."
+Write-Host "[4/4] Compilation de l'interface..."
+
+Push-Location (Join-Path $root "frontend")
+npm run build
+Pop-Location
+
+if (-not (Test-Path (Join-Path $root "frontend/dist/index.html"))) {
+    Write-Host "Echec : frontend/dist/index.html introuvable."
+    Write-Host "L'interface ne s'est pas compilee."
+    exit 1
+}
+
+Write-Host "Interface compilee."
+
+Write-Host ""
+Write-Host "Compilation de l'application. Cela prend plusieurs minutes."
 
 Push-Location (Join-Path $root "frontend")
 npm run tauri build
