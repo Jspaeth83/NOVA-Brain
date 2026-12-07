@@ -3,8 +3,12 @@ Veille metier : signaux de marche croises avec les donnees NOVA.
 
 NEUTRE : aucun mot-cle d'activite n'est code en dur. Les mots-cles
 viennent de config/veille.json (renseigne par l'utilisateur) et des
-noms de fournisseurs trouves dans SES documents. Sans configuration,
-NOVA surveille uniquement des termes commerciaux generiques.
+noms de fournisseurs trouves dans SES documents.
+
+VEILLE SECTORIELLE : si l'utilisateur a declare des rayons, NOVA
+lit les sources correspondantes du catalogue sectoriel, francaises
+et anglophones. Sans rayons declares, il retombe sur sa source par
+defaut : NOVA fonctionne des le premier lancement.
 
 Gratuit, sans cle API.
 """
@@ -18,6 +22,9 @@ from backend.core.storage.workspace import (
 )
 from backend.intelligence.feed_reader import (
     FeedReader,
+)
+from backend.intelligence.sector_catalog import (
+    SectorCatalog,
 )
 
 
@@ -34,8 +41,12 @@ class MarketWatch:
     DEFAULT_SOURCES = (
         {
             "name": "LSA Conso",
-            "url": "https://www.lsa-conso.fr/arc/outboundfeeds/rss/",
-            "category": "grande distribution",
+            "url": (
+                "https://www.lsa-conso.fr"
+                "/arc/outboundfeeds/rss/"
+            ),
+            "lang": "fr",
+            "status": "verifie",
         },
     )
 
@@ -69,8 +80,19 @@ class MarketWatch:
         config = {
             "sources": list(self.DEFAULT_SOURCES),
             "keywords": list(self.DEFAULT_KEYWORDS),
+            "sectors": [],
             "max_signals": self.MAX_SIGNALS,
         }
+
+        if isinstance(stored.get("sectors"), list):
+
+            config["sectors"] = [
+                str(key).strip().lower()
+                for key in stored["sectors"]
+                if str(key).strip()
+                and SectorCatalog.get(key)
+                is not None
+            ]
 
         if isinstance(stored.get("sources"), list):
 
@@ -94,10 +116,75 @@ class MarketWatch:
 
         return config
 
-    def save_config(self, sources=None, keywords=None) -> bool:
+    #
+    # --------------------------------------------------
+    # Rayons
+
+    def set_sectors(self, keys: List[str]) -> bool:
+
+        """
+        Enregistre les rayons choisis. Un rayon inconnu du
+        catalogue est ignore plutot que stocke.
+        """
+
+        cleaned = [
+            str(key).strip().lower()
+            for key in keys or []
+            if str(key).strip()
+            and SectorCatalog.get(key) is not None
+        ]
 
         payload: Dict[str, Any] = {
-            "sources": self.config.get("sources", []),
+            "sectors": cleaned,
+            "keywords": self.config.get("keywords", []),
+            "max_signals": self.config.get(
+                "max_signals", self.MAX_SIGNALS
+            ),
+        }
+
+        if self.config.get("sources"):
+
+            payload["sources"] = self.config["sources"]
+
+        saved = self.workspace.write_config(
+            self.CONFIG_NAME, payload
+        )
+
+        if saved:
+
+            self.config = self._load_config()
+
+        return saved
+
+    def active_sources(self) -> List[Dict[str, Any]]:
+
+        """
+        Sources a lire : celles des rayons choisis si l'utilisateur
+        en a declare, sinon celles de la configuration, sinon la
+        source par defaut.
+        """
+
+        sectors = self.config.get("sectors") or []
+
+        if sectors:
+
+            return SectorCatalog.sources_for(
+                sectors
+            )
+
+        return list(
+            self.config.get("sources")
+            or self.DEFAULT_SOURCES
+        )
+
+    def save_config(
+        self,
+        sources=None,
+        keywords=None,
+    ) -> bool:
+
+        payload: Dict[str, Any] = {
+            "sectors": self.config.get("sectors", []),
             "keywords": self.config.get("keywords", []),
             "max_signals": self.config.get(
                 "max_signals", self.MAX_SIGNALS
@@ -142,6 +229,7 @@ class MarketWatch:
         haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         return [w for w in keywords if w and w in haystack]
@@ -151,6 +239,7 @@ class MarketWatch:
         haystack = self._haystack(article)
 
         if not haystack.strip():
+
             return []
 
         return [
@@ -166,7 +255,9 @@ class MarketWatch:
         clients: List[str] = None,
     ) -> Dict[str, Any]:
 
-        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import (
+            ThreadPoolExecutor,
+        )
 
         keywords = [
             str(word).lower()
@@ -178,6 +269,7 @@ class MarketWatch:
             name = str(supplier).strip().lower()
 
             if len(name) >= 4 and name not in keywords:
+
                 keywords.append(name)
 
         suppliers = suppliers or []
@@ -186,11 +278,12 @@ class MarketWatch:
 
         sources = [
             entry
-            for entry in self.config.get("sources", [])
+            for entry in self.active_sources()
             if entry.get("url")
         ]
 
         results: Dict[str, List[Dict[str, Any]]] = {}
+
         errors: List[str] = []
 
         def read(source):
@@ -211,12 +304,19 @@ class MarketWatch:
                     read, sources
                 ):
 
-                    results[source.get("name", source["url"])] = articles
+                    results[
+                        source.get("name", source["url"])
+                    ] = articles
+
                     errors.extend(found)
 
         signals: List[Dict[str, Any]] = []
+
         tested = []
+
         failed = []
+
+        by_sector: Dict[str, int] = {}
 
         for source in sources:
 
@@ -225,21 +325,43 @@ class MarketWatch:
             articles = results.get(name)
 
             if not articles:
+
                 failed.append(name)
+
                 continue
 
             tested.append(name)
+
+            sector = source.get("sector", "")
 
             for article in articles[: self.MAX_PER_SOURCE]:
 
                 words = self._matches(article, keywords)
 
-                if not words:
-                    continue
+                mentionned = self._mentions(
+                    article, suppliers
+                )
 
-                mentioned = self._mentions(article, suppliers)
-                related_houses = self._mentions(article, houses)
-                related_clients = self._mentions(article, clients)
+                related_houses = self._mentions(
+                    article, houses
+                )
+
+                related_clients = self._mentions(
+                    article, clients
+                )
+
+                #
+                # Un article est retenu s'il touche un mot-cle, un
+                # fournisseur, une maison ou un client. Sinon il
+                # reste hors des signaux : NOVA informe, il ne
+                # noie pas l'utilisateur sous tout un flux.
+                #
+
+                if not words and not mentionned:
+
+                    if not related_houses and not related_clients:
+
+                        continue
 
                 signals.append(
                     {
@@ -248,38 +370,77 @@ class MarketWatch:
                         "date": article.get("date", ""),
                         "summary": article.get("summary", ""),
                         "source": name,
-                        "category": source.get("category", ""),
+                        "sector": sector,
+                        "sector_label": (
+                            SectorCatalog.label(sector)
+                            if sector
+                            else ""
+                        ),
+                        "category": source.get(
+                            "category", ""
+                        ),
+                        "lang": source.get("lang", "fr"),
                         "keywords": words,
-                        "suppliers": mentioned,
+                        "suppliers": mentionned,
                         "houses": related_houses,
                         "clients": related_clients,
                         "our_business": bool(
-                            mentioned or related_houses or related_clients
+                            mentionned
+                            or related_houses
+                            or related_clients
                         ),
                     }
                 )
 
+                if sector:
+
+                    by_sector[sector] = (
+                        by_sector.get(sector, 0) + 1
+                    )
+
         signals.sort(
-            key=lambda item: (item["our_business"], item["date"]),
+            key=lambda item: (
+                item["our_business"],
+                item["date"],
+            ),
             reverse=True,
         )
 
-        kept = signals[: int(self.config.get("max_signals", self.MAX_SIGNALS))]
+        kept = signals[
+            : int(
+                self.config.get(
+                    "max_signals",
+                    self.MAX_SIGNALS,
+                )
+            )
+        ]
 
         for index, signal in enumerate(kept, start=1):
+
             signal["rank"] = index
 
         return {
             "signals": kept,
             "total": len(signals),
-            "our_business": len([s for s in signals if s["our_business"]]),
+            "our_business": len(
+                [
+                    item
+                    for item in signals
+                    if item["our_business"]
+                ]
+            ),
             "sources_tested": tested,
             "sources_failed": failed,
             "errors": errors,
             "keywords": keywords,
+            "sectors": self.config.get(
+                "sectors", []
+            ),
+            "by_sector": by_sector,
             "note": (
                 "Veille sur flux RSS publics, sans cle API. "
-                "Declarez vos propres mots-cles dans la "
-                "configuration de la veille."
+                "Articles restitues tels que leurs sources les "
+                "publient : NOVA n'interprete pas un signal, "
+                "il le rapproche de vos fournisseurs et clients."
             ),
         }

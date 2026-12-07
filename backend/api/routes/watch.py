@@ -1,12 +1,16 @@
 """
-Routes /watch : veille informative.
+Routes /watch : veille informative et sectorielle.
 
-Les signaux sont croises avec les fournisseurs, maisons et clients
-presents dans la memoire. L'emplacement des donnees vient de
-l'espace de travail (Workspace), jamais d'un chemin relatif.
+    GET  /watch              les signaux du moment
+    GET  /watch/sectors      le catalogue des rayons disponibles
+    GET  /watch/config       la configuration active
+    POST /watch/sectors      enregistre les rayons de l'utilisateur
 """
 
+from typing import List
+
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from backend.core.memory.universal_memory_builder_v3 import (
     UniversalMemoryBuilderV3,
@@ -14,8 +18,16 @@ from backend.core.memory.universal_memory_builder_v3 import (
 from backend.intelligence.market_watch import (
     MarketWatch,
 )
+from backend.intelligence.sector_catalog import (
+    SectorCatalog,
+)
 
 router = APIRouter()
+
+
+class SectorSelection(BaseModel):
+
+    sectors: List[str] = []
 
 
 @router.get("/watch")
@@ -56,6 +68,55 @@ def get_watch():
     return result
 
 
+@router.get("/watch/sectors")
+def get_sectors():
+
+    watch = MarketWatch()
+
+    return {
+        "catalog": SectorCatalog.catalog(),
+        "selected": watch.config.get(
+            "sectors", []
+        ),
+        "note": (
+            "Choisissez vos rayons : NOVA lit les "
+            "sources de veille correspondantes, "
+            "francaises et anglophones."
+        ),
+    }
+
+
+@router.post("/watch/sectors")
+def post_sectors(payload: SectorSelection):
+
+    watch = MarketWatch()
+
+    saved = watch.set_sectors(
+        payload.sectors
+    )
+
+    ignored = [
+        key
+        for key in payload.sectors
+        if SectorCatalog.get(key) is None
+    ]
+
+    return {
+        "success": saved,
+        "selected": watch.config.get(
+            "sectors", []
+        ),
+        "ignored": ignored,
+        "source_count": len(
+            watch.active_sources()
+        ),
+        "message": (
+            f"{len(watch.config.get('sectors', []))} "
+            "rayon(s) enregistre(s)."
+        ),
+    }
+
+
 @router.get("/watch/config")
 def get_watch_config():
 
@@ -69,4 +130,8 @@ def get_watch_config():
         "config_path": str(path),
         "exists": path.exists(),
         "active": watch.config,
+        "active_sources": [
+            entry.get("name", "")
+            for entry in watch.active_sources()
+        ],
     }
