@@ -1,276 +1,214 @@
 import { useState } from "react";
 
 import {
+  importFile,
   scanFolder,
   type ImportResult,
 } from "../services/importsService";
 
-import { open } from "@tauri-apps/plugin-dialog";
+/*
+ * Import de documents.
+ *
+ * DEUX CHEMINS, selon l'environnement :
+ *
+ *   - dans l'application de bureau (Tauri), on ouvre la boite de
+ *     dialogue du systeme, qui donne un CHEMIN ;
+ *   - dans un navigateur, cette boite n'existe pas : on utilise
+ *     le selecteur de fichier HTML, qui donne le CONTENU du
+ *     fichier, envoye au backend autrement.
+ *
+ * Sans ce repli, l'import restait bloque hors Tauri : c'est la
+ * cause du bouton qui ne repondait pas dans le navigateur.
+ */
+
+function tauriAvailable(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "__TAURI_INTERNALS__" in window
+  );
+}
 
 export default function ImportView({
   onImported,
 }: {
   onImported?: () => void;
 }) {
+  const [selectedPath, setSelectedPath] = useState("");
 
-  const [selectedPath, setSelectedPath] =
-    useState("");
+  const [loading, setLoading] = useState(false);
 
-  const [loading, setLoading] =
-    useState(false);
-
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
   const [result, setResult] =
     useState<ImportResult | null>(null);
 
-  async function browse(
-    directory: boolean,
-  ) {
+  async function browse(directory: boolean) {
+    setError("");
+
+    if (!tauriAvailable()) {
+      const input = document.createElement("input");
+
+      input.type = "file";
+
+      if (!directory) {
+        input.accept =
+          ".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.pptx,.txt";
+      }
+
+      input.onchange = async () => {
+        const file = input.files?.[0];
+
+        if (!file) {
+          return;
+        }
+
+        setSelectedPath(file.name);
+
+        await sendFile(file);
+      };
+
+      input.click();
+
+      return;
+    }
 
     try {
+      const dialog = await import(
+        "@tauri-apps/plugin-dialog"
+      );
 
-      const selected = await open({
+      const selected = await dialog.open({
         directory,
         multiple: false,
-        filters: directory
-          ? undefined
-          : [
-              {
-                name: "Documents",
-                extensions: [
-                  "pdf",
-                  "xlsx",
-                  "xls",
-                  "xlsm",
-                  "docx",
-                  "csv",
-                  "txt",
-                ],
-              },
-            ],
       });
 
       if (typeof selected === "string") {
         setSelectedPath(selected);
       }
-
     } catch (cause) {
-
-      console.error(cause);
-
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Selecteur indisponible.",
+      );
     }
+  }
 
+  async function sendFile(file: File) {
+    setLoading(true);
+
+    try {
+      const response = await importFile(file);
+
+      setResult(response as ImportResult);
+
+      onImported?.();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Import impossible.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleScan() {
-
     if (!selectedPath.trim()) {
-
-      setError(
-        "Veuillez selectionner un fichier ou un dossier.",
-      );
+      setError("Selectionnez un document.");
 
       return;
-
     }
 
+    setLoading(true);
+    setError("");
+
     try {
-
-      setLoading(true);
-      setError("");
-
-      const response = await scanFolder(
-        selectedPath,
-      );
+      const response = await scanFolder(selectedPath);
 
       setResult(response);
 
-      if (onImported) {
-        onImported();
-      }
-
+      onImported?.();
     } catch (cause) {
-
       setError(
         cause instanceof Error
           ? cause.message
           : "Impossible d'analyser la selection.",
       );
-
     } finally {
-
       setLoading(false);
-
     }
-
   }
 
   return (
+    <div className="nova-import">
+      <p className="nova-lead-text">
+        Selectionnez un document metier ou un dossier complet.
+        NOVA analyse son contenu et enrichit sa memoire. Aucun
+        chemin de dossier n'est a retenir : vous choisissez,
+        l'application dispose.
+      </p>
 
-    <div className="max-w-7xl mx-auto space-y-8">
+      <div className="nova-import-box">
+        <span className="nova-import-path">
+          {selectedPath || "Aucune selection"}
+        </span>
 
-      <div className="bg-gradient-to-br from-zinc-900 via-slate-900 to-blue-950 text-white rounded-3xl p-12 shadow-2xl">
-
-        <h1 className="text-5xl font-black mb-6">
-          Import
-        </h1>
-
-        <p className="text-xl text-zinc-300 max-w-4xl">
-          Selectionnez un document metier ou un
-          dossier complet. NOVA analysera
-          automatiquement son contenu et enrichira
-          sa memoire.
-        </p>
-
-      </div>
-
-      <div className="bg-white rounded-3xl p-8 shadow-lg">
-
-        <label className="block font-semibold mb-3">
-          Fichier ou dossier a analyser
-        </label>
-
-        <input
-          type="text"
-          value={selectedPath}
-          readOnly
-          placeholder="Aucune selection"
-          className="w-full border border-zinc-300 rounded-2xl px-5 py-4 bg-zinc-50 mb-6"
-        />
-
-        <div className="flex flex-wrap gap-4 mb-8">
-
+        <div className="nova-import-actions">
           <button
+            className="nova-primary"
             onClick={() => browse(false)}
-            className="px-6 py-4 rounded-2xl bg-blue-600 text-white hover:bg-blue-700 transition"
-          >
-            Importer un fichier
-          </button>
-
-          <button
-            onClick={() => browse(true)}
-            className="px-6 py-4 rounded-2xl bg-zinc-900 text-white hover:bg-zinc-800 transition"
-          >
-            Importer un dossier
-          </button>
-
-          <button
-            onClick={handleScan}
             disabled={loading}
-            className="px-6 py-4 rounded-2xl bg-green-600 text-white hover:bg-green-700 transition disabled:opacity-50"
           >
-            {loading
-              ? "Analyse en cours..."
-              : "Analyser"}
+            Choisir un fichier
           </button>
 
+          <button
+            className="nova-ghost"
+            onClick={() => browse(true)}
+            disabled={loading}
+          >
+            Importer un dossier fournisseur
+          </button>
+
+          {tauriAvailable() && (
+            <button
+              className="nova-ghost"
+              onClick={handleScan}
+              disabled={loading}
+            >
+              {loading ? "Analyse..." : "Analyser"}
+            </button>
+          )}
         </div>
 
-        {error && (
-          <div className="p-5 rounded-2xl bg-red-50 border border-red-200 text-red-600">
-            {error}
-          </div>
+        {!tauriAvailable() && (
+          <p className="nova-mode-help">
+            Dans le navigateur, l'import se fait fichier par
+            fichier. L'import de dossier complet demande
+            l'application de bureau.
+          </p>
         )}
-
       </div>
 
-      {result && (
-
-        <div className="bg-green-50 border border-green-200 rounded-3xl p-8">
-
-          <h2 className="text-2xl font-bold mb-6">
-            Analyse terminee
-          </h2>
-
-          <div className="grid md:grid-cols-3 gap-6">
-
-            <Info
-              label="Fournisseur"
-              value={result.supplier}
-            />
-
-            <Info
-              label="Documents detectes"
-              value={String(
-                result.documents_count,
-              )}
-            />
-
-            <Info
-              label="Dossier"
-              value={result.folder}
-            />
-
-          </div>
-
-          {result.memory && (
-
-            <div className="grid md:grid-cols-4 gap-6 mt-8">
-
-              <Info
-                label="Clients"
-                value={String(
-                  result.memory.clients,
-                )}
-              />
-
-              <Info
-                label="Fournisseurs"
-                value={String(
-                  result.memory.suppliers,
-                )}
-              />
-
-              <Info
-                label="CA"
-                value={`${result.memory.revenue} EUR`}
-              />
-
-              <Info
-                label="Commissions"
-                value={
-                  `${result.memory.commission} EUR`
-                }
-              />
-
-            </div>
-
-          )}
-
-        </div>
-
+      {error && (
+        <div className="nova-empty">{error}</div>
       )}
 
+      {result && (
+        <div className="nova-import-result">
+          <span>
+            {result.documents_count} document(s) integre(s).
+          </span>
+
+          <span>
+            {result.supplier
+              ? `Fournisseur reconnu : ${result.supplier}`
+              : "Fournisseur non nomme dans le document."}
+          </span>
+        </div>
+      )}
     </div>
-
   );
-
-}
-
-function Info({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-
-  return (
-
-    <div>
-
-      <div className="text-sm text-zinc-500">
-        {label}
-      </div>
-
-      <div className="font-semibold break-all">
-        {value}
-      </div>
-
-    </div>
-
-  );
-
 }
