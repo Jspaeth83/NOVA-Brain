@@ -3,10 +3,9 @@ import type { NavigationView } from "../types/navigation";
 /*
  * Rail de navigation.
  *
- * Le Briefing a ete retire : il est desormais fondu dans le
- * Centre de decision, avec lequel il faisait doublon. Le compteur
- * de documents a ete retire du bas : il repetait l'information de
- * la barre de commandes.
+ * Le Briefing a ete retire : il est fondu dans le Centre de
+ * decision. Le compteur de documents a ete retire du bas : il
+ * repetait l'information de la barre de commandes.
  */
 
 const ITEMS: Array<{
@@ -15,6 +14,7 @@ const ITEMS: Array<{
   sigil: string;
 }> = [
   { key: "dashboard", label: "Centre", sigil: "◉" },
+  { key: "orders", label: "Commandes", sigil: "▤" },
   { key: "actions", label: "Actions", sigil: "▶" },
   { key: "watch", label: "Veille", sigil: "◍" },
   { key: "sectors", label: "Marches", sigil: "⬡" },

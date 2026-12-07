@@ -153,10 +153,6 @@ body {
   animation: nova-pulse 4s ease-in-out infinite;
 }
 
-/*
- * Le mot-marque au centre du noyau, a la place du compteur.
- */
-
 .nova-core-mark {
   position: relative;
   display: flex;
@@ -249,7 +245,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  margin-bottom: 26px;
+  margin-bottom: 22px;
 }
 
 .nova-mark {
@@ -270,7 +266,7 @@ body {
 .nova-rail-items {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   width: 100%;
   overflow-y: auto;
   scrollbar-width: none;
@@ -284,9 +280,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   width: 100%;
-  padding: 10px 0;
+  padding: 8px 0;
   border: 0;
   background: transparent;
   color: var(--nova-mist);
@@ -318,13 +314,13 @@ body {
 }
 
 .nova-sigil {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
 }
 
 .nova-rail-label {
-  font-size: 8.5px;
-  letter-spacing: 0.14em;
+  font-size: 8px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -423,9 +419,14 @@ body {
     color 200ms ease;
 }
 
-.nova-ghost:hover {
+.nova-ghost:hover:not(:disabled) {
   border-color: var(--nova-cyan);
   color: var(--nova-cyan);
+}
+
+.nova-ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .nova-panel {
@@ -588,6 +589,182 @@ body {
   text-transform: uppercase;
   color: var(--nova-cyan);
   white-space: nowrap;
+}
+
+/* --------------------------------------------------
+ * Commandes
+ */
+
+.nova-orders {
+  max-width: 1050px;
+}
+
+.nova-orders-tabs {
+  display: inline-flex;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 22px;
+}
+
+.nova-orders-section {
+  margin-bottom: 28px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--nova-line);
+}
+
+.nova-orders-section h2 {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+  margin: 0 0 12px;
+}
+
+.nova-field-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.nova-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nova-field-label {
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+}
+
+.nova-field-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(4, 7, 13, 0.6);
+  color: var(--nova-ice);
+  font-family: var(--nova-sans);
+  font-size: 12.5px;
+}
+
+.nova-field-input:focus {
+  outline: none;
+  border-color: var(--nova-cyan);
+}
+
+.nova-order-search {
+  margin-bottom: 14px;
+}
+
+.nova-catalogue {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.nova-catalogue-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 14px;
+  text-align: left;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(11, 20, 36, 0.5);
+  color: var(--nova-ice);
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease;
+}
+
+.nova-catalogue-item:hover {
+  border-color: var(--nova-cyan);
+  background: rgba(56, 224, 255, 0.07);
+}
+
+.nova-catalogue-name {
+  font-size: 12.5px;
+  color: var(--nova-white);
+}
+
+.nova-catalogue-meta {
+  font-family: var(--nova-mono);
+  font-size: 10px;
+  color: var(--nova-mist);
+}
+
+.nova-order-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.nova-order-line {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 2fr) minmax(110px, 1fr) 70px 90px auto 28px;
+  align-items: center;
+  gap: 8px;
+}
+
+.nova-order-qty {
+  text-align: right;
+}
+
+.nova-order-price {
+  text-align: right;
+}
+
+.nova-order-total {
+  font-family: var(--nova-mono);
+  font-size: 11px;
+  color: var(--nova-cyan);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.nova-order-remove {
+  border: 0;
+  background: transparent;
+  color: var(--nova-mist);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.nova-order-remove:hover {
+  color: var(--nova-rose);
+}
+
+.nova-order-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: baseline;
+  margin: 16px 0 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--nova-line);
+  font-family: var(--nova-mono);
+  font-size: 12px;
+  color: var(--nova-mist);
+}
+
+.nova-order-ttc {
+  color: var(--nova-white);
+  font-size: 14px;
 }
 
 /* --------------------------------------------------
