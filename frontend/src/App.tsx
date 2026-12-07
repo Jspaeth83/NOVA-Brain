@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-
 import type { NavigationView } from "./types/navigation";
 import type { WorkspaceStatus } from "./types/workspace";
+
+import { useEffect, useState } from "react";
 
 import { getWorkspace } from "./services/workspaceService";
 
@@ -16,6 +16,7 @@ import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
 import SectorsView from "./views/SectorsView";
 import KnowledgeView from "./views/KnowledgeView";
+import OrdersView from "./views/OrdersView";
 import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
 import SuppliersView from "./views/SuppliersView";
@@ -75,6 +76,8 @@ function App() {
           {view === "dashboard" && (
             <DashboardView onRefresh={reloadViews} />
           )}
+
+          {view === "orders" && <OrdersView />}
 
           {view === "actions" && <ActionsView />}
 
