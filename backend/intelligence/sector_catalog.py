@@ -5,20 +5,24 @@ NEUTRE : aucune marque du portefeuille de l'utilisateur n'apparait
 ici. Ce sont des medias professionnels publics, classes par rayon
 de distribution.
 
-REGLE DE TRI :
+REGLE DES FILTRES, ET C'EST LA REGLE CENTRALE :
 
-  TOUTE source porte un filtre de rubrique, y compris les plus
-  specialisees. Un media viticole publie aussi des sujets
-  agricoles larges (cereales, oleagineux, fongicides) : sans
-  filtre, ces articles tombaient dans le rayon liquides. Un
-  article n'appartient donc a un rayon que si son texte touche
-  le vocabulaire de ce rayon.
+  un filtre ne contient QUE du vocabulaire exclusif a son rayon.
 
-  Un article qu'aucun filtre ne reconnait n'est range nulle part
-  en mode "ce qui me concerne". Il n'existe pas de fourre-tout.
+  Les mots transverses sont INTERDITS : produit, rayon, marque,
+  marche, distribution, prix, gms, grande distribution, magasin,
+  agricole. Ils apparaissent dans presque tous les articles de la
+  presse professionnelle, quel que soit le sujet. Les admettre
+  faisait remonter des articles sur le colza ou les cereales dans
+  le rayon liquides.
 
-ETAT DES SOURCES : "verifie" quand un outil de lecture de flux a
-confirme le fonctionnement, "a_tester" sinon.
+  Consequence assumee : un article qu'aucun filtre ne reconnait
+  n'appartient a aucun rayon. Il est ecarte, jamais range dans
+  un fourre-tout.
+
+LANGUES : chaque source declare sa langue. Une source non
+francophone est marquee traduisible, et l'interface propose la
+traduction a la demande (Ollama, en local).
 """
 
 import re
@@ -46,16 +50,16 @@ class SectorCatalog:
             ),
             "sources": [
                 {
-                    "name": "LSA Conso",
+                    "name": "LSA Epicerie",
                     "url": LSA_URL,
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "epicerie|conserve|conservees|pate|pates|"
-                        "riz|huile|huiles|condiment|sauce|"
-                        "biscuit|chocolat|cafe|the|ceréale|ceréales|"
-                        "farine|sucre|petit-dejeuner|epicerie|"
-                        "rayon|marque|mdp|produit|gms|grande distribution"
+                        "epicerie|conserves?|pates?|riz|huiles?|"
+                        "condiments?|sauces?|biscuits?|chocolat|"
+                        "cafe|farine|sucre|confiture|miel|"
+                        "aperitif|snack|petit-dejeuner|"
+                        "cereales|boulangerie|patisserie"
                     ),
                 },
                 {
@@ -64,9 +68,9 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "epicerie|frais|rayon|produit|"
-                        "marque|lancement|referencement|"
-                        "gms|grande distribution|magasin"
+                        "epicerie|conserves?|pates?|riz|"
+                        "huiles?|biscuits?|chocolat|cafe|"
+                        "farine|sucre|aperitif"
                     ),
                 },
                 {
@@ -75,9 +79,10 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "epicerie|alimentaire|consommation|"
-                        "prix|marche|filiere|produit|rayon|"
-                        "distribution|gms|magasin"
+                        "epicerie|conserve|pates|riz|huile|"
+                        "biscuit|chocolat|cafe|farine|sucre|"
+                        "cereales|ble|orge|mais|"
+                        "viande|fromage|legume|fruit"
                     ),
                 },
                 {
@@ -89,10 +94,10 @@ class SectorCatalog:
                     "lang": "en",
                     "status": "verifie",
                     "filter": (
-                        "snack|grocery|ingredient|retail|"
-                        "launch|brand|packaging|food|"
-                        "shelf|supermarket|product|"
-                        "convenience|flavour|sugar|reformulation"
+                        "snack|ingredient|reformulation|"
+                        "sugar|flavour|flavor|bakery|"
+                        "confectionery|dairy|plant-based|"
+                        "packaging|shelf-life|recipe"
                     ),
                 },
                 {
@@ -104,9 +109,9 @@ class SectorCatalog:
                     "lang": "en",
                     "status": "verifie",
                     "filter": (
-                        "retail|grocery|snack|brand|"
-                        "launch|category|sales|ingredient|"
-                        "consumer|product|packaging"
+                        "snack|cereal|beverage|confectionery|"
+                        "bakery|ingredient|flavor|flavour|"
+                        "dairy|frozen|sauce|seasoning"
                     ),
                 },
             ],
@@ -125,13 +130,14 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "vin|vins|liquide|boisson|boissons|"
-                        "spiritueux|biere|bieres|champagne|"
-                        "cremant|caviste|alcool|brasserie|"
-                        "cognac|whisky|rhum|gin|cocktail|"
-                        "canette|energisante|soft|sans alcool|"
-                        "bouteille|millésime|millesime|cepage|"
-                        "viticole|vigneron|sommelier|caviste"
+                        "vins?|viticole|vigneron|caviste|"
+                        "boissons?|spiritueux|bieres?|brasserie|"
+                        "champagne|cremant|cremants|"
+                        "cognac|whisky|whiskeys?|rhum|gins?|"
+                        "vodka|tequila|cocktails?|"
+                        "bouteilles?|millesimes?|"
+                        "cepages?|sommelier|oenolog|alcools?|"
+                        "energisantes?|sans alcool"
                     ),
                 },
                 {
@@ -140,11 +146,13 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "vin|vins|vigne|viticole|vigneron|"
-                        "cepage|vendange|millésime|millesime|"
-                        "oenolog|chai|cave|caviste|bouteille|"
-                        "agricole|raisin|alcool|distillation|"
-                        "domaine|appellation|negociant"
+                        "vins?|vignes?|viticole|vigneron|"
+                        "viticulteur|cepages?|vendanges?|"
+                        "millesimes?|oenolog|"
+                        "chais?|caves?|caviste|raisin|"
+                        "appellation|domaines?|negociant|"
+                        "degustation|sommelier|bouteilles?|"
+                        "distillation|alcool"
                     ),
                 },
                 {
@@ -156,10 +164,10 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "vin|boisson|biere|spiritueux|"
-                        "rayon|marque|lancement|prix|"
-                        "gms|grande distribution|promotion|"
-                        "bouteille|cave|alcool"
+                        "vins?|boissons?|bieres?|spiritueux|"
+                        "champagne|cremant|caviste|"
+                        "bouteilles?|alcool|brasserie|"
+                        "cocktails?|sans alcool|energisante"
                     ),
                 },
                 {
@@ -171,11 +179,12 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "vigne|vin|viticole|viticulteur|"
-                        "vigneron|cepage|vendange|millésime|"
-                        "millesime|oenolog|chai|cave|"
-                        "raisin|appellation|domaine|bouteille|"
-                        "degustation|sommelier|negociant"
+                        "vignes?|vins?|viticole|viticulteur|"
+                        "vignerons?|cepages?|vendanges?|"
+                        "millesimes?|oenolog|"
+                        "chais?|caves?|raisin|appellation|"
+                        "domaines?|bouteilles?|degustation|"
+                        "sommelier|negociant|vinicole"
                     ),
                 },
                 {
@@ -187,11 +196,11 @@ class SectorCatalog:
                     "lang": "en",
                     "status": "verifie",
                     "filter": (
-                        "wine|spirit|beer|drink|"
-                        "whisky|whiskey|gin|rum|vodka|"
-                        "champagne|brewery|distiller|"
-                        "retail|brand|launch|market|"
-                        "bottle|vintage|cocktail"
+                        "wines?|spirits?|beers?|whisk|"
+                        "gins?|rums?|vodkas?|champagne|"
+                        "brewer|distiller|"
+                        "bottles?|vintage|cocktails?|"
+                        "prosecco|tequila|liqueur|sommelier"
                     ),
                 },
                 {
@@ -203,10 +212,10 @@ class SectorCatalog:
                     "lang": "en",
                     "status": "verifie",
                     "filter": (
-                        "spirit|whisky|whiskey|gin|rum|"
-                        "vodka|tequila|brandy|cognac|"
-                        "liqueur|distiller|bottle|brand|"
-                        "market|launch|cocktail|bar"
+                        "spirits?|whisk|gins?|rums?|"
+                        "vodkas?|tequilas?|brandy|"
+                        "cognac|liqueurs?|distiller|"
+                        "bottles?|cocktails?|bartender"
                     ),
                 },
                 {
@@ -218,10 +227,12 @@ class SectorCatalog:
                     "lang": "es",
                     "status": "verifie",
                     "filter": (
-                        "vino|vinos|bodega|uva|"
-                        "cosecha|denominacion|destilado|"
-                        "cerveza|licor|espirituoso|"
-                        "champan|cava|botella|vendimia"
+                        "vinos?|bodegas?|uvas?|cosecha|"
+                        "denominacion|destilados?|cervezas?|"
+                        "licores?|espirituosos?|champan|"
+                        "cava|botellas?|vendimia|"
+                        "enolog|viticultor|sumiller|"
+                        "wine|winery"
                     ),
                 },
             ],
@@ -240,21 +251,23 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "frais|cremerie|charcuterie|traiteur|"
-                        "fromage|laitier|viande|volaille|"
-                        "legume|fruit|surgel|bio|poisson|"
-                        "yaourt|beurre|boucherie|poissonnerie"
+                        "frais|cremerie|charcuterie|"
+                        "traiteur|fromages?|laitiers?|"
+                        "viandes?|volailles?|legumes?|"
+                        "fruits?|surgeles?|poissons?|"
+                        "yaourts?|beurre|boucherie|poissonnerie|"
+                        "charcutier"
                     ),
                 },
                 {
-                    "name": "Lineaires",
+                    "name": "Lineaires Frais",
                     "url": "https://www.lineaires.com/rss/feed/",
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "frais|cremerie|charcuterie|"
-                        "fromage|laitier|viande|"
-                        "legume|fruit|surgel|rayon"
+                        "cremerie|charcuterie|traiteur|"
+                        "fromages?|laitiers?|viandes?|"
+                        "legumes?|fruits?|surgeles?|frais"
                     ),
                 },
                 {
@@ -266,9 +279,10 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "frais|laitier|viande|fromage|"
-                        "legume|fruit|surgel|agroalimentaire|"
-                        "usine|production|qualite"
+                        "laitiers?|viandes?|fromages?|"
+                        "cremerie|charcuterie|traiteur|"
+                        "surgeles?|poissons?|legumes?|"
+                        "fruits?|volailles?"
                     ),
                 },
                 {
@@ -277,13 +291,14 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "laitier|viande|fromage|"
-                        "legume|fruit|surgel|traiteur|"
-                        "cremerie|charcuterie|produit frais"
+                        "laitiers?|viandes?|fromages?|"
+                        "legumes?|fruits?|surgeles?|traiteur|"
+                        "cremerie|charcuterie|volailles?|"
+                        "poissons?|yaourts?"
                     ),
                 },
                 {
-                    "name": "FoodNavigator Europe",
+                    "name": "FoodNavigator Frais",
                     "url": (
                         "https://www.foodnavigator.com"
                         "/arc/outboundfeeds/rss/"
@@ -293,7 +308,8 @@ class SectorCatalog:
                     "filter": (
                         "dairy|meat|cheese|fresh|"
                         "chilled|produce|frozen|seafood|"
-                        "bakery|plant-based|ingredient|retail"
+                        "bakery|plant-based|yogurt|"
+                        "poultry|vegetables?|fruits?"
                     ),
                 },
             ],
@@ -312,10 +328,12 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "bazar|non-alimentaire|maison|discount|"
-                        "bricolage|jardin|textile|destockage|"
-                        "equipement|droguerie|sport|loisir|"
-                        "meuble|cuisine|jardin|outillage"
+                        "bazar|non-alimentaire|maison|"
+                        "discount|bricolage|jardin|textile|"
+                        "destockage|equipement|droguerie|"
+                        "meubles?|cuisine|outillage|"
+                        "literie|menage|sport|loisirs?|"
+                        "electromenager|decoration"
                     ),
                 },
                 {
@@ -327,9 +345,8 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "a_tester",
                     "filter": (
-                        "negoce|distributeur|magasin|"
-                        "bricolage|materiaux|outillage|"
-                        "point de vente|reseau"
+                        "negoce|bricolage|materiaux|"
+                        "outillage|quincaillerie"
                     ),
                 },
             ],
@@ -347,10 +364,11 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "commerce|magasin|entreprise|"
-                        "economie|emploi|distribution|"
-                        "marche|prix|ouverture|fermeture|"
-                        "producteur|agriculteur|filiere"
+                        "commerce|commerces|magasin|"
+                        "entreprise|economie|emploi|"
+                        "ouverture|fermeture|producteur|"
+                        "agriculteur|filiere|circuit court|"
+                        "cooperative|artisan"
                     ),
                 },
                 {
@@ -362,10 +380,11 @@ class SectorCatalog:
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
-                        "commerce|distribution|agroalimentaire|"
-                        "entreprise|economie|marche|"
+                        "commerce|commerces|agroalimentaire|"
+                        "entreprise|economie|"
                         "croissance|rachat|investissement|"
-                        "magasin|reseau|franchise"
+                        "magasin|franchise|"
+                        "producteur|artisan"
                     ),
                 },
             ],
@@ -438,11 +457,6 @@ class SectorCatalog:
         keys: List[str],
     ) -> Dict[str, str]:
 
-        """
-        Filtres de rubrique des rayons demandes. Une source peut
-        servir plusieurs rayons : chacun garde sa propre expression.
-        """
-
         filters: Dict[str, str] = {}
 
         for key in keys or []:
@@ -463,9 +477,7 @@ class SectorCatalog:
 
                 continue
 
-            filters[key] = "|".join(
-                expressions
-            )
+            filters[key] = "|".join(expressions)
 
         return filters
 
@@ -479,12 +491,8 @@ class SectorCatalog:
         """
         Rayons auxquels un article appartient.
 
-        TOUTE source est filtree, meme la plus specialisee : un
-        media viticole publie aussi des sujets sur les cereales.
-
         Un article qu'aucun filtre ne reconnait n'appartient a
-        aucun rayon : il est ecarte, jamais range dans un
-        fourre-tout.
+        aucun rayon : il est ecarte.
         """
 
         text = (
@@ -499,25 +507,17 @@ class SectorCatalog:
 
             return list(declared)
 
-        matched = [
+        return [
             key
             for key, expression in filters.items()
             if cls._matches_filter(text, expression)
         ]
-
-        return matched
 
     @classmethod
     def sources_for(
         cls,
         keys: List[str],
     ) -> List[Dict[str, Any]]:
-
-        """
-        Sources des rayons demandes, sans doublon d'URL. Une meme
-        source peut servir plusieurs rayons : elle n'est lue qu'une
-        fois, mais chaque rayon garde son propre filtre.
-        """
 
         grouped: Dict[str, Dict[str, Any]] = {}
 
@@ -560,12 +560,8 @@ class SectorCatalog:
             {
                 "key": key,
                 "label": sector["label"],
-                "description": (
-                    sector["description"]
-                ),
-                "source_count": len(
-                    sector["sources"]
-                ),
+                "description": sector["description"],
+                "source_count": len(sector["sources"]),
                 "sources": [
                     {
                         "name": source["name"],
@@ -576,12 +572,8 @@ class SectorCatalog:
                             source.get("filter")
                         ),
                     }
-                    for source in sector[
-                        "sources"
-                    ]
+                    for source in sector["sources"]
                 ],
             }
-            for key, sector in (
-                cls.SECTORS.items()
-            )
+            for key, sector in cls.SECTORS.items()
         ]
