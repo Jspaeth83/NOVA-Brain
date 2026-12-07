@@ -1,87 +1,186 @@
+"""
+Routes /suppliers : liste des fournisseurs et ouverture de leurs
+dossiers.
+
+Chaque fournisseur porte le chemin REEL de son dossier dans
+l'espace de travail. L'interface s'en sert pour l'ouvrir dans
+l'explorateur, par Tauri.
+
+Aucun chemin n'est construit a la volee : il est verifie, ou il
+n'est pas rendu.
+"""
+
 from fastapi import APIRouter
 
-from backend.core.memory.sales_ledger import (
-    SalesLedger,
+from backend.core.memory.memory_cache import (
+    MemoryCache,
 )
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
+from backend.core.storage.workspace import (
+    Workspace,
+)
+from backend.intelligence.opportunity_detector import (
+    OpportunityDetector,
 )
 
 router = APIRouter()
 
-VAULT_PATH = "vault"
+
+def _folder_index():
+
+    """
+    Dossiers presents sous "documents", par nom normalise. Sert a
+    retrouver le dossier d'un fournisseur sans le deviner : on ne
+    rend un chemin que s'il existe.
+    """
+
+    import unicodedata
+
+    def plain(value: str) -> str:
+
+        raw = str(value or "").strip().lower()
+
+        decomposed = unicodedata.normalize(
+            "NFKD", raw
+        )
+
+        return "".join(
+            character
+            for character in decomposed
+            if not unicodedata.combining(character)
+        )
+
+    documents = Workspace.current().documents()
+
+    index = {}
+
+    if not documents.exists():
+
+        return index
+
+    for folder in sorted(
+        documents.rglob("*")
+    ):
+
+        if not folder.is_dir():
+
+            continue
+
+        index.setdefault(
+            plain(folder.name),
+            str(folder),
+        )
+
+    return index
 
 
 @router.get("/suppliers")
 def get_suppliers():
 
-    memory = (
-        UniversalMemoryBuilderV3(
-            VAULT_PATH
-        ).build()
-    )
+    memory = MemoryCache.memory()
 
-    ledger = SalesLedger()
+    builder = MemoryCache.last_builder()
 
-    ledger.add_many(
+    detection = OpportunityDetector().detect(
         getattr(memory, "sales", [])
     )
 
-    revenue = (
-        ledger.revenue_by_supplier()
+    totals = {
+        row["supplier"]: row
+        for row in detection.get(
+            "supplier_dependency",
+            [],
+        )
+    }
+
+    by_supplier = getattr(
+        memory, "sales", []
     )
 
-    commission = (
-        ledger.commission_by_supplier()
-    )
+    index = _folder_index()
 
-    total = ledger.total_revenue()
+    import unicodedata
 
-    suppliers = []
+    def plain(value: str) -> str:
 
-    for supplier in memory.suppliers:
+        raw = str(value or "").strip().lower()
 
-        name = supplier.get("name", "")
-
-        supplier_revenue = revenue.get(
-            name,
-            0.0,
+        decomposed = unicodedata.normalize(
+            "NFKD", raw
         )
 
-        suppliers.append(
+        return "".join(
+            character
+            for character in decomposed
+            if not unicodedata.combining(character)
+        )
+
+    names = sorted(
+        {
+            item.get("name", "")
+            for item in memory.suppliers
+            if item.get("name")
+        }
+    )
+
+    result = []
+
+    for name in names:
+
+        revenue = sum(
+            sale.revenue
+            for sale in by_supplier
+            if sale.supplier == name
+        )
+
+        commission = sum(
+            sale.commission
+            for sale in by_supplier
+            if sale.supplier == name
+        )
+
+        clients = {
+            sale.client
+            for sale in by_supplier
+            if sale.supplier == name
+            and sale.client
+        }
+
+        products = len(
+            [
+                item
+                for item in memory.products
+                if (item.get("supplier") or "")
+                == name
+            ]
+        )
+
+        total = memory.total_revenue or 0.0
+
+        result.append(
             {
                 "name": name,
-                "revenue": supplier_revenue,
-                "commission": (
-                    commission.get(name, 0.0)
+                "revenue": round(revenue, 2),
+                "commission": round(
+                    commission, 2
                 ),
                 "share": (
                     round(
-                        supplier_revenue
-                        / total
-                        * 100,
-                        2,
+                        revenue / total * 100, 2
                     )
                     if total > 0
                     else 0.0
                 ),
-                "documents": 0,
-                "products": sum(
-                    1
-                    for product in (
-                        memory.products
-                    )
-                    if product.get("supplier")
-                    == name
+                "clients": len(clients),
+                "products": products,
+                "folder": index.get(
+                    plain(name), ""
                 ),
-                "offers": 0,
-                "contacts": 0,
             }
         )
 
-    suppliers.sort(
+    result.sort(
         key=lambda item: item["revenue"],
         reverse=True,
     )
 
-    return suppliers
+    return result
