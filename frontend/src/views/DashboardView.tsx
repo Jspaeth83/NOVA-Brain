@@ -2,24 +2,50 @@ import { useEffect, useState } from "react";
 
 import { getActionPlan } from "../services/actionsService";
 import { getBriefing } from "../services/briefingService";
+import { getKnowledgeSummary } from "../services/knowledgeService";
 
 import type { ActionPlan, ActionItem } from "../types/actions";
 import type { Briefing } from "../types/briefing";
+import type { KnowledgeSummary } from "../types/knowledge";
 
 /*
  * Centre de decision.
  *
- * FUSION avec le Briefing : les deux vues repondaient a la meme
- * question — que dois-je faire aujourd'hui. Le briefing donne la
- * phrase parlable (champ "spoken"), le plan donne les gestes. Une
- * seule vue porte desormais les deux, dans cet ordre : on lit,
- * puis on agit.
+ * TROIS CHOSES, DANS CET ORDRE :
  *
- * AUCUNE REDONDANCE : le CA, le nombre de fournisseurs et celui
- * des documents ne figurent pas ici. Ils appartiennent a Savoir et
- * a la barre de commandes. Le Centre ne dit que ce qui est
- * actionnable.
+ *   1. ce que NOVA a compris — fournisseurs, clients, produits,
+ *      lignes de vente, commissions, chiffre d'affaires ;
+ *   2. la phrase parlable du briefing ;
+ *   3. les gestes a faire, avec leur source quand elle existe.
+ *
+ * FUSION avec le Briefing : les deux vues repondaient a la meme
+ * question. FUSION avec le Savoir : ses compteurs eclairent
+ * l'action au lieu de vivre dans une vue a part — on voit sur
+ * quoi repose le conseil qu'on lit juste apres.
+ *
+ * AUCUNE REDONDANCE : le nombre de documents reste dans la barre
+ * de commandes, ou il vaut pour toutes les vues. Le Centre dit
+ * ce qu'on sait, puis ce qu'on fait.
+ *
+ * CHAQUE APPEL EST INDEPENDANT : si le briefing manque, les
+ * actions restent ; si le savoir manque, le reste reste. Un
+ * backend muet donne un message au bout de huit secondes, jamais
+ * un ecran de chargement eternel.
  */
+
+const TIMEOUT = 8000;
+
+function withDeadline<T>(work: Promise<T>): Promise<T> {
+  return Promise.race([
+    work,
+    new Promise<T>((_, reject) => {
+      window.setTimeout(
+        () => reject(new Error("Delai depasse.")),
+        TIMEOUT,
+      );
+    }),
+  ]);
+}
 
 function DashboardView({
   onRefresh,
@@ -31,6 +57,9 @@ function DashboardView({
   const [briefing, setBriefing] =
     useState<Briefing | null>(null);
 
+  const [knowledge, setKnowledge] =
+    useState<KnowledgeSummary | null>(null);
+
   const [error, setError] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -40,29 +69,45 @@ function DashboardView({
   useEffect(() => {
     let active = true;
 
-    Promise.all([getActionPlan(), getBriefing()])
-      .then(([planValue, briefingValue]) => {
-        if (!active) {
-          return;
-        }
-
-        setPlan(planValue);
-        setBriefing(briefingValue);
-        setError("");
-      })
-      .catch((cause) => {
+    /*
+     * Les trois appels partent ensemble et echouent separement :
+     * un seul suffit a peupler sa part de l'ecran.
+     */
+    withDeadline(getActionPlan())
+      .then((value) => {
         if (active) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Centre indisponible.",
-          );
+          setPlan(value);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setError("Centre indisponible.");
         }
       })
       .finally(() => {
         if (active) {
           setLoading(false);
         }
+      });
+
+    withDeadline(getBriefing())
+      .then((value) => {
+        if (active) {
+          setBriefing(value);
+        }
+      })
+      .catch(() => {
+        /* Le brief est un confort : son absence ne casse rien. */
+      });
+
+    withDeadline(getKnowledgeSummary())
+      .then((value) => {
+        if (active) {
+          setKnowledge(value);
+        }
+      })
+      .catch(() => {
+        /* Les compteurs sont un eclairage, pas un prealable. */
       });
 
     return () => {
@@ -107,7 +152,7 @@ function DashboardView({
     );
   }
 
-  if (error || !plan) {
+  if (error && !knowledge) {
     return (
       <div className="nova-empty">
         {error || "Centre indisponible."}
@@ -115,18 +160,60 @@ function DashboardView({
     );
   }
 
-  const week = plan.week?.actions || [];
+  const week = plan?.week?.actions || [];
 
-  const fromVeille = (plan.all_actions || []).filter(
+  const fromVeille = (plan?.all_actions || []).filter(
     (action) => action.origin === "veille",
   ).length;
 
-  const arbitrated = plan.arbitrated || [];
+  const arbitrated = plan?.arbitrated || [];
 
-  const failed = plan.sources_failed || [];
+  const failed = plan?.sources_failed || [];
 
   return (
     <div className="nova-center">
+      {knowledge && (
+        <section className="nova-know">
+          <h2 className="nova-know-title">
+            Ce que NOVA sait
+          </h2>
+
+          <div className="nova-know-grid">
+            <KnowCard
+              label="Fournisseurs"
+              value={knowledge.suppliers}
+            />
+
+            <KnowCard
+              label="Clients"
+              value={knowledge.clients}
+            />
+
+            <KnowCard
+              label="Produits"
+              value={knowledge.products}
+            />
+
+            <KnowCard
+              label="Lignes de vente"
+              value={knowledge.sales}
+            />
+
+            <KnowCard
+              label="Commissions"
+              value={knowledge.commission}
+              money
+            />
+
+            <KnowCard
+              label="CA identifie"
+              value={knowledge.revenue}
+              money
+            />
+          </div>
+        </section>
+      )}
+
       {briefing?.spoken && (
         <section className="nova-verdict">
           <p className="nova-verdict-text">
@@ -166,7 +253,7 @@ function DashboardView({
       {week.length > 0 && (
         <section className="nova-watch-group">
           <h2>
-            {plan.week?.label || "Cette semaine"}
+            {plan?.week?.label || "Cette semaine"}
             {" · "}
             {week.length} action
             {week.length > 1 ? "s" : ""}
@@ -219,6 +306,36 @@ function DashboardView({
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+function KnowCard({
+  label,
+  value,
+  money,
+}: {
+  label: string;
+  value: number;
+  money?: boolean;
+}) {
+  const shown = money
+    ? value.toLocaleString("fr-FR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    : value.toLocaleString("fr-FR");
+
+  return (
+    <div className="nova-know-card">
+      <span className="nova-know-label">
+        {label}
+      </span>
+
+      <span className="nova-know-value">
+        {shown}
+        {money && <span className="nova-know-unit"> EUR</span>}
+      </span>
     </div>
   );
 }

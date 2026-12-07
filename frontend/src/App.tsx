@@ -15,11 +15,20 @@ import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
 import SectorsView from "./views/SectorsView";
-import KnowledgeView from "./views/KnowledgeView";
 import OrdersView from "./views/OrdersView";
-import OffersView from "./views/OffersView";
 import ImportView from "./views/ImportView";
 import SuppliersView from "./views/SuppliersView";
+
+/*
+ * Coquille de l'application.
+ *
+ * DEUX VUES ONT DISPARU, ET C'EST VOLONTAIRE :
+ *
+ *   - Offres, qui reprenait les tarifs du catalogue ;
+ *   - Savoir, dont les compteurs sont desormais dans le Centre,
+ *     au-dessus des actions : savoir ce qu'on a eclaire ce
+ *     qu'on fait.
+ */
 
 function App() {
   const [view, setView] =
@@ -86,10 +95,6 @@ function App() {
           {view === "sectors" && <SectorsView />}
 
           {view === "analysis" && <AnalysisView />}
-
-          {view === "knowledge" && <KnowledgeView />}
-
-          {view === "offers" && <OffersView />}
 
           {view === "imports" && (
             <ImportView onImported={reloadViews} />

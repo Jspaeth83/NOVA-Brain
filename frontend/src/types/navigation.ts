@@ -6,7 +6,6 @@ export type NavigationView =
   | "sectors"
   | "analysis"
   | "suppliers"
-  | "offers"
   | "knowledge"
   | "imports"
   | "accounts";
