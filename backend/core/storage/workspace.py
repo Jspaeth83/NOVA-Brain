@@ -1,11 +1,12 @@
 """
 Point d'entree unique du stockage NOVA.
 
-Tout module qui lit ou ecrit un fichier passe par ici. Un seul
-endroit a changer le jour ou l'emplacement evolue.
+Tout module qui lit ou ecrit un fichier passe par ici.
 
-Au premier appel, l'espace de travail est cree et l'ancien dossier
-"vault" est migre s'il contient encore des documents.
+La migration est retentee a chaque demarrage tant qu'un temoin
+n'a pas ete pose. Elle ne peut donc plus recopier les documents
+d'un ancien dossier "vault" a chaque lancement, ce qui rendait
+un dossier de donnees vide impossible a obtenir.
 """
 
 from pathlib import Path
@@ -71,9 +72,7 @@ class Workspace:
                 )
             }
 
-        Workspace._migration_report = (
-            report
-        )
+        Workspace._migration_report = report
 
     def migration_report(self) -> dict:
 
@@ -111,15 +110,57 @@ class Workspace:
 
         return self.paths.config_file(name)
 
+    def count_documents(self) -> int:
+
+        """
+        Nombre de documents metier reellement presents. Sert a
+        l'interface : elle doit dire ce que NOVA voit, pas ce
+        qu'elle suppose.
+        """
+
+        root = self.documents()
+
+        if not root.exists():
+
+            return 0
+
+        supported = (
+            ".xlsx",
+            ".xlsm",
+            ".xls",
+            ".csv",
+            ".pdf",
+            ".docx",
+            ".pptx",
+            ".txt",
+        )
+
+        total = 0
+
+        for path in root.rglob("*"):
+
+            if not path.is_file():
+
+                continue
+
+            if path.suffix.lower() in supported:
+
+                total += 1
+
+        return total
+
     def describe(self) -> dict:
 
         return {
             **self.paths.describe(),
             "migration": (
-                self.migration_report().get(
-                    "message",
-                    "",
-                )
+                self.migration_report().get("message", "")
+            ),
+            "migration_done": (
+                VaultMigration().already_done()
+            ),
+            "documents_count": (
+                self.count_documents()
             ),
         }
 
@@ -127,11 +168,7 @@ class Workspace:
     # --------------------------------------------------
     # Configurations applicatives
 
-    def read_config(
-        self,
-        name: str,
-        default=None,
-    ):
+    def read_config(self, name: str, default=None):
 
         import json
 
@@ -144,20 +181,14 @@ class Workspace:
         try:
 
             return json.loads(
-                path.read_text(
-                    encoding="utf-8"
-                )
+                path.read_text(encoding="utf-8")
             )
 
         except Exception:
 
             return default
 
-    def write_config(
-        self,
-        name: str,
-        content,
-    ) -> bool:
+    def write_config(self, name: str, content) -> bool:
 
         import json
 
