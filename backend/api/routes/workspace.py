@@ -1,26 +1,18 @@
 """
 Routes /workspace : l'espace de travail et l'import de fichiers.
 
-L'utilisateur ne voit jamais de chemin de dossier dans l'interface.
-
-    GET  /workspace              ou en est le stockage, et la migration
-    GET  /workspace/documents    ce que le moteur voit REELLEMENT
-    POST /workspace/import       depose un fichier par son chemin
-    POST /workspace/upload       depose un fichier par son contenu
+    GET  /workspace              ou en est le stockage
+    GET  /workspace/documents    ce que le moteur voit reellement
+    POST /workspace/import       fichier par son chemin (bureau)
+    POST /workspace/upload       fichier par son contenu (navigateur)
     POST /workspace/clear        vide les documents importes
     GET  /workspace/migration    compte rendu de la migration
 
-DEUX CHEMINS D'IMPORT, selon l'environnement :
-
-  - /workspace/import et /import/scan recoivent un CHEMIN. C'est
-    ce que fournit la boite de dialogue de l'application de
-    bureau.
-  - /workspace/upload recoit le CONTENU du fichier (multipart).
-    C'est le seul moyen depuis un navigateur, qui ne transmet
-    jamais de chemin.
-
-/workspace/clear n'efface pas la configuration (domaines,
-veille) : il ne retire que les documents.
+NOTE SUR L'UPLOAD : le navigateur ne transmet jamais de chemin,
+uniquement le contenu du fichier. La route recoit donc un corps
+multipart. Elle lit le fichier par morceaux et l'ecrit dans
+l'espace de travail, sans dependance supplementaire cote
+frontend.
 """
 
 import shutil
@@ -114,12 +106,6 @@ def get_documents():
 @router.post("/workspace/upload")
 async def post_upload(file: UploadFile = File(...)):
 
-    """
-    Recoit un fichier envoye par le navigateur et le range dans
-    l'espace de travail. Le nom d'origine est conserve, sans son
-    chemin (le navigateur n'en fournit aucun).
-    """
-
     workspace = Workspace.current()
 
     name = (file.filename or "document").replace(
@@ -142,9 +128,9 @@ async def post_upload(file: UploadFile = File(...)):
                 "Type non pris en charge : "
                 f"{extension or 'inconnu'}"
             ),
-            "documents_count": 0,
             "supplier": "",
             "folder": "",
+            "documents_count": 0,
             "documents": [],
         }
 
@@ -170,9 +156,9 @@ async def post_upload(file: UploadFile = File(...)):
                 "Ecriture impossible : "
                 f"{type(error).__name__}"
             ),
-            "documents_count": 0,
             "supplier": "",
             "folder": "",
+            "documents_count": 0,
             "documents": [],
         }
 
