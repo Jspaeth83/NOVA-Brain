@@ -5,18 +5,27 @@ L'utilisateur ne voit jamais de chemin de dossier dans l'interface.
 
     GET  /workspace              ou en est le stockage, et la migration
     GET  /workspace/documents    ce que le moteur voit REELLEMENT
-    POST /workspace/import       depose un fichier choisi
+    POST /workspace/import       depose un fichier par son chemin
+    POST /workspace/upload       depose un fichier par son contenu
     POST /workspace/clear        vide les documents importes
     GET  /workspace/migration    compte rendu de la migration
 
-/workspace/clear n'efface pas la configuration (domaines, veille) :
-il ne retire que les documents, pour permettre un essai a zero sans
-supprimer son dossier de donnees entier.
+DEUX CHEMINS D'IMPORT, selon l'environnement :
+
+  - /workspace/import et /import/scan recoivent un CHEMIN. C'est
+    ce que fournit la boite de dialogue de l'application de
+    bureau.
+  - /workspace/upload recoit le CONTENU du fichier (multipart).
+    C'est le seul moyen depuis un navigateur, qui ne transmet
+    jamais de chemin.
+
+/workspace/clear n'efface pas la configuration (domaines,
+veille) : il ne retire que les documents.
 """
 
 import shutil
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, UploadFile
 from pydantic import BaseModel
 
 from backend.core.storage.file_intake import (
@@ -102,13 +111,90 @@ def get_documents():
     }
 
 
-@router.post("/workspace/clear")
-def post_clear():
+@router.post("/workspace/upload")
+async def post_upload(file: UploadFile = File(...)):
 
     """
-    Retire les documents importes, sans toucher a la
-    configuration. Le dossier reapparait vide pour le moteur.
+    Recoit un fichier envoye par le navigateur et le range dans
+    l'espace de travail. Le nom d'origine est conserve, sans son
+    chemin (le navigateur n'en fournit aucun).
     """
+
+    workspace = Workspace.current()
+
+    name = (file.filename or "document").replace(
+        "\\", "/"
+    ).split("/")[-1]
+
+    extension = ""
+
+    if "." in name:
+
+        extension = "." + name.rsplit(
+            ".", 1
+        )[-1].lower()
+
+    if extension not in SUPPORTED:
+
+        return {
+            "success": False,
+            "message": (
+                "Type non pris en charge : "
+                f"{extension or 'inconnu'}"
+            ),
+            "documents_count": 0,
+            "supplier": "",
+            "folder": "",
+            "documents": [],
+        }
+
+    destination = workspace.imports()
+
+    destination.mkdir(parents=True, exist_ok=True)
+
+    target = destination / name
+
+    try:
+
+        with target.open("wb") as output:
+
+            shutil.copyfileobj(
+                file.file, output
+            )
+
+    except Exception as error:
+
+        return {
+            "success": False,
+            "message": (
+                "Ecriture impossible : "
+                f"{type(error).__name__}"
+            ),
+            "documents_count": 0,
+            "supplier": "",
+            "folder": "",
+            "documents": [],
+        }
+
+    return {
+        "success": True,
+        "message": f"{name} integre a NOVA.",
+        "supplier": "",
+        "folder": str(destination),
+        "documents_count": 1,
+        "documents": [
+            {
+                "name": name,
+                "path": str(target),
+                "extension": extension,
+                "size": target.stat().st_size,
+            }
+        ],
+    }
+
+
+@router.post("/workspace/clear")
+def post_clear():
 
     workspace = Workspace.current()
 

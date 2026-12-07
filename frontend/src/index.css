@@ -511,6 +511,57 @@ body {
 }
 
 /* --------------------------------------------------
+ * Import
+ */
+
+.nova-import {
+  max-width: 900px;
+}
+
+.nova-import-box {
+  padding: 22px 24px;
+  border: 1px solid var(--nova-line);
+  border-radius: 3px;
+  background: rgba(11, 20, 36, 0.5);
+}
+
+.nova-import-path {
+  display: block;
+  font-family: var(--nova-mono);
+  font-size: 11px;
+  color: var(--nova-mist);
+  padding: 11px 14px;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(4, 7, 13, 0.6);
+  margin-bottom: 18px;
+  word-break: break-all;
+}
+
+.nova-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nova-import-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 20px;
+  padding: 20px 22px;
+  border-left: 2px solid var(--nova-green);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(70, 224, 160, 0.08),
+      transparent 70%
+    );
+  font-size: 12.5px;
+  color: var(--nova-ice);
+}
+
+/* --------------------------------------------------
  * Mode de veille
  */
 
