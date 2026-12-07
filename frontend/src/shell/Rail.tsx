@@ -4,8 +4,13 @@ import type { NavigationView } from "../types/navigation";
  * Rail de navigation.
  *
  * Le Briefing a ete retire : il est fondu dans le Centre de
- * decision. Le compteur de documents a ete retire du bas : il
- * repetait l'information de la barre de commandes.
+ * decision. Les Offres ont ete retirees : elles reprenaient les
+ * tarifs du catalogue, et deux endroits qui affichent un prix
+ * finissent par se contredire. Le Savoir a ete retire : ses
+ * compteurs sont desormais dans le Centre, ou ils eclairent
+ * l'action au lieu de vivre a part.
+ *
+ * Le rail ne garde que ce qui ouvre un geste distinct.
  */
 
 const ITEMS: Array<{
@@ -20,8 +25,6 @@ const ITEMS: Array<{
   { key: "sectors", label: "Marches", sigil: "⬡" },
   { key: "analysis", label: "Analyse", sigil: "◫" },
   { key: "suppliers", label: "Fournisseurs", sigil: "⬢" },
-  { key: "offers", label: "Offres", sigil: "◆" },
-  { key: "knowledge", label: "Savoir", sigil: "◇" },
   { key: "imports", label: "Import", sigil: "⊕" },
   { key: "accounts", label: "Comptes", sigil: "⊞" },
 ];
