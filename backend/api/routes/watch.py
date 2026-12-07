@@ -7,6 +7,10 @@ Routes /watch : veille informative et sectorielle.
     GET  /watch/mode         filtre ou tout afficher
     POST /watch/mode         change le mode de lecture
     GET  /watch/config       la configuration active
+
+Reponse de POST /watch/sectors et POST /watch/mode : elle
+renvoie ce qui a ete ecrit SUR LE DISQUE, relu apres coup. Si
+l'ecriture echoue, success vaut false et error le dit.
 """
 
 from typing import List
@@ -61,9 +65,7 @@ def get_watch(show_all: Optional[bool] = None):
         for item in memory.clients
     ]
 
-    watch = MarketWatch()
-
-    result = watch.collect(
+    result = MarketWatch().collect(
         suppliers=suppliers,
         houses=houses,
         clients=clients,
@@ -90,10 +92,8 @@ def get_sectors():
         "show_all": watch.config.get(
             "show_all", False
         ),
-        "note": (
-            "Choisissez vos rayons : NOVA lit les "
-            "sources de veille correspondantes, "
-            "francaises et anglophones."
+        "persisted": watch.persisted().get(
+            "sectors", []
         ),
     }
 
@@ -103,9 +103,7 @@ def post_sectors(payload: SectorSelection):
 
     watch = MarketWatch()
 
-    saved = watch.set_sectors(
-        payload.sectors
-    )
+    saved = watch.set_sectors(payload.sectors)
 
     ignored = [
         key
@@ -113,18 +111,28 @@ def post_sectors(payload: SectorSelection):
         if SectorCatalog.get(key) is None
     ]
 
+    persisted = watch.persisted()
+
     return {
         "success": saved,
-        "selected": watch.config.get(
+        "selected": persisted.get(
             "sectors", []
         ),
         "ignored": ignored,
         "source_count": len(
             watch.active_sources()
         ),
+        "config_path": str(
+            watch.workspace.config_file(
+                watch.CONFIG_NAME
+            )
+        ),
+        "error": watch.last_error,
         "message": (
-            f"{len(watch.config.get('sectors', []))} "
+            f"{len(persisted.get('sectors', []))} "
             "rayon(s) enregistre(s)."
+            if saved
+            else "Enregistrement impossible."
         ),
     }
 
@@ -136,6 +144,9 @@ def get_mode():
 
     return {
         "show_all": watch.config.get(
+            "show_all", False
+        ),
+        "persisted": watch.persisted().get(
             "show_all", False
         ),
         "modes": [
@@ -169,11 +180,14 @@ def post_mode(payload: ModeSelection):
         payload.show_all
     )
 
+    persisted = watch.persisted()
+
     return {
         "success": saved,
-        "show_all": watch.config.get(
+        "show_all": persisted.get(
             "show_all", False
         ),
+        "error": watch.last_error,
         "message": (
             "Mode : tout ce qui parait."
             if payload.show_all
@@ -195,8 +209,26 @@ def get_watch_config():
         "config_path": str(path),
         "exists": path.exists(),
         "active": watch.config,
+        "persisted": watch.persisted(),
         "active_sources": [
             entry.get("name", "")
             for entry in watch.active_sources()
         ],
+        "keywords_are_neutral": all(
+            word in MarketWatch.NEUTRAL_KEYWORDS
+            or word in (
+                "lancement",
+                "nouveaute",
+                "referencement",
+                "promotion",
+                "hausse",
+                "recul",
+                "tendance",
+                "prix",
+                "rupture",
+            )
+            for word in watch.config.get(
+                "keywords", []
+            )
+        ),
     }

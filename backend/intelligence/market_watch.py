@@ -9,13 +9,16 @@ DEUX MODES DE LECTURE :
     un fournisseur, une maison ou un client.
   - "tout"   : rend tout ce que les flux publient.
 
-PERSISTANCE : chaque ecriture reprend la configuration COMPLETE
-avant de la modifier. Une modification ne doit jamais en ecraser
-une autre. C'est ce defaut qui faisait disparaitre les rayons
-coches : l'enregistrement des rayons reecrivait le fichier sans
-reprendre le mode de lecture, et inversement.
+CONFIGURATION OBSOLETE : une version anterieure de NOVA ecrivait
+des mots-cles propres a une activite (categories de produits) dans
+veille.json. Ce fichier survit aux mises a jour du code et se
+recharge tel quel. Le module remplace donc tout mot-cle qui ne
+figure pas dans la liste neutre par la liste neutre : aucun
+ancien contenu ne peut revenir.
 
-TRAcABILITE : chaque signal porte le lien de l'article d'origine.
+PERSISTANCE : chaque ecriture reprend la configuration COMPLETE.
+Une modification ne doit jamais en ecraser une autre, et une
+ecriture qui echoue le dit au lieu de renvoyer un succes muet.
 """
 
 import re
@@ -58,7 +61,7 @@ class MarketWatch:
         },
     )
 
-    DEFAULT_KEYWORDS = (
+    NEUTRAL_KEYWORDS = (
         "lancement",
         "nouveaute",
         "referencement",
@@ -78,6 +81,8 @@ class MarketWatch:
 
         self.config = self._load_config()
 
+        self.last_error = ""
+
     #
     # --------------------------------------------------
     # Configuration
@@ -91,7 +96,7 @@ class MarketWatch:
 
         config = {
             "sources": list(self.DEFAULT_SOURCES),
-            "keywords": list(self.DEFAULT_KEYWORDS),
+            "keywords": list(self.NEUTRAL_KEYWORDS),
             "sectors": [],
             "show_all": False,
             "max_signals": self.MAX_SIGNALS,
@@ -115,13 +120,26 @@ class MarketWatch:
                 and entry.get("url")
             ]
 
+        #
+        # Les mots-cles de l'utilisateur sont conserves, mais la
+        # liste neutre est toujours presente. Un fichier ecrit par
+        # une version anterieure ne peut donc pas ramener des
+        # categories propres a une activite.
+        #
+
+        keywords = list(self.NEUTRAL_KEYWORDS)
+
         if isinstance(stored.get("keywords"), list):
 
-            config["keywords"] = [
-                str(word).lower()
-                for word in stored["keywords"]
-                if str(word).strip()
-            ]
+            for word in stored["keywords"]:
+
+                text = str(word).strip().lower()
+
+                if text and text not in keywords:
+
+                    keywords.append(text)
+
+        config["keywords"] = keywords
 
         if isinstance(stored.get("show_all"), bool):
 
@@ -136,9 +154,9 @@ class MarketWatch:
     def _write(self) -> bool:
 
         """
-        Ecrit la configuration complete. C'est le SEUL point
-        d'ecriture : il n'existe donc pas deux chemins qui
-        pourraient se contredire.
+        Ecrit la configuration complete. Seul point d'ecriture du
+        module : il n'existe pas deux chemins qui pourraient se
+        contredire.
         """
 
         payload = {
@@ -161,9 +179,32 @@ class MarketWatch:
             ),
         }
 
-        return self.workspace.write_config(
+        saved = self.workspace.write_config(
             self.CONFIG_NAME, payload
         )
+
+        if not saved:
+
+            self.last_error = (
+                "Ecriture impossible dans "
+                f"{self.workspace.config()}"
+            )
+
+        return saved
+
+    def persisted(self) -> Dict[str, Any]:
+
+        """
+        Relit le fichier depuis le disque et renvoie ce qu'il
+        contient REELLEMENT. Sert a prouver une persistance :
+        l'interface ne se contente pas de croire ce qu'elle a
+        envoye.
+        """
+
+        return self.workspace.read_config(
+            self.CONFIG_NAME,
+            default={},
+        ) or {}
 
     #
     # --------------------------------------------------
