@@ -6,12 +6,17 @@
 #
 # Resultat : src-tauri/binaries/nova-server-x86_64-pc-windows-msvc.exe
 # et son dossier de dependances, prets pour la compilation Tauri.
+#
+# CHEMIN DE SORTIE : PyInstaller ecrit dans <racine>/dist, pas dans
+# le dossier du fichier .spec. Une version precedente cherchait dans
+# backend/dist et concluait a un echec alors que le backend etait
+# bien fabrique.
 
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 $binaries = Join-Path $root "frontend/src-tauri/binaries"
-$dist = Join-Path $root "backend/dist/nova-server"
+$dist = Join-Path $root "dist/nova-server"
 
 Write-Host "NOVA - fabrication du backend executable"
 Write-Host "Racine : $root"
@@ -36,6 +41,7 @@ Pop-Location
 
 if (-not (Test-Path $dist)) {
     Write-Host "Echec : $dist introuvable."
+    Write-Host "Verifiez la sortie de PyInstaller ci-dessus."
     exit 1
 }
 
@@ -71,6 +77,19 @@ if (Test-Path $sourceInternal) {
     Copy-Item $sourceInternal $targetInternal -Recurse -Force
 }
 
+#
+# Le dossier dist est desormais inutile : Tauri utilise la copie
+# faite dans binaries.
+#
 Write-Host ""
 Write-Host "Backend pret : $targetExe"
+
+if (Test-Path $targetInternal) {
+    Write-Host "Dependances : $targetInternal"
+} else {
+    Write-Host "ATTENTION : dossier _internal absent."
+    Write-Host "L'executable ne demarrera pas sans lui."
+}
+
+Write-Host ""
 Write-Host "Etape suivante : npm run tauri build"

@@ -21,8 +21,13 @@ node_modules/
 dist/
 dist-ssr/
 
+# PyInstaller : artefacts de fabrication
+build/
+*.spec.bak
+
 # Tauri / Rust
 frontend/src-tauri/target/
+frontend/src-tauri/binaries/
 
 # Editeurs et OS
 .vscode/
