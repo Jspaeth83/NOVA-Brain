@@ -153,25 +153,30 @@ body {
   animation: nova-pulse 4s ease-in-out infinite;
 }
 
-.nova-core-metrics {
+/*
+ * Le mot-marque au centre du noyau, a la place du compteur.
+ */
+
+.nova-core-mark {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 62%;
+  margin-top: 58%;
+  gap: 2px;
 }
 
-.nova-core-value {
-  font-family: var(--nova-mono);
-  font-size: 26px;
-  font-weight: 300;
-  letter-spacing: -0.03em;
+.nova-core-mark-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
   color: var(--nova-white);
+  text-shadow: 0 0 18px rgba(56, 224, 255, 0.5);
 }
 
-.nova-core-unit {
-  font-size: 10px;
-  letter-spacing: 0.28em;
+.nova-core-mark-sub {
+  font-size: 8.5px;
+  letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--nova-mist);
 }
@@ -281,7 +286,7 @@ body {
   align-items: center;
   gap: 4px;
   width: 100%;
-  padding: 9px 0;
+  padding: 10px 0;
   border: 0;
   background: transparent;
   color: var(--nova-mist);
@@ -321,31 +326,6 @@ body {
   font-size: 8.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-
-.nova-rail-foot {
-  margin-top: auto;
-  padding-top: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border-top: 1px solid var(--nova-line);
-  width: 60%;
-}
-
-.nova-rail-count {
-  font-family: var(--nova-mono);
-  font-size: 17px;
-  font-weight: 300;
-  color: var(--nova-white);
-}
-
-.nova-rail-count-label {
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--nova-mist);
 }
 
 /* --------------------------------------------------
@@ -508,6 +488,106 @@ body {
   line-height: 1.7;
   color: var(--nova-ice);
   max-width: 70ch;
+}
+
+/* --------------------------------------------------
+ * Centre de decision
+ */
+
+.nova-center {
+  max-width: 980px;
+}
+
+.nova-verdict {
+  padding: 26px 28px;
+  margin-bottom: 30px;
+  border-left: 2px solid var(--nova-cyan);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(56, 224, 255, 0.08),
+      transparent 75%
+    );
+}
+
+.nova-verdict-text {
+  margin: 0 0 18px;
+  font-size: 17px;
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--nova-white);
+  max-width: 62ch;
+}
+
+.nova-verdict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* --------------------------------------------------
+ * Fournisseurs
+ */
+
+.nova-suppliers {
+  max-width: 950px;
+}
+
+.nova-supplier-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nova-supplier-row {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  padding: 14px 18px;
+  text-align: left;
+  border: 1px solid var(--nova-line);
+  border-radius: 3px;
+  background: rgba(11, 20, 36, 0.5);
+  color: var(--nova-ice);
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease;
+}
+
+.nova-supplier-row:hover:not(:disabled) {
+  border-color: rgba(56, 224, 255, 0.45);
+  background: rgba(56, 224, 255, 0.05);
+}
+
+.nova-supplier-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.nova-supplier-name {
+  font-size: 14px;
+  color: var(--nova-white);
+}
+
+.nova-supplier-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-family: var(--nova-mono);
+  font-size: 10.5px;
+  color: var(--nova-mist);
+}
+
+.nova-supplier-open {
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nova-cyan);
+  white-space: nowrap;
 }
 
 /* --------------------------------------------------
@@ -864,10 +944,6 @@ body {
   color: var(--nova-mist);
   max-width: 78ch;
 }
-
-/*
- * La traduction s'affiche SOUS l'original, jamais a sa place.
- */
 
 .nova-signal-translated {
   position: relative;

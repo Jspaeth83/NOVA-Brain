@@ -1,5 +1,6 @@
-import type { SupplierRecord } from "../types/supplierRecord";
 import { apiGet } from "./apiClient";
+
+import type { SupplierRecord } from "../types/supplierRecord";
 
 export async function getSuppliers(): Promise<
   SupplierRecord[]

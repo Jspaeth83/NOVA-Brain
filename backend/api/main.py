@@ -62,6 +62,10 @@ from backend.api.routes.translate import (
     router as translate_router,
 )
 
+from backend.api.routes.knowledge import (
+    router as knowledge_router,
+)
+
 from backend.core.memory.business_memory import (
     BusinessMemory,
 )
@@ -72,7 +76,7 @@ from backend.core.brain.decision_engine import (
 
 app = FastAPI(
     title="NOVA Brain",
-    version="2.24.0",
+    version="2.26.0",
     description=(
         "Directeur commercial IA : "
         "documents -> connaissances -> "
@@ -115,6 +119,7 @@ app.include_router(briefing_router)
 app.include_router(accounts_router)
 app.include_router(workspace_router)
 app.include_router(translate_router)
+app.include_router(knowledge_router)
 
 memory = BusinessMemory()
 
@@ -127,7 +132,7 @@ def root():
     return {
         "application": "NOVA Brain",
         "status": "online",
-        "version": "2.24.0",
+        "version": "2.26.0",
     }
 
 
@@ -140,12 +145,8 @@ def health_check():
 @app.get("/memory")
 def memory_summary():
 
-    from backend.core.memory.universal_memory_builder_v3 import (
-        UniversalMemoryBuilderV3,
+    from backend.core.memory.memory_cache import (
+        MemoryCache,
     )
 
-    return (
-        UniversalMemoryBuilderV3()
-        .build()
-        .get_summary()
-    )
+    return MemoryCache.memory().get_summary()

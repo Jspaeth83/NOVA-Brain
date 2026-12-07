@@ -10,7 +10,6 @@ import Rail from "./shell/Rail";
 import CommandBar from "./shell/CommandBar";
 
 import DashboardView from "./views/DashboardView";
-import BriefingView from "./views/BriefingView";
 import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
@@ -73,8 +72,6 @@ function App() {
         />
 
         <div className="nova-panel" key={reloadKey}>
-          {view === "briefing" && <BriefingView />}
-
           {view === "dashboard" && (
             <DashboardView onRefresh={reloadViews} />
           )}
@@ -101,11 +98,7 @@ function App() {
         </div>
       </main>
 
-      <Rail
-        view={view}
-        onSelect={setView}
-        documentCount={documentCount}
-      />
+      <Rail view={view} onSelect={setView} />
     </div>
   );
 }

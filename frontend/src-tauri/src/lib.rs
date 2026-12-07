@@ -4,6 +4,15 @@ pub fn run() {
         .plugin(
             tauri_plugin_dialog::init()
         )
+        //
+        // Ouverture d'un dossier ou d'un fichier dans
+        // l'explorateur du systeme. C'est le seul moyen d'y
+        // parvenir depuis l'application : un onglet de navigateur
+        // en est incapable, le bac a sable le lui interdit.
+        //
+        .plugin(
+            tauri_plugin_opener::init()
+        )
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)

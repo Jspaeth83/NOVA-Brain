@@ -1,15 +1,17 @@
 """
-Routes /watch : veille informative et sectorielle.
+Routes /watch : veille informative, sectorielle et chiffres.
 
     GET  /watch              les signaux du moment
-    GET  /watch/sectors      le catalogue des rayons disponibles
-    POST /watch/sectors      enregistre les rayons de l'utilisateur
+    GET  /watch/market       les chiffres des instituts
+    GET  /watch/sectors      le catalogue des rayons
+    POST /watch/sectors      enregistre les rayons
     GET  /watch/mode         filtre ou tout afficher
     POST /watch/mode         change le mode de lecture
     GET  /watch/config       la configuration active
 
-La memoire vient du cache partage : les fournisseurs, maisons et
-clients ne sont plus relus depuis les documents a chaque appel.
+Les chiffres viennent de publications publiques (FranceAgriMer,
+INSEE, ministere) qui agregent les panels d'instituts et citent
+leur source : Circana, NielsenIQ, Worldpanel.
 """
 
 from typing import List
@@ -20,6 +22,9 @@ from pydantic import BaseModel
 
 from backend.core.memory.memory_cache import (
     MemoryCache,
+)
+from backend.intelligence.market_data import (
+    MarketData,
 )
 from backend.intelligence.market_watch import (
     MarketWatch,
@@ -88,7 +93,51 @@ def get_watch(show_all: Optional[bool] = None):
         context["clients"]
     )
 
+    #
+    # Les chiffres officiels sont extraits des signaux : un article
+    # qui cite un institut porte un chiffre du marche.
+    #
+
+    market = MarketData()
+
+    readings: List[dict] = []
+
+    for signal in result.get("signals", []):
+
+        found = market.reading(
+            signal.get("source", ""),
+            signal.get("title", ""),
+            f"{signal.get('summary', '')} "
+            f"{signal.get('title', '')}",
+            signal.get("link", ""),
+            signal.get("date", ""),
+        )
+
+        readings.extend(found)
+
+    result["market_readings"] = readings
+
+    result["market_sources"] = (
+        MarketData.PUBLICATIONS
+    )
+
+    result["market_note"] = market.note()
+
     return result
+
+
+@router.get("/watch/market")
+def get_market():
+
+    market = MarketData()
+
+    return {
+        "publications": market.publications(),
+        "institutes": list(
+            MarketData.INSTITUTES
+        ),
+        "note": market.note(),
+    }
 
 
 @router.get("/watch/sectors")
@@ -182,17 +231,13 @@ def post_mode(payload: ModeSelection):
 
     watch = MarketWatch()
 
-    saved = watch.set_show_all(
-        payload.show_all
-    )
+    saved = watch.set_show_all(payload.show_all)
 
     persisted = watch.persisted()
 
     return {
         "success": saved,
-        "show_all": persisted.get(
-            "show_all", False
-        ),
+        "show_all": persisted.get("show_all", False),
         "error": watch.last_error,
         "message": (
             "Mode : tout ce qui parait."

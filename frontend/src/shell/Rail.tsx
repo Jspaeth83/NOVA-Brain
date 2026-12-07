@@ -1,12 +1,20 @@
 import type { NavigationView } from "../types/navigation";
 
+/*
+ * Rail de navigation.
+ *
+ * Le Briefing a ete retire : il est desormais fondu dans le
+ * Centre de decision, avec lequel il faisait doublon. Le compteur
+ * de documents a ete retire du bas : il repetait l'information de
+ * la barre de commandes.
+ */
+
 const ITEMS: Array<{
   key: NavigationView;
   label: string;
   sigil: string;
 }> = [
   { key: "dashboard", label: "Centre", sigil: "◉" },
-  { key: "briefing", label: "Briefing", sigil: "◈" },
   { key: "actions", label: "Actions", sigil: "▶" },
   { key: "watch", label: "Veille", sigil: "◍" },
   { key: "sectors", label: "Marches", sigil: "⬡" },
@@ -21,11 +29,9 @@ const ITEMS: Array<{
 function Rail({
   view,
   onSelect,
-  documentCount,
 }: {
   view: NavigationView;
   onSelect: (next: NavigationView) => void;
-  documentCount: number;
 }) {
   return (
     <nav className="nova-rail">
@@ -55,18 +61,6 @@ function Rail({
             </span>
           </button>
         ))}
-      </div>
-
-      <div className="nova-rail-foot">
-        <span className="nova-rail-count">
-          {documentCount}
-        </span>
-
-        <span className="nova-rail-count-label">
-          {documentCount > 1
-            ? "documents"
-            : "document"}
-        </span>
       </div>
     </nav>
   );
