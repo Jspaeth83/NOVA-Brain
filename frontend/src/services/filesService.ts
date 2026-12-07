@@ -1,24 +1,26 @@
 /*
- * Ouverture d'un dossier ou d'un fichier dans l'explorateur.
+ * Ouverture d'un document ou d'un dossier de NOVA.
  *
- * TROIS NIVEAUX, du plus riche au plus modeste :
+ * DEUX CHEMINS, ET LE CHOIX EST DELIBERE :
  *
- *   1. Tauri : l'explorateur Windows s'ouvre sur le dossier
- *      demande, avec l'element selectionne. C'est le seul moyen
- *      d'y parvenir ; un onglet de navigateur en est incapable,
- *      c'est le bac a sable qui l'impose.
- *   2. Le presse-papiers : le chemin est copie, l'utilisateur le
- *      colle dans sa barre d'adresse.
- *   3. L'affichage seul : l'interface montre le chemin, sans
- *      promettre une action qu'elle ne peut pas tenir.
+ *   1. le BACKEND, qui tourne sur la machine et sait lancer
+ *      Excel, Word ou l'explorateur sur un fichier precis. C'est
+ *      le seul moyen d'OUVRIR reellement un document.
+ *   2. Tauri, quand il est la, pour reveler un dossier dans
+ *      l'explorateur avec l'element selectionne.
  *
- * Aucun de ces niveaux ne ment : si Tauri n'est pas la, NOVA ne
- * fait pas semblant d'ouvrir une fenetre.
+ * Le backend est essaye en premier : c'est lui qui tient la
+ * promesse "j'ouvre le document". Tauri prend le relais pour le
+ * geste different qui consiste a montrer un dossier.
+ *
+ * Dans un simple onglet de navigateur, sans backend joignable,
+ * le chemin est copie et NOVA le dit : il ne fait pas semblant
+ * d'ouvrir une fenetre.
  */
 
 export type OpenResult = {
-  opened: boolean;
-  method: "tauri" | "clipboard" | "none";
+  success: boolean;
+  method: "file" | "folder" | "tauri" | "clipboard" | "none";
   path: string;
   message: string;
 };
@@ -30,16 +32,50 @@ export function tauriAvailable(): boolean {
   );
 }
 
+async function viaBackend(
+  path: string,
+  reveal: boolean,
+): Promise<OpenResult | null> {
+  try {
+    const { apiPost } = await import("./apiClient");
+
+    const result = await apiPost<{
+      success: boolean;
+      method: string;
+      path?: string;
+      message: string;
+    }>("/open", { path, reveal });
+
+    return {
+      success: result.success,
+      method: result.success
+        ? (result.method as OpenResult["method"])
+        : "none",
+      path: result.path || path,
+      message: result.message,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function openPath(
   path: string,
+  reveal = false,
 ): Promise<OpenResult> {
   if (!path) {
     return {
-      opened: false,
+      success: false,
       method: "none",
       path: "",
       message: "Aucun chemin connu pour cet element.",
     };
+  }
+
+  const backend = await viaBackend(path, reveal);
+
+  if (backend && backend.success) {
+    return backend;
   }
 
   if (tauriAvailable()) {
@@ -51,29 +87,29 @@ export async function openPath(
       await shell.revealItemInDir(path);
 
       return {
-        opened: true,
+        success: true,
         method: "tauri",
         path,
         message: "Ouvert dans l'explorateur.",
       };
     } catch (cause) {
-      return {
-        opened: false,
-        method: "none",
-        path,
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "Ouverture impossible.",
-      };
+      /*
+       * On poursuit vers le presse-papiers : mieux vaut un
+       * chemin copie qu'un echec muet.
+       */
+      void cause;
     }
+  }
+
+  if (backend && backend.message) {
+    return backend;
   }
 
   try {
     await navigator.clipboard.writeText(path);
 
     return {
-      opened: false,
+      success: false,
       method: "clipboard",
       path,
       message:
@@ -82,7 +118,7 @@ export async function openPath(
     };
   } catch {
     return {
-      opened: false,
+      success: false,
       method: "none",
       path,
       message: path,

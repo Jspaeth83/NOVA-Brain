@@ -46,6 +46,10 @@ from backend.api.routes.offers import (
     router as offers_router,
 )
 
+from backend.api.routes.open import (
+    router as open_router,
+)
+
 from backend.api.routes.orders import (
     router as orders_router,
 )
@@ -80,7 +84,7 @@ from backend.core.memory.business_memory import (
 
 app = FastAPI(
     title="NOVA Brain",
-    version="2.27.0",
+    version="2.28.0",
     description=(
         "Directeur commercial IA : documents -> "
         "connaissances -> relations metier -> "
@@ -119,6 +123,7 @@ for router in (
     import_router,
     knowledge_router,
     offers_router,
+    open_router,
     orders_router,
     sales_router,
     suppliers_router,
@@ -140,7 +145,7 @@ def root():
     return {
         "application": "NOVA Brain",
         "status": "online",
-        "version": "2.27.0",
+        "version": "2.28.0",
     }
 
 

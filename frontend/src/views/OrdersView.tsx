@@ -3,11 +3,12 @@ import { useEffect, useState } from "react";
 import {
   createOrder,
   exportOrder,
-  getCompany,
   getOrders,
   getTemplate,
   makeProforma,
 } from "../services/ordersService";
+
+import { openPath } from "../services/filesService";
 
 import type {
   CompanyDetails,
@@ -19,6 +20,11 @@ import CompanyForm from "./CompanyForm";
 import OrderBuilder from "./OrderBuilder";
 
 type Mode = "liste" | "creation" | "coordonnees";
+
+type Produced = {
+  path: string;
+  message: string;
+};
 
 /*
  * Commandes et factures pro forma.
@@ -34,8 +40,11 @@ type Mode = "liste" | "creation" | "coordonnees";
  *   - les FICHIERS produits vont dans Documents\NOVA\Commandes,
  *     visibles, imprimables, transmissibles.
  *
- * L'ouverture des fichiers passe par Tauri quand il est la ;
- * sinon le chemin est copie, et NOVA le dit.
+ * OUVRIR LE DOCUMENT : des qu'un fichier est produit, NOVA propose
+ * de l'ouvrir. L'ouverture passe par le backend, qui lance
+ * l'application par defaut — Excel, Word, ce qui est installe.
+ * Le chemin reste affiche sous le bouton : il n'y a jamais rien a
+ * chercher a la main.
  */
 
 export default function OrdersView() {
@@ -49,6 +58,9 @@ export default function OrdersView() {
   const [error, setError] = useState("");
 
   const [note, setNote] = useState("");
+
+  const [produced, setProduced] =
+    useState<Produced | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -73,6 +85,12 @@ export default function OrdersView() {
   useEffect(() => {
     reload();
   }, []);
+
+  async function open(path: string) {
+    const result = await openPath(path);
+
+    setNote(result.message);
+  }
 
   async function create(payload: {
     supplier: string;
@@ -116,11 +134,14 @@ export default function OrdersView() {
     try {
       const result = await exportOrder(order.number);
 
-      setNote(
-        result.success
-          ? `${result.message} ${result.path}`
-          : result.message,
-      );
+      setNote(result.message);
+
+      if (result.success && result.path) {
+        setProduced({
+          path: result.path,
+          message: result.message,
+        });
+      }
     } catch {
       setNote("Enregistrement impossible.");
     }
@@ -130,11 +151,14 @@ export default function OrdersView() {
     try {
       const result = await getTemplate(kind);
 
-      setNote(
-        result.success
-          ? `${result.message} ${result.path}`
-          : result.message,
-      );
+      setNote(result.message);
+
+      if (result.success && result.path) {
+        setProduced({
+          path: result.path,
+          message: result.message,
+        });
+      }
     } catch {
       setNote("Production impossible.");
     }
@@ -192,6 +216,37 @@ export default function OrdersView() {
       </div>
 
       {note && <div className="nova-status">{note}</div>}
+
+      {produced && (
+        <div className="nova-open-bar">
+          <span className="nova-open-path">
+            {produced.path}
+          </span>
+
+          <div className="nova-import-actions">
+            <button
+              className="nova-primary"
+              onClick={() => open(produced.path)}
+            >
+              Ouvrir le document
+            </button>
+
+            <button
+              className="nova-ghost"
+              onClick={() => open(produced.path)}
+            >
+              Ouvrir le dossier
+            </button>
+
+            <button
+              className="nova-ghost"
+              onClick={() => setProduced(null)}
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
 
       {mode === "coordonnees" && company && (
         <CompanyForm
