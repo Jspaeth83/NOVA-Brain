@@ -1,22 +1,11 @@
-import { apiPost, API_URL } from "./apiClient";
+import { API_URL, apiPost } from "./apiClient";
 
 export interface ImportDocument {
   name: string;
-  path: string;
-  extension: string;
+  relative?: string;
+  path?: string;
+  extension?: string;
   size: number;
-}
-
-export interface ImportMemory {
-  clients: number;
-  suppliers: number;
-  products: number;
-  contracts: number;
-  orders: number;
-  invoices: number;
-  opportunities: number;
-  revenue: number;
-  commission: number;
 }
 
 export interface ImportResult {
@@ -24,14 +13,14 @@ export interface ImportResult {
   supplier: string;
   folder: string;
   documents_count: number;
+  skipped_count?: number;
   documents: ImportDocument[];
-  memory?: ImportMemory;
   message?: string;
 }
 
 /*
- * Import d'un dossier, par son chemin. Disponible dans
- * l'application de bureau, ou le systeme fournit un chemin.
+ * Import par chemin. Disponible dans l'application de bureau, ou
+ * le systeme fournit un chemin reel.
  */
 
 export async function scanFolder(
@@ -43,11 +32,8 @@ export async function scanFolder(
 }
 
 /*
- * Import d'un fichier choisi dans le navigateur.
- *
- * Le navigateur ne donne pas de chemin : il donne le contenu.
- * Le fichier est donc envoye au backend en multipart, qui le
- * range lui-meme dans son espace de travail.
+ * Import d'un fichier choisi dans le navigateur : un seul
+ * document, envoye au backend qui le range lui-meme.
  */
 
 export async function importFile(
@@ -57,6 +43,42 @@ export async function importFile(
 
   body.append("file", file, file.name);
 
+  return send(body);
+}
+
+/*
+ * Import d'un DOSSIER COMPLET depuis le navigateur.
+ *
+ * Le navigateur ne donne pas de chemin, mais il donne, pour
+ * chaque fichier, son chemin relatif dans le dossier choisi — a
+ * condition d'utiliser webkitdirectory. C'est ce qui permet de
+ * reconstituer l'arborescence cote backend.
+ *
+ * Le nom du dossier choisi devient le nom du fournisseur. Les
+ * sous-dossiers (Tarifs, Factures, Clients...) sont conserves :
+ * NOVA s'en sert pour reconnaitre la nature de chaque document.
+ */
+
+export async function importFolder(
+  files: File[],
+  folderName: string,
+): Promise<ImportResult> {
+  const body = new FormData();
+
+  files.forEach((file) => {
+    const relative =
+      (file as File & { webkitRelativePath?: string })
+        .webkitRelativePath || file.name;
+
+    body.append("files", file, relative);
+  });
+
+  body.append("subfolder", folderName);
+
+  return send(body);
+}
+
+async function send(body: FormData) {
   const response = await fetch(
     `${API_URL}/workspace/upload`,
     {

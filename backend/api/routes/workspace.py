@@ -1,23 +1,25 @@
 """
-Routes /workspace : l'espace de travail et l'import de fichiers.
+Import d'un dossier fournisseur complet.
 
-    GET  /workspace              ou en est le stockage
-    GET  /workspace/documents    ce que le moteur voit reellement
-    POST /workspace/import       fichier par son chemin (bureau)
-    POST /workspace/upload       fichier par son contenu (navigateur)
-    POST /workspace/clear        vide les documents importes
-    GET  /workspace/migration    compte rendu de la migration
+Le navigateur ne transmet jamais de chemin : il transmet le
+CONTENU des fichiers, avec leur chemin relatif quand on lui passe
+l'attribut webkitdirectory. Le dossier choisi est donc envoye
+entier, sous-dossiers compris, et le backend reconstitue
+l'arborescence.
 
-NOTE SUR L'UPLOAD : le navigateur ne transmet jamais de chemin,
-uniquement le contenu du fichier. La route recoit donc un corps
-multipart. Elle lit le fichier par morceaux et l'ecrit dans
-l'espace de travail, sans dependance supplementaire cote
-frontend.
+C'est essentiel : NOVA deduit le fournisseur et la nature d'un
+document de son emplacement ("Tarifs/", "Factures/", "Clients/").
+Un import a plat perdrait cette information.
 """
 
 import shutil
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import (
+    APIRouter,
+    File,
+    Form,
+    UploadFile,
+)
 from pydantic import BaseModel
 
 from backend.core.storage.file_intake import (
@@ -39,6 +41,45 @@ SUPPORTED = (
     ".pptx",
     ".txt",
 )
+
+
+def _safe_relative(name: str) -> str:
+
+    """
+    Chemin relatif d'un fichier envoye : on retire le nom du
+dossier racine et on neutralise toute remontee.
+    """
+
+    clean = str(name or "").replace("\\", "/")
+
+    parts = [
+        part
+        for part in clean.split("/")
+        if part and part not in (".", "..")
+    ]
+
+    if not parts:
+
+        return "document"
+
+    return "/".join(parts)
+
+
+def _strip_root(relative: str) -> str:
+
+    """
+    Retire le premier segment quand il correspond au dossier
+    racine choisi par l'utilisateur : "Gouts/Tarifs/a.pdf" doit
+    devenir "Tarifs/a.pdf", sans le nom du dossier parent.
+    """
+
+    parts = relative.split("/")
+
+    if len(parts) <= 1:
+
+        return relative
+
+    return "/".join(parts[1:])
 
 
 class ImportRequest(BaseModel):
@@ -104,78 +145,100 @@ def get_documents():
 
 
 @router.post("/workspace/upload")
-async def post_upload(file: UploadFile = File(...)):
+async def post_upload(
+    files: list[UploadFile] = File(...),
+    subfolder: str = Form("imports"),
+):
+
+    """
+    Recoit un ou plusieurs fichiers et les range dans l'espace de
+    travail, en conservant leur arborescence relative.
+    """
 
     workspace = Workspace.current()
 
-    name = (file.filename or "document").replace(
-        "\\", "/"
-    ).split("/")[-1]
+    base = workspace.documents()
 
-    extension = ""
+    safe_folder = "".join(
+        character
+        for character in str(subfolder or "imports")
+        if character.isalnum()
+        or character in " -_."
+    ).strip()
 
-    if "." in name:
+    destination_root = base / (
+        safe_folder or "imports"
+    )
 
-        extension = "." + name.rsplit(
-            ".", 1
-        )[-1].lower()
+    written = []
 
-    if extension not in SUPPORTED:
+    skipped = []
 
-        return {
-            "success": False,
-            "message": (
-                "Type non pris en charge : "
-                f"{extension or 'inconnu'}"
-            ),
-            "supplier": "",
-            "folder": "",
-            "documents_count": 0,
-            "documents": [],
-        }
+    for upload in files:
 
-    destination = workspace.imports()
+        relative = _strip_root(
+            _safe_relative(upload.filename or "")
+        )
 
-    destination.mkdir(parents=True, exist_ok=True)
+        extension = ""
 
-    target = destination / name
+        if "." in relative:
 
-    try:
+            extension = "." + relative.rsplit(
+                ".", 1
+            )[-1].lower()
 
-        with target.open("wb") as output:
+        if extension not in SUPPORTED:
 
-            shutil.copyfileobj(
-                file.file, output
-            )
+            skipped.append(relative)
 
-    except Exception as error:
+            continue
 
-        return {
-            "success": False,
-            "message": (
-                "Ecriture impossible : "
-                f"{type(error).__name__}"
-            ),
-            "supplier": "",
-            "folder": "",
-            "documents_count": 0,
-            "documents": [],
-        }
+        target = destination_root / relative
 
-    return {
-        "success": True,
-        "message": f"{name} integre a NOVA.",
-        "supplier": "",
-        "folder": str(destination),
-        "documents_count": 1,
-        "documents": [
+        target.parent.mkdir(
+            parents=True, exist_ok=True
+        )
+
+        try:
+
+            with target.open("wb") as output:
+
+                shutil.copyfileobj(
+                    upload.file, output
+                )
+
+        except Exception:
+
+            skipped.append(relative)
+
+            continue
+
+        written.append(
             {
-                "name": name,
-                "path": str(target),
-                "extension": extension,
+                "name": target.name,
+                "relative": str(
+                    target.relative_to(base)
+                ),
                 "size": target.stat().st_size,
             }
-        ],
+        )
+
+    return {
+        "success": bool(written),
+        "supplier": safe_folder,
+        "folder": str(destination_root),
+        "documents_count": len(written),
+        "skipped_count": len(skipped),
+        "documents": written,
+        "message": (
+            f"{len(written)} document(s) integre(s)"
+            + (
+                f", {len(skipped)} ignore(s)."
+                if skipped
+                else "."
+            )
+        ),
     }
 
 
@@ -217,6 +280,12 @@ def post_clear():
 
                 continue
 
+    from backend.core.memory.memory_cache import (
+        MemoryCache,
+    )
+
+    MemoryCache.invalidate()
+
     return {
         "success": True,
         "removed": removed,
@@ -231,9 +300,7 @@ def post_clear():
 @router.get("/workspace/migration")
 def get_migration():
 
-    workspace = Workspace.current()
-
-    return workspace.migration_report()
+    return Workspace.current().migration_report()
 
 
 @router.post("/workspace/import")
@@ -241,8 +308,16 @@ def post_import(payload: ImportRequest):
 
     intake = FileIntake()
 
-    return intake.accept(
+    result = intake.accept(
         payload.path,
         payload.kind,
         payload.subfolder,
     )
+
+    from backend.core.memory.memory_cache import (
+        MemoryCache,
+    )
+
+    MemoryCache.invalidate()
+
+    return result
