@@ -1,21 +1,21 @@
 """
 Veille metier : signaux de marche croises avec les donnees NOVA.
 
-NEUTRE : aucun mot-cle d'activite n'est code en dur. Les mots-cles
-viennent de config/veille.json (renseigne par l'utilisateur) et des
-noms de fournisseurs trouves dans SES documents.
+NEUTRE : aucun mot-cle d'activite n'est code en dur.
 
-VEILLE SECTORIELLE : si l'utilisateur a declare des rayons, NOVA
-lit les sources correspondantes du catalogue sectoriel, francaises
-et anglophones, en appliquant le filtre de rubrique propre a
-chaque rayon.
+DEUX MODES DE LECTURE :
 
-TRAcABILITE : chaque signal porte le lien de l'article d'origine,
-la page du media, sa langue et un drapeau de traduction possible.
-L'utilisateur remonte toujours a la source : NOVA restitue, il
-n'interprete pas.
+  - "filtre" : ne garde que les articles qui touchent un mot-cle,
+    un fournisseur, une maison ou un client. Mode par defaut :
+    NOVA informe, il ne noie pas.
+  - "tout"   : rend tout ce que les flux publient, sans exception.
+    L'utilisateur explore ce qui parait sur ses marches.
 
-Gratuit, sans cle API.
+Le mode se choisit dans la configuration (show_all) et s'enregistre
+depuis l'interface.
+
+TRAcABILITE : chaque signal porte le lien de l'article d'origine et
+la page du media.
 """
 
 import re
@@ -38,9 +38,9 @@ class MarketWatch:
 
     CONFIG_NAME = "veille.json"
 
-    MAX_PER_SOURCE = 40
+    MAX_PER_SOURCE = 60
 
-    MAX_SIGNALS = 25
+    MAX_SIGNALS = 200
 
     MAX_WORKERS = 6
 
@@ -89,6 +89,7 @@ class MarketWatch:
             "sources": list(self.DEFAULT_SOURCES),
             "keywords": list(self.DEFAULT_KEYWORDS),
             "sectors": [],
+            "show_all": False,
             "max_signals": self.MAX_SIGNALS,
         }
 
@@ -117,6 +118,10 @@ class MarketWatch:
                 if str(word).strip()
             ]
 
+        if isinstance(stored.get("show_all"), bool):
+
+            config["show_all"] = stored["show_all"]
+
         if isinstance(stored.get("max_signals"), int):
 
             config["max_signals"] = stored["max_signals"]
@@ -125,7 +130,7 @@ class MarketWatch:
 
     #
     # --------------------------------------------------
-    # Rayons
+    # Rayons et mode de lecture
 
     def set_sectors(self, keys: List[str]) -> bool:
 
@@ -136,13 +141,26 @@ class MarketWatch:
             and SectorCatalog.get(key) is not None
         ]
 
+        return self._save({"sectors": cleaned})
+
+    def set_show_all(self, value: bool) -> bool:
+
+        return self._save({"show_all": bool(value)})
+
+    def _save(self, changes: Dict[str, Any]) -> bool:
+
         payload: Dict[str, Any] = {
-            "sectors": cleaned,
+            "sectors": self.config.get("sectors", []),
             "keywords": self.config.get("keywords", []),
+            "show_all": bool(
+                self.config.get("show_all", False)
+            ),
             "max_signals": self.config.get(
                 "max_signals", self.MAX_SIGNALS
             ),
         }
+
+        payload.update(changes)
 
         saved = self.workspace.write_config(
             self.CONFIG_NAME, payload
@@ -171,17 +189,11 @@ class MarketWatch:
 
     def save_config(self, sources=None, keywords=None) -> bool:
 
-        payload: Dict[str, Any] = {
-            "sectors": self.config.get("sectors", []),
-            "keywords": self.config.get("keywords", []),
-            "max_signals": self.config.get(
-                "max_signals", self.MAX_SIGNALS
-            ),
-        }
+        changes: Dict[str, Any] = {}
 
         if isinstance(sources, list):
 
-            payload["sources"] = [
+            changes["sources"] = [
                 entry
                 for entry in sources
                 if isinstance(entry, dict) and entry.get("url")
@@ -189,21 +201,13 @@ class MarketWatch:
 
         if isinstance(keywords, list):
 
-            payload["keywords"] = [
+            changes["keywords"] = [
                 str(word).strip()
                 for word in keywords
                 if str(word).strip()
             ]
 
-        saved = self.workspace.write_config(
-            self.CONFIG_NAME, payload
-        )
-
-        if saved:
-
-            self.config = self._load_config()
-
-        return saved
+        return self._save(changes)
 
     #
     # --------------------------------------------------
@@ -211,11 +215,6 @@ class MarketWatch:
 
     @staticmethod
     def _home_url(url: str) -> str:
-
-        """
-        Page d'accueil du media, deduite de l'adresse du flux. Sert
-        de repli si un article n'a pas de lien exploitable.
-        """
 
         match = re.match(
             r"^(https?://[^/]+)",
@@ -264,11 +263,9 @@ class MarketWatch:
         source: Dict[str, Any],
     ) -> List[str]:
 
-        filters = source.get("filters") or []
-
         return [
             str(item)
-            for item in filters
+            for item in (source.get("filters") or [])
             if item
         ]
 
@@ -277,12 +274,6 @@ class MarketWatch:
         article: Dict[str, Any],
         filters: List[str],
     ) -> bool:
-
-        """
-        Un article de LSA n'est retenu pour le rayon liquides que si
-        son texte touche une des expressions du filtre. Sans filtre,
-        l'article passe : le rayon n'est pas restreint.
-        """
 
         if not filters:
 
@@ -315,10 +306,17 @@ class MarketWatch:
         suppliers: List[str] = None,
         houses: List[str] = None,
         clients: List[str] = None,
+        show_all: bool = None,
     ) -> Dict[str, Any]:
 
         from concurrent.futures import (
             ThreadPoolExecutor,
+        )
+
+        keep_everything = (
+            bool(show_all)
+            if show_all is not None
+            else bool(self.config.get("show_all", False))
         )
 
         keywords = [
@@ -380,6 +378,8 @@ class MarketWatch:
 
         by_sector: Dict[str, int] = {}
 
+        discarded = 0
+
         for source in sources:
 
             name = source.get("name", source["url"])
@@ -410,6 +410,8 @@ class MarketWatch:
                     article, filters
                 ):
 
+                    discarded += 1
+
                     continue
 
                 words = self._matches(article, keywords)
@@ -426,11 +428,18 @@ class MarketWatch:
                     article, clients
                 )
 
-                if not words and not mentionned:
+                relevant = bool(
+                    words
+                    or mentionned
+                    or related_houses
+                    or related_clients
+                )
 
-                    if not related_houses and not related_clients:
+                if not keep_everything and not relevant:
 
-                        continue
+                    discarded += 1
+
+                    continue
 
                 link = article.get("link", "")
 
@@ -460,6 +469,7 @@ class MarketWatch:
                         "suppliers": mentionned,
                         "houses": related_houses,
                         "clients": related_clients,
+                        "relevant": relevant,
                         "our_business": bool(
                             mentionned
                             or related_houses
@@ -502,6 +512,8 @@ class MarketWatch:
         return {
             "signals": kept,
             "total": len(signals),
+            "discarded": discarded,
+            "show_all": keep_everything,
             "our_business": len(
                 [
                     item
@@ -519,7 +531,6 @@ class MarketWatch:
             "by_sector": by_sector,
             "note": (
                 "Veille sur flux RSS publics, sans cle API. "
-                "Chaque signal renvoie a l'article d'origine : "
-                "NOVA rapproche, il n'interprete pas."
+                "Chaque signal renvoie a l'article d'origine."
             ),
         }
