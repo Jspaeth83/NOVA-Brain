@@ -29,22 +29,17 @@ type Produced = {
 /*
  * Commandes et factures pro forma.
  *
- * LE GESTE PRATIQUE : choisir un fournisseur, ajouter des lignes
- * de produits depuis le catalogue deja importe, puis sortir un
- * bon de commande ou une facture pro forma.
+ * DEUX GESTES D'OUVERTURE, ET ILS DIFFERENT :
  *
- * DEUX EMPLACEMENTS, ET C'EST VOLONTAIRE :
+ *   - OUVRIR LE DOCUMENT lance son application par defaut et
+ *     revele l'element dans son dossier ;
+ *   - OUVRIR LE DOSSIER ouvre l'explorateur sur le dossier qui
+ *     contient le document, sans rien lancer.
  *
- *   - le registre des commandes vit dans les donnees de NOVA,
- *     invisibles et sauvegardees ;
- *   - les FICHIERS produits vont dans Documents\NOVA\Commandes,
- *     visibles, imprimables, transmissibles.
- *
- * OUVRIR LE DOCUMENT : des qu'un fichier est produit, NOVA propose
- * de l'ouvrir. L'ouverture passe par le backend, qui lance
- * l'application par defaut — Excel, Word, ce qui est installe.
- * Le chemin reste affiche sous le bouton : il n'y a jamais rien a
- * chercher a la main.
+ * Les deux passent le meme chemin : c'est le drapeau `reveal`
+ * qui les separe, cote backend. La version precedente envoyait
+ * deux fois la meme demande — les deux boutons faisaient la meme
+ * chose, ce qui n'etait pas ce que l'interface promettait.
  */
 
 export default function OrdersView() {
@@ -86,8 +81,14 @@ export default function OrdersView() {
     reload();
   }, []);
 
-  async function open(path: string) {
+  async function openDocument(path: string) {
     const result = await openPath(path);
+
+    setNote(result.message);
+  }
+
+  async function openFolder(path: string) {
+    const result = await openPath(path, true);
 
     setNote(result.message);
   }
@@ -226,14 +227,14 @@ export default function OrdersView() {
           <div className="nova-import-actions">
             <button
               className="nova-primary"
-              onClick={() => open(produced.path)}
+              onClick={() => openDocument(produced.path)}
             >
               Ouvrir le document
             </button>
 
             <button
               className="nova-ghost"
-              onClick={() => open(produced.path)}
+              onClick={() => openFolder(produced.path)}
             >
               Ouvrir le dossier
             </button>
