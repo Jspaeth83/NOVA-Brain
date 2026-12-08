@@ -11,17 +11,25 @@ UN SEUL POINT D'ENTREE : tout document produit ou importe par NOVA
 passe par ici. Un classeur de commande, un dossier de fournisseur,
 un document importe : le geste est le meme.
 
-TROIS NIVEAUX, du plus riche au plus modeste :
+DEUX GESTES :
 
-  1. ouverture du FICHIER avec son application par defaut ;
-  2. ouverture du DOSSIER qui le contient, l'element selectionne ;
-  3. le chemin seul, quand rien n'est possible.
+  reveal=False  ouvre le FICHIER avec son application par defaut ;
+  reveal=True   ouvre le DOSSIER qui le contient, l'element
+                selectionne, sans rien lancer.
 
-SECURITE : seuls les emplacements connus de NOVA sont ouvrables —
-le dossier Documents de l'utilisateur, son dossier de donnees, et
-les dossiers de travail declares. Un chemin hors de ces racines est
-refuse, pour qu'une requete ne puisse pas faire ouvrir n'importe
-quoi sur le disque.
+SECURITE : NOVA n'ouvre que ce qui se trouve sous un emplacement
+qu'il connait. La liste vient des lecteurs de chemin de
+l'application elle-meme, pas d'une liste ecrite a la main :
+
+  - le dossier de donnees de NOVA, et tout ce qu'il contient ;
+  - le dossier Documents de l'utilisateur, et ses variantes ;
+  - les dossiers que NOVA expose par ailleurs (imports, exports).
+
+Un chemin hors de ces racines est refuse : une requete ne doit pas
+pouvoir faire ouvrir n'importe quoi sur le disque. Mais la liste
+est large a dessein — refuser un dossier que l'utilisateur a
+lui-meme depose serait un faux refus, et c'est exactement ce qui
+bloquait l'ouverture des dossiers fournisseurs ranges ailleurs.
 """
 
 import os
@@ -52,30 +60,69 @@ class OpenPayload(BaseModel):
 def _roots() -> List[Path]:
 
     """
-    Les racines autorisees. Tout chemin hors de ces dossiers est
-    refuse : NOVA n'ouvre que ce qui lui appartient ou ce que
-    l'utilisateur a lui-meme importe.
+    Les racines autorisees, rassemblees depuis l'application
+    elle-meme. On interroge chaque lecteur de chemin disponible
+    plutot que d'en dresser une liste fixe.
     """
 
-    home = Path.home()
-
     roots: List[Path] = []
+
+    def add(candidate) -> None:
+
+        if not candidate:
+
+            return
+
+        try:
+
+            path = Path(str(candidate)).expanduser()
+
+        except (TypeError, ValueError):
+
+            return
+
+        if path.is_dir():
+
+            try:
+
+                resolved = path.resolve()
+
+            except OSError:
+
+                return
+
+            if resolved not in roots:
+
+                roots.append(resolved)
+
+    home = Path.home()
 
     for candidate in (
         home / "Documents",
         home / "OneDrive" / "Documents",
         home / "Documenti",
+        home / "Bureau",
+        home / "Desktop",
     ):
 
-        if candidate.is_dir():
+        add(candidate)
 
-            roots.append(candidate.resolve())
-
-    roots.append(home.resolve())
-
+    #
+    # Les emplacements que NOVA declare lui-meme. C'est la source
+    # qui compte : racine de donnees, documents, imports, ainsi
+    # que le dossier choisi par l'utilisateur a l'import.
+    #
     workspace = Workspace.current()
 
-    for method in ("root", "config", "data"):
+    for method in (
+        "root",
+        "documents",
+        "imports",
+        "suppliers",
+        "mailbox",
+        "config",
+        "logs",
+    ):
 
         reader = getattr(workspace, method, None)
 
@@ -85,15 +132,19 @@ def _roots() -> List[Path]:
 
         try:
 
-            value = reader()
+            add(reader())
 
         except Exception:
 
             continue
 
-        if value:
+    try:
 
-            roots.append(Path(value).resolve())
+        add(workspace.paths.root)
+
+    except Exception:
+
+        pass
 
     return roots
 
@@ -104,7 +155,13 @@ def _allowed(target: Path) -> bool:
 
         return False
 
-    resolved = target.resolve()
+    try:
+
+        resolved = target.resolve()
+
+    except OSError:
+
+        return False
 
     for root in _roots():
 
@@ -125,9 +182,13 @@ def _open(target: Path, reveal: bool) -> Dict[str, Any]:
 
     """
     Ouvre le fichier, ou le dossier qui le contient.
+
+    Le geste depend de la plateforme, mais le contrat est le
+    meme : le document s'ouvre dans son application, ou son
+    dossier s'ouvre dans l'explorateur.
     """
 
-    if reveal or target.is_dir():
+    if target.is_dir() or reveal:
 
         folder = target if target.is_dir() else target.parent
 
@@ -140,12 +201,20 @@ def _open(target: Path, reveal: bool) -> Dict[str, Any]:
             else:
 
                 subprocess.Popen(
-                    ["explorer", "/select,", str(target)]
+                    ["explorer", f"/select,{target}"]
                 )
 
         elif sys.platform == "darwin":
 
-            subprocess.Popen(["open", "-R", str(target)])
+            if target.is_dir():
+
+                subprocess.Popen(["open", str(folder)])
+
+            else:
+
+                subprocess.Popen(
+                    ["open", "-R", str(target)]
+                )
 
         else:
 
@@ -155,7 +224,11 @@ def _open(target: Path, reveal: bool) -> Dict[str, Any]:
             "success": True,
             "method": "folder",
             "path": str(target),
-            "message": "Dossier ouvert dans l'explorateur.",
+            "message": (
+                "Dossier ouvert dans l'explorateur."
+                if target.is_dir()
+                else "Dossier ouvert, document selectionne."
+            ),
         }
 
     if sys.platform.startswith("win"):
@@ -216,7 +289,7 @@ def post_open(payload: OpenPayload):
             "path": str(target),
             "message": (
                 "Ouverture refusee : ce chemin est hors des "
-                "dossiers de NOVA."
+                "dossiers que NOVA connait."
             ),
         }
 
