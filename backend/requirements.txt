@@ -1,0 +1,46 @@
+# NOVA Brain - dependances du backend.
+#
+# POURQUOI CE FICHIER EXISTE : le backend est gele par PyInstaller,
+# et un binaire mal garni ne se voit qu'a l'execution — longtemps
+# apres le build. Figer les versions rend le gel reproductible.
+#
+# PANDAS EST EPINGLE SUR LA BRANCHE 2.x, ET C'EST LE POINT CENTRAL :
+#
+# PyInstaller 6.22.3 embarque des crochets ecrits pour pandas 2.x.
+# Avec pandas 3.1.1, le build se terminait sans erreur mais
+# n'embarquait rien : le binaire pesait 13 Mo et mourait au
+# demarrage avec
+#
+#     ModuleNotFoundError: No module named 'pandas'
+#
+# Le code de NOVA n'utilise que ExcelFile, read_excel et Timestamp
+# (voir backend/core/memory/excel_memory_builder.py). Ces trois API
+# sont stables depuis des annees : rien ne justifie la 3.x.
+#
+# Le jour ou la 3.x sera reellement necessaire, il faudra
+# d'abord verifier que les crochets de PyInstaller la suivent,
+# puis relancer le controle de taille decrit dans
+# scripts/build-sidecar.ps1.
+
+# Lecture des classeurs — le coeur du travail de NOVA.
+pandas>=2.2,<3
+numpy>=1.26,<3
+openpyxl>=3.1,<4
+
+# Lecture des PDF et des documents bureautiques.
+pdfplumber>=0.11,<1
+pypdf>=4.0,<6
+pypdfium2>=4.0,<5
+docx>=1.1,<2
+pptx>=0.6.23,<2
+
+# Services web, deja importes par le backend.
+requests>=2.31,<3
+
+# Serveur.
+fastapi>=0.110,<1
+uvicorn>=0.27,<1
+pydantic>=2.5,<3
+
+# Gel.
+pyinstaller>=6.6,<7
