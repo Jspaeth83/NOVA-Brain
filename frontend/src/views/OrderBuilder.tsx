@@ -12,15 +12,20 @@ import type { OrderLinePayload } from "../services/ordersService";
  * LE GESTE : on choisit un fournisseur, puis on compose les
  * lignes.
  *
- * POURQUOI PLUS D'OFFRES ICI : le composeur piochait ses produits
- * dans la route /offers, qui n'etait qu'une recopie du catalogue
- * (fournisseur, designation, EAN, prix). Le module Offres a ete
- * retire parce qu'il doublonnait les tarifs ; le composeur prend
- * donc maintenant le catalogue la ou il vit vraiment.
+ * LE TOTAL D'UNE LIGNE EST CALCULE AU MEME ENDROIT QUE LE TOTAL
+ * GENERAL. La version precedente appliquait la remise au total
+ * general mais pas a l'affichage de la ligne : une ligne a
+ * 372 EUR avec 10 % de remise s'affichait a 372 EUR et ne
+ * comptait que pour 334,80 dans le total. Un seul calcul,
+ * desormais, pour les deux.
+ *
+ * AUCUNE LIGNE N'EST PERDUE EN SILENCE : une ligne remplie sans
+ * designation n'est plus retiree sans rien dire. Elle est
+ * signalee avant l'envoi, pour que l'utilisateur la corrige ou
+ * la supprime lui-meme.
  *
  * AUCUN PRIX N'EST INVENTE : la liste des fournisseurs vient des
- * documents importes. Elle reste vide tant qu'il n'y en a pas, et
- * l'interface le dit.
+ * documents importes. Elle reste vide tant qu'il n'y en a pas.
  */
 
 function emptyLine(): OrderLinePayload {
@@ -35,16 +40,25 @@ function emptyLine(): OrderLinePayload {
   };
 }
 
+/*
+ * Le total d'une ligne, remise comprise. C'est la seule source :
+ * l'affichage et le total general l'appellent tous les deux.
+ */
+function lineTotal(line: OrderLinePayload): number {
+  const base = (line.quantity || 0) * (line.price || 0);
+
+  const after = line.discount
+    ? base * (1 - line.discount / 100)
+    : base;
+
+  return Math.round(after * 100) / 100;
+}
+
 function compute(lines: OrderLinePayload[]) {
-  const ht = lines.reduce((total, line) => {
-    const base = (line.quantity || 0) * (line.price || 0);
-
-    const after = line.discount
-      ? base * (1 - line.discount / 100)
-      : base;
-
-    return total + after;
-  }, 0);
+  const ht = lines.reduce(
+    (total, line) => total + lineTotal(line),
+    0,
+  );
 
   const rounded = Math.round(ht * 100) / 100;
 
@@ -55,6 +69,33 @@ function compute(lines: OrderLinePayload[]) {
     vat,
     ttc: Math.round((rounded + vat) * 100) / 100,
   };
+}
+
+/*
+ * Une ligne est-elle exploitable ? Elle doit porter au moins une
+ * designation ou une reference, et une quantite non nulle.
+ * C'est ce qu'on exige avant d'envoyer.
+ */
+function usable(line: OrderLinePayload): boolean {
+  return Boolean(
+    (line.name || line.reference) &&
+      (line.quantity || 0) !== 0,
+  );
+}
+
+/*
+ * Une ligne a-t-elle ete touchee ? Sert a distinguer les lignes
+ * vides d'origine de celles que l'utilisateur a commence a
+ * remplir, pour ne pas signaler un probleme sur une ligne qu'il
+ * n'a jamais ouverte.
+ */
+function touched(line: OrderLinePayload): boolean {
+  return Boolean(
+    line.name ||
+      line.reference ||
+      line.ean ||
+      line.price,
+  );
 }
 
 export default function OrderBuilder({
@@ -84,6 +125,8 @@ export default function OrderBuilder({
   ]);
 
   const [busy, setBusy] = useState(false);
+
+  const [warning, setWarning] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -121,6 +164,15 @@ export default function OrderBuilder({
 
   const totals = compute(lines);
 
+  /*
+   * Les lignes que l'utilisateur a commence a remplir mais qui
+   * ne sont pas exploitables : designation manquante, quantite a
+   * zero. Elles sont signalees, jamais retirees en silence.
+   */
+  const incomplete = lines.filter(
+    (line) => touched(line) && !usable(line),
+  ).length;
+
   function updateLine(
     index: number,
     patch: Partial<OrderLinePayload>,
@@ -145,6 +197,18 @@ export default function OrderBuilder({
   }
 
   async function submit() {
+    if (incomplete > 0) {
+      setWarning(
+        `${incomplete} ligne(s) incomplete(s) : il manque une ` +
+          "designation, une reference, ou la quantite est a " +
+          "zero. Completez-les ou retirez-les avant de creer " +
+          "la commande.",
+      );
+
+      return;
+    }
+
+    setWarning("");
     setBusy(true);
 
     try {
@@ -152,9 +216,7 @@ export default function OrderBuilder({
         supplier,
         client,
         note,
-        lines: lines.filter(
-          (line) => line.name || line.reference,
-        ),
+        lines: lines.filter(usable),
       });
     } finally {
       setBusy(false);
@@ -265,10 +327,7 @@ export default function OrderBuilder({
               />
 
               <span className="nova-order-total">
-                {(
-                  (line.quantity || 0) * (line.price || 0)
-                ).toFixed(2)}{" "}
-                EUR
+                {lineTotal(line).toFixed(2)} EUR
               </span>
 
               <button
@@ -312,6 +371,10 @@ export default function OrderBuilder({
           />
         </label>
       </section>
+
+      {warning && (
+        <div className="nova-empty">{warning}</div>
+      )}
 
       <div className="nova-sectors-foot">
         <button className="nova-ghost" onClick={onCancel}>
