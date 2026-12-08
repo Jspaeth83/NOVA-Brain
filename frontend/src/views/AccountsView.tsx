@@ -39,9 +39,25 @@ import { tauriAvailable } from "../services/filesService";
  *
  * LES REGLES SONT PERSISTANTES : chaque champ enregistre la
  * valeur saisie, et l'etat se recharge apres coup.
+ *
+ * LE SELECTEUR DE DOSSIER : `webkitdirectory` n'est pas dans le
+ * typage standard de React, mais TypeScript le connait assez pour
+ * refuser un @ts-expect-error pose dessus — la directive n'aurait
+ * rien a masquer et deviendrait elle-meme l'erreur. On passe donc
+ * par un objet d'accessoires typus, qui donne le meme resultat
+ * sans directive.
  */
 
 type Kind = "mailbox" | "supplier";
+
+/*
+ * Attribut non standard suivi par les navigateurs Chromium pour
+ * choisir un dossier entier. Isole ici pour que le reste du JSX
+ * ne porte aucune exception de typage.
+ */
+const FOLDER_PICKER: Record<string, string> = {
+  webkitdirectory: "",
+};
 
 export default function AccountsView() {
   const [state, setState] = useState<AccountState | null>(null);
@@ -185,7 +201,7 @@ export default function AccountsView() {
       `${list.length} fichier(s) selectionne(s). Le ` +
         "navigateur ne transmet pas leur emplacement : " +
         "utilisez l'application de bureau pour un import " +
-        "direct."
+        "direct.",
     );
 
     event.target.value = "";
@@ -266,9 +282,7 @@ export default function AccountsView() {
           type="file"
           hidden
           multiple
-          // @ts-expect-error : attribut non standard, suivi par
-          // les navigateurs Chromium pour choisir un dossier.
-          webkitdirectory=""
+          {...FOLDER_PICKER}
           onChange={onFiles}
         />
 
