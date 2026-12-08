@@ -12,13 +12,12 @@
 #
 # POURQUOI DEUX COPIES DU DOSSIER : PyInstaller en mode onedir
 # ecrit un executable qui cherche son dossier de dependances sous
-# le nom "_internal", sans suffixe. Tauri, lui, recopie le
-# binaire en le renommant d'apres le triplet de la machine, mais
-# laisse le dossier tel quel. Au lancement, l'executable cherche
-# donc "_internal" et ne le trouve pas :
+# le nom "_internal", sans suffixe. Tauri recopie le binaire en le
+# renommant d'apres le triplet, mais laisse le dossier tel quel.
+# Au lancement, l'executable cherche donc "_internal" et ne le
+# trouve pas :
 #
 #     Failed to load Python DLL '...\_internal\python313.dll'
-#     LoadLibrary: Le module specifie est introuvable.
 #
 # On livre les deux noms. Aucun des deux ne gene l'autre.
 
@@ -64,20 +63,36 @@ if (-not $triple) {
 
 Write-Host "Triplet detecte : $triple"
 
-# 4. Copie vers src-tauri/binaries.
-New-Item -ItemType Directory -Force -Path $binaries | Out-Null
-
-$targetExe = Join-Path $binaries "nova-server-$triple.exe"
-
-Copy-Item (Join-Path $dist "nova-server.exe") $targetExe -Force
-
+$sourceExe = Join-Path $dist "nova-server.exe"
 $sourceInternal = Join-Path $dist "_internal"
+
+if (-not (Test-Path $sourceExe)) {
+    Write-Host "Echec : $sourceExe introuvable."
+    exit 1
+}
 
 if (-not (Test-Path $sourceInternal)) {
     Write-Host "ATTENTION : dossier _internal absent du build."
     Write-Host "L'executable ne demarrera pas sans lui."
     exit 1
 }
+
+# 4. Copie vers src-tauri/binaries.
+#
+# Le dossier cible est recree a chaque fois : une copie partielle
+# d'une execution precedente laisserait un melange de fichiers
+# anciens et recents, plus difficile a diagnostiquer qu'une
+# absence franche.
+#
+if (Test-Path $binaries) {
+    Remove-Item $binaries -Recurse -Force
+}
+
+New-Item -ItemType Directory -Force -Path $binaries | Out-Null
+
+$targetExe = Join-Path $binaries "nova-server-$triple.exe"
+
+Copy-Item $sourceExe $targetExe -Force
 
 #
 # Le dossier de dependances, sous les DEUX noms :
@@ -86,17 +101,18 @@ if (-not (Test-Path $sourceInternal)) {
 #   - sans suffixe, parce que c'est le nom que l'executable
 #     lui-meme cherche au lancement.
 #
+# Copy-Item copie le CONTENU d'un dossier : on cree donc la cible
+# avant, sinon PowerShell refuse avec DirectoryNotFoundException.
+#
 foreach ($name in @(
     "nova-server-$triple._internal",
     "_internal"
 )) {
     $target = Join-Path $binaries $name
 
-    if (Test-Path $target) {
-        Remove-Item $target -Recurse -Force
-    }
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
 
-    Copy-Item $sourceInternal $target -Recurse -Force
+    Copy-Item (Join-Path $sourceInternal "*") $target -Recurse -Force
 
     Write-Host "Dependances copiees : $name"
 }

@@ -4,10 +4,9 @@
 #
 # CHEMINS : le fichier .spec est dans backend/. PyInstaller resout
 # les chemins qui lui sont donnes RELATIVEMENT AU DOSSIER DU SPEC.
-# Le point d'entree est donc "sidecar.py", et non "backend/sidecar.py"
-# — une version precedente doublait le nom du dossier et echouait.
+# Le point d'entree est donc "sidecar.py".
 #
-# pathex doit porter la RACINE du projet, pour que l'import
+# pathex porte la RACINE du projet, pour que l'import
 # "backend.api.main:app" soit resolvable depuis le binaire gele.
 #
 # POURQUOI LE PAQUET EST AUSSI DANS datas ET hiddenimports :
@@ -19,24 +18,24 @@
 #
 #     ModuleNotFoundError: No module named 'backend.api'
 #
-# Trois precautions se cumulent donc ici :
+# Trois precautions se cumulent ici : un import explicite dans
+# sidecar.py, collect_submodules, et la copie des sources dans
+# datas.
 #
-#   1. un import explicite dans sidecar.py, que l'analyse suit ;
-#   2. collect_submodules, qui liste tout le paquet ;
-#   3. datas, qui copie les fichiers du paquet a cote du binaire,
-#      pour les cas ou un module est charge par chemin de fichier.
+# PANDAS N'EST PLUS EXCLU, ET C'EST UNE CORRECTION IMPORTANTE :
 #
-# MODE "onedir", PAS "onefile", ET C'EST UN CHOIX DELIBERE :
+# une version precedente l'excluait pour alleger le binaire. Or
+# backend/core/memory/excel_memory_builder.py importe pandas pour
+# lire les fichiers Excel de l'utilisateur — c'est le coeur du
+# travail de NOVA. Sans lui, le backend demarrait puis mourait :
 #
-#   en mode onefile, tout est extrait dans un dossier temporaire a
-#   chaque demarrage. Le lancement prend plusieurs secondes, et
-#   surtout le processus reel est un ENFANT du lanceur : l'application
-#   de bureau ne peut pas l'arreter, et un serveur orphelin garderait
-#   le port 8000 occupe.
+#     ModuleNotFoundError: No module named 'pandas'
 #
-#   en mode onedir, l'executable et ses dependances sont cote a cote.
-#   Le demarrage est immediat, et le garde-fou de parent_pid() suffit
-#   a garantir l'arret.
+# On n'exclut plus que ce qui n'est vraiment jamais appele.
+#
+# MODE "onedir" : l'executable et ses dependances sont cote a cote.
+# Le demarrage est immediat, et le garde-fou de parent_pid() suffit
+# a garantir l'arret.
 
 import os
 
@@ -69,7 +68,8 @@ hiddenimports += collect_submodules("pydantic")
 hiddenimports += collect_submodules("backend")
 
 #
-# openpyxl, pdfplumber et pypdf chargent des moteurs a l'execution.
+# Les moteurs de lecture de documents. pandas en fait partie : il
+# porte la lecture des classeurs.
 #
 for module in (
     "openpyxl",
@@ -79,6 +79,7 @@ for module in (
     "docx",
     "pptx",
     "requests",
+    "pandas",
 ):
 
     try:
@@ -90,9 +91,9 @@ for module in (
         pass
 
 #
-# Le paquet backend lui-meme, en fichiers sources. Certains modules
-# de NOVA sont charges par chemin de fichier plutot que par import :
-# les copier garantit qu'ils sont trouvables dans le binaire gele.
+# Le paquet backend lui-meme, en fichiers sources : certains
+# modules sont charges par chemin de fichier plutot que par
+# import.
 #
 datas = [
     (
@@ -111,12 +112,13 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
+    #
+    # Seul ce qui n'est jamais appele par l'application est
+    # exclu. La liste est courte a dessein.
+    #
     excludes=[
         "tkinter",
         "matplotlib",
-        "numpy",
-        "pandas",
-        "PIL",
         "pytest",
     ],
     noarchive=False,
