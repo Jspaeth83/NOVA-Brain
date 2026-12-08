@@ -10,6 +10,26 @@ l'arborescence.
 C'est essentiel : NOVA deduit le fournisseur et la nature d'un
 document de son emplacement ("Tarifs/", "Factures/", "Clients/").
 Un import a plat perdrait cette information.
+
+LE CHAMP subfolder ETAIT OBLIGATOIRE, ET C'EST UNE CORRECTION :
+
+il etait declare
+
+    subfolder: str = Form("imports")
+
+Ce qui, dans FastAPI, designe un champ REQUIS — la valeur par
+defaut ne s'applique pas a un Form. Un envoi qui omettait le
+champ echouait donc en 422 Unprocessable Content, avant meme
+d'atteindre le code de rangement.
+
+Il est desormais optionnel : sans lui, les fichiers vont dans
+"imports". Le nom explicite continue de faire le nom du
+fournisseur.
+
+LE CHAMP files PORTE LE MEME NOM COTE CLIENT : importsService.ts
+envoie "files", au pluriel. Les deux fichiers se citent l'un
+l'autre, pour qu'un renommage d'un cote ne casse plus l'autre en
+silence — c'est exactement ce qui bloquait l'import.
 """
 
 import shutil
@@ -153,6 +173,10 @@ async def post_upload(
     """
     Recoit un ou plusieurs fichiers et les range dans l'espace de
     travail, en conservant leur arborescence relative.
+
+    files : les documents envoyes. Au moins un.
+    subfolder : le nom du dossier de destination, qui devient le
+    nom du fournisseur. Facultatif — "imports" par defaut.
     """
 
     workspace = Workspace.current()

@@ -5,16 +5,38 @@ import type { RefreshResult } from "../types/diagnostics";
 
 import { refreshAnalysis } from "../services/actionsService";
 
+/*
+ * Analyse des documents.
+ *
+ * CE QUI A CHANGE : l'attente est desormais NOMMEE.
+ *
+ * Cette vue lance /refresh, qui force un recalcul complet de la
+ * memoire : lecture des 329 documents, rapprochement des
+ * libelles, construction des opportunites. Sur un dossier reel,
+ * cela prend plusieurs dizaines de secondes.
+ *
+ * L'ecran restait sur "Analyse en cours..." sans autre
+ * information, et rien ne distinguait une analyse longue d'une
+ * analyse bloquee. Deux ajouts, sans toucher au calcul :
+ *
+ *   - un compteur de secondes ecoulees, qui prouve que
+ *     l'application n'est pas figee ;
+ *   - une phrase qui dit ce qui se passe, et pourquoi la
+ *     prochaine ouverture sera immediate.
+ */
+
 export default function AnalysisView() {
   const [result, setResult] =
     useState<RefreshResult | null>(null);
 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [seconds, setSeconds] = useState(0);
 
   async function run() {
     setBusy(true);
     setError("");
+    setSeconds(0);
 
     try {
       setResult(await refreshAnalysis());
@@ -34,6 +56,24 @@ export default function AnalysisView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /*
+   * Le compteur ne tourne que pendant l'attente : c'est lui qui
+   * montre que quelque chose progresse encore.
+   */
+  useEffect(() => {
+    if (!busy) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setSeconds((value) => value + 1);
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [busy]);
+
   if (error) {
     return (
       <Card title="Analyse des documents">
@@ -52,7 +92,21 @@ export default function AnalysisView() {
   if (!result) {
     return (
       <Card title="Analyse des documents">
-        {busy ? "Analyse en cours..." : "Chargement..."}
+        {busy ? (
+          <div className="space-y-3">
+            <div>Analyse en cours... {seconds} s</div>
+
+            <p className="text-zinc-500 text-sm">
+              NOVA relit vos documents et reconstruit sa memoire
+              commerciale. Sur un dossier complet, cela demande
+              plusieurs dizaines de secondes. La prochaine
+              ouverture sera immediate : le resultat est mis en
+              cache.
+            </p>
+          </div>
+        ) : (
+          "Chargement..."
+        )}
       </Card>
     );
   }

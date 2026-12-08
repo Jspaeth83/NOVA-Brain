@@ -34,6 +34,23 @@ export async function scanFolder(
 /*
  * Import d'un fichier choisi dans le navigateur : un seul
  * document, envoye au backend qui le range lui-meme.
+ *
+ * LE NOM DU CHAMP ETAIT FAUX, ET C'EST LA CORRECTION :
+ *
+ * cette fonction envoyait "file", au singulier. La route
+ * backend /workspace/upload attend "files", au pluriel :
+ *
+ *     async def post_upload(
+ *         files: list[UploadFile] = File(...),
+ *         subfolder: str = Form("imports"),
+ *     )
+ *
+ * FastAPI ne trouvait donc aucun fichier dans la requete et
+ * repondait 422 Unprocessable Content. Le bouton "Importer un
+ * fichier" ne pouvait pas fonctionner.
+ *
+ * Le champ porte desormais le meme nom que celui du dossier, et
+ * que celui qu'attend le serveur.
  */
 
 export async function importFile(
@@ -41,7 +58,9 @@ export async function importFile(
 ): Promise<ImportResult> {
   const body = new FormData();
 
-  body.append("file", file, file.name);
+  body.append("files", file, file.name);
+
+  body.append("subfolder", "imports");
 
   return send(body);
 }
