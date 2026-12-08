@@ -1,40 +1,19 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-env/
-.pytest_cache/
-
-# Environnement et secrets
-.env
-.env.*
-*.local
-
-# Documents metier NOVA (donnees clients reelles)
-vault/
-!vault/.gitkeep
-
-# Node / Vite
+# Cibles de compilation
+#
+target/
 node_modules/
 dist/
-dist-ssr/
-
-# PyInstaller : artefacts de fabrication
 build/
-*.spec.bak
 
-# Tauri / Rust
-frontend/src-tauri/target/
-frontend/src-tauri/binaries/
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
 
-# Editeurs et OS
-.vscode/
-.idea/
+# Systeme
 .DS_Store
 Thumbs.db
-*.swp
 
-# Dumps generes par l'outillage
-docs/archive/
+# Le backend empaquete : il est produit par build-sidecar.ps1
+frontend/src-tauri/binaries/

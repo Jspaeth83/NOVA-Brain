@@ -11,11 +11,17 @@ import tailwindcss from "@tailwindcss/vite";
  * appel : elle demande /api/... et Vite transmet au backend. Le
  * port du backend n'existe donc qu'ici.
  *
- * POURQUOI CA COMPTE : dans un onglet de navigateur, appeler
- * directement 127.0.0.1:8000 expose a deux pieges — le port peut
- * changer, et un backend arrete laisse les requetes en attente
- * indefiniment. En passant par le proxy, Vite repond toujours a
- * l'interface, et une erreur devient une erreur visible.
+ * LA SURVEILLANCE EXCLUT LE DOSSIER RUST.
+ *
+ * Sans cela, Vite surveille src-tauri/target, ou Rust ecrit des
+ * centaines de fichiers temporaires pendant la compilation. Sur
+ * Windows, il verrouille la DLL en cours d'ecriture, et le
+ * guetteur echoue :
+ *
+ *     file watcher error: EBUSY: resource busy or locked
+ *
+ * Rien de tout cela n'est du code source : on ne surveille que
+ * ce qui se modifie a la main.
  */
 
 export default defineConfig({
@@ -35,6 +41,17 @@ export default defineConfig({
         rewrite: (path) =>
           path.replace(/^\/api/, ""),
       },
+    },
+
+    watch: {
+      ignored: [
+        "**/src-tauri/target/**",
+        "**/src-tauri/gen/**",
+        "**/target/**",
+        "**/.git/**",
+        "**/node_modules/**",
+        "**/dist/**",
+      ],
     },
   },
 });
