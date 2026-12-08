@@ -4,13 +4,23 @@
 # l'application. PyInstaller ne compile pas en croise : le binaire
 # Windows se fabrique sur Windows.
 #
-# Resultat : src-tauri/binaries/nova-server-x86_64-pc-windows-msvc.exe
-# et son dossier de dependances, prets pour la compilation Tauri.
+# CE QUE LE SCRIPT PRODUIT, dans frontend/src-tauri/binaries :
 #
-# CHEMIN DE SORTIE : PyInstaller ecrit dans <racine>/dist, pas dans
-# le dossier du fichier .spec. Une version precedente cherchait dans
-# backend/dist et concluait a un echec alors que le backend etait
-# bien fabrique.
+#   nova-server-<triplet>.exe        l'executable attendu par Tauri
+#   nova-server-<triplet>._internal  sa copie, pour Tauri
+#   _internal                        la meme, sous le nom simple
+#
+# POURQUOI DEUX COPIES DU DOSSIER : PyInstaller en mode onedir
+# ecrit un executable qui cherche son dossier de dependances sous
+# le nom "_internal", sans suffixe. Tauri, lui, recopie le
+# binaire en le renommant d'apres le triplet de la machine, mais
+# laisse le dossier tel quel. Au lancement, l'executable cherche
+# donc "_internal" et ne le trouve pas :
+#
+#     Failed to load Python DLL '...\_internal\python313.dll'
+#     LoadLibrary: Le module specifie est introuvable.
+#
+# On livre les deux noms. Aucun des deux ne gene l'autre.
 
 $ErrorActionPreference = "Stop"
 
@@ -61,35 +71,37 @@ $targetExe = Join-Path $binaries "nova-server-$triple.exe"
 
 Copy-Item (Join-Path $dist "nova-server.exe") $targetExe -Force
 
-#
-# Le dossier _internal doit accompagner l'executable : c'est lui
-# qui porte les dependances en mode onedir.
-#
-$targetInternal = Join-Path $binaries "nova-server-$triple._internal"
-
-if (Test-Path $targetInternal) {
-    Remove-Item $targetInternal -Recurse -Force
-}
-
 $sourceInternal = Join-Path $dist "_internal"
 
-if (Test-Path $sourceInternal) {
-    Copy-Item $sourceInternal $targetInternal -Recurse -Force
+if (-not (Test-Path $sourceInternal)) {
+    Write-Host "ATTENTION : dossier _internal absent du build."
+    Write-Host "L'executable ne demarrera pas sans lui."
+    exit 1
 }
 
 #
-# Le dossier dist est desormais inutile : Tauri utilise la copie
-# faite dans binaries.
+# Le dossier de dependances, sous les DEUX noms :
 #
+#   - avec le triplet, pour que Tauri l'emporte avec le binaire ;
+#   - sans suffixe, parce que c'est le nom que l'executable
+#     lui-meme cherche au lancement.
+#
+foreach ($name in @(
+    "nova-server-$triple._internal",
+    "_internal"
+)) {
+    $target = Join-Path $binaries $name
+
+    if (Test-Path $target) {
+        Remove-Item $target -Recurse -Force
+    }
+
+    Copy-Item $sourceInternal $target -Recurse -Force
+
+    Write-Host "Dependances copiees : $name"
+}
+
 Write-Host ""
 Write-Host "Backend pret : $targetExe"
-
-if (Test-Path $targetInternal) {
-    Write-Host "Dependances : $targetInternal"
-} else {
-    Write-Host "ATTENTION : dossier _internal absent."
-    Write-Host "L'executable ne demarrera pas sans lui."
-}
-
 Write-Host ""
-Write-Host "Etape suivante : npm run tauri build"
+Write-Host "Etape suivante : npm run dev"
