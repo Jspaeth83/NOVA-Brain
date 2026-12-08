@@ -21,18 +21,18 @@
 #
 # On livre les deux noms. Aucun des deux ne gene l'autre.
 #
-# LE CONTROLE DE CONTENU EST NOUVEAU, ET C'EST LA CORRECTION DE FOND :
+# LE CONTROLE DE CONTENU MESURE LA TAILLE, PAS LA FORME DU RANGEMENT.
 #
-# un build reussi ne prouvait rien. Une version precedente a produit
-# un binaire de 13 Mo ou pandas n'etait pas, sans le moindre
-# avertissement : le probleme n'apparaissait qu'a l'ouverture de
-# l'interface, sous la forme
+# Une version precedente cherchait un DOSSIER portant le nom de
+# chaque paquet. C'etait une erreur de methode : PyInstaller range
+# souvent un paquet dans l'archive PYZ, ou sous un autre nom, sans
+# creer de dossier a son nom. Le controle declarait donc absents
+# des paquets bel et bien embarques — openpyxl, fastapi et uvicorn
+# — et envoyait sur une fausse piste.
 #
-#     ModuleNotFoundError: No module named 'pandas'
-#
-# Le script refuse desormais de livrer un dossier de dependances trop
-# maigre, et nomme les paquets manquants. Un echec ici coute une
-# minute ; un echec a l'execution coute une session de debogage.
+# Seule la TAILLE est un signal fiable : elle grandit de ce que les
+# moteurs pesent. Un backend NOVA complet depasse les 80 Mo ;
+# l'ancien binaire ampute en pesait 13.
 
 $ErrorActionPreference = "Stop"
 
@@ -68,7 +68,7 @@ if ($LASTEXITCODE -ne 0) {
 #
 Write-Host "Verification des dependances..."
 
-python -c "import pandas, numpy, openpyxl; print('pandas', pandas.__version__); print('numpy', numpy.__version__); print('openpyxl', openpyxl.__version__)"
+python -c "import pandas, numpy, openpyxl, fastapi, uvicorn; print('pandas', pandas.__version__); print('numpy', numpy.__version__); print('openpyxl', openpyxl.__version__); print('fastapi', fastapi.__version__); print('uvicorn', uvicorn.__version__)"
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
@@ -128,50 +128,25 @@ $sizeMb = [math]::Round($sizeBytes / 1MB, 1)
 
 Write-Host "Dossier de dependances : $sizeMb Mo"
 
-#
-# Chaque moteur vital doit avoir une trace physique dans le gel.
-#
-$vital = @(
-    "pandas",
-    "numpy",
-    "openpyxl",
-    "fastapi",
-    "uvicorn"
-)
-
-$missing = @()
-
-foreach ($module in $vital) {
-    $found = Get-ChildItem $internal -Recurse -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -eq $module }
-
-    if (-not $found) {
-        $missing += $module
-    }
-}
-
-if ($missing.Count -gt 0) {
-    Write-Host ""
-    Write-Host "ATTENTION : paquets absents du gel : $($missing -join ', ')"
-    Write-Host "Le binaire demarrera puis mourra a l'execution."
-    Write-Host ""
-    Write-Host "Piste la plus frequente : une version majeure de pandas"
-    Write-Host "que les crochets de PyInstaller ne suivent pas encore."
-    Write-Host "Le spec refuse desormais ce cas avant le gel."
-    Write-Host ""
-    Write-Host "Installation attendue :"
-    Write-Host "  python -m pip install -r backend/requirements.txt"
-    exit 1
-}
-
 if ($sizeMb -lt $minMegabytes) {
     Write-Host ""
     Write-Host "ATTENTION : $sizeMb Mo, alors que $minMegabytes Mo sont attendus."
-    Write-Host "Tous les paquets vitaux sont presents, donc le gel est"
-    Write-Host "probablement exploitable, mais verifie le demarrage :"
-    Write-Host "  .\frontend\src-tauri\binaries\nova-server-<triplet>.exe"
     Write-Host ""
+    Write-Host "C'est le signe d'un moteur vital qui n'est pas entre."
+    Write-Host "L'ancien binaire ampute pesait 13 Mo."
+    Write-Host ""
+    Write-Host "Deux causes possibles :"
+    Write-Host "  - pandas en version 3.x, que les crochets de PyInstaller"
+    Write-Host "    6.22.3 ne suivent pas encore. Corrige par :"
+    Write-Host "      python -m pip install -r backend/requirements.txt"
+    Write-Host "  - un cache de build incomplet. Corrige par :"
+    Write-Host "      Remove-Item -Recurse -Force build, dist"
+    Write-Host "      puis relance ce script."
+    Write-Host ""
+    exit 1
 }
+
+Write-Host "Taille conforme : un backend complet est entre."
 
 # 5. Nom attendu par Tauri : suffixe du triplet de la machine.
 $triple = (rustc --print host-tuple).Trim()
@@ -233,4 +208,5 @@ Write-Host ""
 Write-Host "Backend pret : $targetExe"
 Write-Host "Taille des dependances livrees : $sizeMb Mo"
 Write-Host ""
-Write-Host "Etape suivante : npm run dev"
+Write-Host "Etape suivante : lance le binaire seul pour verifier son demarrage :"
+Write-Host "  .\frontend\src-tauri\binaries\nova-server-$triple.exe"
