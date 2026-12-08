@@ -21,18 +21,32 @@
 # d'abord verifier que les crochets de PyInstaller la suivent,
 # puis relancer le controle de taille decrit dans
 # scripts/build-sidecar.ps1.
+#
+# ATTENTION AUX NOMS DE PAQUETS, ET C'EST UN PIEGE QUI A DEJA COUTE
+# UN BUILD : le code fait "import docx" et "import pptx", mais les
+# paquets PyPI qui fournissent ces modules s'appellent python-docx
+# et python-pptx. Ecrire "docx" ici installe un paquet sans rapport,
+# arrete a la 0.2.4, et pip echoue avec
+#
+#     ERROR: Could not find a version that satisfies the
+#     requirement docx<2,>=1.1
+#
+# Le nom d'import et le nom du paquet ne coincident pas toujours :
+# c'est le nom du PAQUET qui va dans ce fichier.
 
 # Lecture des classeurs — le coeur du travail de NOVA.
 pandas>=2.2,<3
 numpy>=1.26,<3
 openpyxl>=3.1,<4
 
-# Lecture des PDF et des documents bureautiques.
+# Lecture des PDF.
 pdfplumber>=0.11,<1
 pypdf>=4.0,<6
 pypdfium2>=4.0,<5
-docx>=1.1,<2
-pptx>=0.6.23,<2
+
+# Documents bureautiques : noms de paquets, pas noms d'import.
+python-docx>=1.1,<2
+python-pptx>=0.6.23,<2
 
 # Services web, deja importes par le backend.
 requests>=2.31,<3
