@@ -18,14 +18,13 @@ import type { KnowledgeSummary } from "../types/knowledge";
  *   2. la phrase parlable du briefing ;
  *   3. les gestes a faire, avec leur source quand elle existe.
  *
- * FUSION avec le Briefing : les deux vues repondaient a la meme
- * question. FUSION avec le Savoir : ses compteurs eclairent
- * l'action au lieu de vivre dans une vue a part — on voit sur
- * quoi repose le conseil qu'on lit juste apres.
+ * LE BLOC SAVOIR N'EST PAS UNE DECORATION : chaque compteur dit
+ * sur quoi repose le conseil lu juste apres. Sans documents, il
+ * n'y a rien a conseiller — l'interface le dit plutot que
+ * d'afficher des zeros muets.
  *
  * AUCUNE REDONDANCE : le nombre de documents reste dans la barre
- * de commandes, ou il vaut pour toutes les vues. Le Centre dit
- * ce qu'on sait, puis ce qu'on fait.
+ * de commandes, ou il vaut pour toutes les vues.
  *
  * CHAQUE APPEL EST INDEPENDANT : si le briefing manque, les
  * actions restent ; si le savoir manque, le reste reste. Un
@@ -45,6 +44,13 @@ function withDeadline<T>(work: Promise<T>): Promise<T> {
       );
     }),
   ]);
+}
+
+function money(value: number): string {
+  return value.toLocaleString("fr-FR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function DashboardView({
@@ -170,45 +176,67 @@ function DashboardView({
 
   const failed = plan?.sources_failed || [];
 
+  const empty = knowledge
+    ? knowledge.documents === 0
+    : true;
+
   return (
     <div className="nova-center">
       {knowledge && (
         <section className="nova-know">
-          <h2 className="nova-know-title">
-            Ce que NOVA sait
-          </h2>
+          <header className="nova-know-head">
+            <h2 className="nova-know-title">
+              Ce que NOVA sait
+            </h2>
+
+            <span className="nova-know-note">
+              {empty
+                ? "Aucun document lu : rien a mesurer."
+                : `${knowledge.documents} document${
+                    knowledge.documents > 1 ? "s" : ""
+                  } lu${
+                    knowledge.documents > 1 ? "s" : ""
+                  }`}
+            </span>
+          </header>
 
           <div className="nova-know-grid">
             <KnowCard
               label="Fournisseurs"
               value={knowledge.suppliers}
+              hint="Qui vous approvisionne"
             />
 
             <KnowCard
               label="Clients"
               value={knowledge.clients}
+              hint="Qui vous achete"
             />
 
             <KnowCard
               label="Produits"
               value={knowledge.products}
+              hint="References au catalogue"
             />
 
             <KnowCard
               label="Lignes de vente"
               value={knowledge.sales}
+              hint="Operations lues"
             />
 
             <KnowCard
               label="Commissions"
               value={knowledge.commission}
               money
+              hint="Dont 0 encaisse"
             />
 
             <KnowCard
               label="CA identifie"
               value={knowledge.revenue}
               money
+              hint="Chiffre d'affaires suivi"
             />
           </div>
         </section>
@@ -313,30 +341,34 @@ function DashboardView({
 function KnowCard({
   label,
   value,
-  money,
+  money: isMoney,
+  hint,
 }: {
   label: string;
   value: number;
   money?: boolean;
+  hint?: string;
 }) {
-  const shown = money
-    ? value.toLocaleString("fr-FR", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
-    : value.toLocaleString("fr-FR");
-
   return (
-    <div className="nova-know-card">
+    <article className="nova-know-card">
       <span className="nova-know-label">
         {label}
       </span>
 
       <span className="nova-know-value">
-        {shown}
-        {money && <span className="nova-know-unit"> EUR</span>}
+        {isMoney
+          ? money(value)
+          : value.toLocaleString("fr-FR")}
+
+        {isMoney && (
+          <span className="nova-know-unit"> EUR</span>
+        )}
       </span>
-    </div>
+
+      {hint && (
+        <span className="nova-know-hint">{hint}</span>
+      )}
+    </article>
   );
 }
 
