@@ -10,16 +10,32 @@
 #   nova-server-<triplet>._internal  sa copie, pour Tauri
 #   _internal                        la meme, sous le nom simple
 #
-# POURQUOI DEUX COPIES DU DOSSIER : PyInstaller en mode onedir
-# ecrit un executable qui cherche son dossier de dependances sous
-# le nom "_internal", sans suffixe. Tauri recopie le binaire en le
-# renommant d'apres le triplet, mais laisse le dossier tel quel.
-# Au lancement, l'executable cherche donc "_internal" et ne le
-# trouve pas :
+# ==================================================
+# TROIS EMPLACEMENTS, ET C'EST LA CORRECTION DE FOND
+# ==================================================
 #
-#     Failed to load Python DLL '...\_internal\python313.dll'
+# Le binaire est lance depuis TROIS endroits differents selon le
+# mode, et PyInstaller cherche son dossier de dependances a cote de
+# LUI-MEME, pas a l'endroit ou on l'a construit :
 #
-# On livre les deux noms. Aucun des deux ne gene l'autre.
+#   1. frontend/src-tauri/binaries/         le depot, et l'endroit
+#                                           d'ou Tauri part
+#   2. frontend/src-tauri/target/debug/     la ou Tauri COPIE le
+#                                           binaire pour npm run dev
+#   3. le dossier de l'application installee, pour la version livree
+#
+# Une version precedente ne couvrait que le premier. Resultat en
+# mode developpement :
+#
+#     [PYI-27452:ERROR] Failed to load Python DLL
+#       '...\src-tauri\target\debug\_internal\python313.dll'.
+#     LoadLibrary: Le module specifie est introuvable.
+#
+# Tauri copiait bien l'executable dans target/debug, mais laissait
+# le dossier _internal derriere lui : le binaire se retrouvait nu,
+# sans Python, et mourait avant d'ouvrir le port 8000. L'interface
+# n'avait plus personne a qui parler, d'ou les ECONNREFUSED sur
+# /workspace, /briefing et /knowledge.
 #
 # LE CONTROLE DE CONTENU MESURE LA TAILLE, PAS LA FORME DU RANGEMENT.
 #
@@ -27,8 +43,7 @@
 # chaque paquet. C'etait une erreur de methode : PyInstaller range
 # souvent un paquet dans l'archive PYZ, ou sous un autre nom, sans
 # creer de dossier a son nom. Le controle declarait donc absents
-# des paquets bel et bien embarques — openpyxl, fastapi et uvicorn
-# — et envoyait sur une fausse piste.
+# des paquets bel et bien embarques.
 #
 # Seule la TAILLE est un signal fiable : elle grandit de ce que les
 # moteurs pesent. Un backend NOVA complet depasse les 80 Mo ;
@@ -38,13 +53,11 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
 $binaries = Join-Path $root "frontend/src-tauri/binaries"
+$targetDebug = Join-Path $root "frontend/src-tauri/target/debug"
 $dist = Join-Path $root "dist/nova-server"
 
 #
-# Seuil de sante du dossier de dependances. Un backend NOVA complet
-# (pandas, numpy, openpyxl, les lecteurs PDF, FastAPI, uvicorn) pese
-# plusieurs centaines de Mo. En dessous de 80 Mo, c'est qu'un moteur
-# vital n'est pas entre.
+# Seuil de sante du dossier de dependances.
 #
 $minMegabytes = 80
 
@@ -93,21 +106,16 @@ Pop-Location
 if ($gelResult -ne 0) {
     Write-Host ""
     Write-Host "Echec du gel. La raison est dans la sortie ci-dessus."
-    Write-Host "Le spec nomme desormais les modules qu'il n'a pas pu embarquer."
     exit 1
 }
 
 if (-not (Test-Path $dist)) {
     Write-Host "Echec : $dist introuvable."
-    Write-Host "Verifiez la sortie de PyInstaller ci-dessus."
     exit 1
 }
 
 #
 # 4. CONTROLE DE CONTENU.
-#
-# Un gel "reussi" peut avoir oublie un moteur : on mesure donc ce
-# qui est reellement la, avant de livrer quoi que ce soit.
 #
 Write-Host ""
 Write-Host "Controle du contenu gele..."
@@ -131,9 +139,7 @@ Write-Host "Dossier de dependances : $sizeMb Mo"
 if ($sizeMb -lt $minMegabytes) {
     Write-Host ""
     Write-Host "ATTENTION : $sizeMb Mo, alors que $minMegabytes Mo sont attendus."
-    Write-Host ""
     Write-Host "C'est le signe d'un moteur vital qui n'est pas entre."
-    Write-Host "L'ancien binaire ampute pesait 13 Mo."
     Write-Host ""
     Write-Host "Deux causes possibles :"
     Write-Host "  - pandas en version 3.x, que les crochets de PyInstaller"
@@ -141,7 +147,6 @@ if ($sizeMb -lt $minMegabytes) {
     Write-Host "      python -m pip install -r backend/requirements.txt"
     Write-Host "  - un cache de build incomplet. Corrige par :"
     Write-Host "      Remove-Item -Recurse -Force build, dist"
-    Write-Host "      puis relance ce script."
     Write-Host ""
     exit 1
 }
@@ -164,12 +169,41 @@ if (-not (Test-Path $sourceExe)) {
     exit 1
 }
 
-# 6. Copie vers src-tauri/binaries.
 #
-# Le dossier cible est recree a chaque fois : une copie partielle
-# d'une execution precedente laisserait un melange de fichiers
-# anciens et recents, plus difficile a diagnostiquer qu'une
-# absence franche.
+# 6. Copie du dossier de dependances vers CHAQUE emplacement.
+#
+# La fonction qui suit sert les trois endroits ou le binaire peut
+# etre lance. Le dossier cible est recree a chaque fois : une copie
+# partielle d'une execution precedente laisserait un melange de
+# fichiers anciens et recents, plus difficile a diagnostiquer
+# qu'une absence franche.
+#
+function Copy-InternalTo {
+    param(
+        [string]$Destination,
+        [string]$Label
+    )
+
+    if (-not (Test-Path $Destination)) {
+        New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    }
+
+    $target = Join-Path $Destination "_internal"
+
+    if (Test-Path $target) {
+        Remove-Item $target -Recurse -Force
+    }
+
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+
+    Copy-Item (Join-Path $internal "*") $target -Recurse -Force
+
+    Write-Host "Dependances copiees : $Label"
+}
+
+#
+# 6a. Le depot : c'est d'ici que Tauri part, et il y cherche
+#     "binaries/nova-server-<triplet>".
 #
 if (Test-Path $binaries) {
     Remove-Item $binaries -Recurse -Force
@@ -188,9 +222,7 @@ Copy-Item $sourceExe $targetExe -Force
 #   - sans suffixe, parce que c'est le nom que l'executable
 #     lui-meme cherche au lancement.
 #
-# Copy-Item copie le CONTENU d'un dossier : on cree donc la cible
-# avant, sinon PowerShell refuse avec DirectoryNotFoundException.
-#
+
 foreach ($name in @(
     "nova-server-$triple._internal",
     "_internal"
@@ -204,9 +236,42 @@ foreach ($name in @(
     Write-Host "Dependances copiees : $name"
 }
 
+#
+# 6b. target/debug : la ou Tauri COPIE le binaire pour npm run dev.
+#
+# C'est l'emplacement qui manquait, et c'est lui qui produisait :
+#
+#     [PYI-27452:ERROR] Failed to load Python DLL
+#       '...\target\debug\_internal\python313.dll'
+#
+# Ce dossier n'existe qu'apres une premiere compilation Rust. On ne
+# le cree donc que s'il est deja la : inutile de fabriquer une
+# arborescence que Cargo effacera au premier build.
+#
+if (Test-Path $targetDebug) {
+
+    Copy-InternalTo `
+        -Destination $targetDebug `
+        -Label "target/debug/_internal"
+
+    #
+    # Le binaire copie par Tauri s'appelle "nova-server-<triplet>".
+    # Si PyInstaller a produit un _internal sans suffixe, c'est ce
+    # nom que lui cherchera.
+    #
+
+} else {
+
+    Write-Host ""
+    Write-Host "target/debug absent : compile une premiere fois avec"
+    Write-Host "  npm run dev"
+    Write-Host "puis relance ce script pour y deposer les dependances."
+
+}
+
 Write-Host ""
 Write-Host "Backend pret : $targetExe"
 Write-Host "Taille des dependances livrees : $sizeMb Mo"
 Write-Host ""
-Write-Host "Etape suivante : lance le binaire seul pour verifier son demarrage :"
+Write-Host "Verification rapide, avant Tauri :"
 Write-Host "  .\frontend\src-tauri\binaries\nova-server-$triple.exe"
