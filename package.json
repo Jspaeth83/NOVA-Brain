@@ -4,7 +4,8 @@
   "version": "2.19.0",
   "type": "module",
   "scripts": {
-    "dev": "python scripts/launch.py --web",
+    "dev": "python scripts/launch.py",
+    "dev:web": "python scripts/launch.py --web",
     "nova": "python scripts/launch.py",
     "backend": "python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000",
     "frontend": "npm --prefix frontend run dev",

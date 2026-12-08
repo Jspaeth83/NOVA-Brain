@@ -7,14 +7,29 @@ Deux modes :
   python scripts/launch.py          -> backend + application Tauri
   python scripts/launch.py --web    -> backend + interface web seule
 
-Le mode --web est celui du travail quotidien : il ne demande ni
-Rust ni Tauri, il ouvre simplement l'interface dans le navigateur
-sur http://localhost:5173.
+CE QUI A CHANGE : en mode bureau, le lanceur ne demarre PAS le
+backend lui-meme.
 
-Le backend est arrete proprement quand on ferme l'interface.
+POURQUOI : l'application Tauri embarque son propre backend et le
+lance au demarrage (voir src-tauri/src/lib.rs). Le lanceur en
+demarrait un second sur le meme port : le premier occupait 8000,
+le second echouait silencieusement, et l'interface pouvait tomber
+sur un serveur a moitie vivant.
+
+Desormais :
+
+  - mode bureau : le lanceur verifie que le backend embarque
+    existe, puis lance Tauri, qui fait demarrer le sien ;
+  - mode web : le lanceur demarre le backend, comme avant, parce
+    qu'il n'y a pas de Tauri pour le faire.
+
+Il verifie aussi que la partie Rust est installee et qu'aucun
+backend ne traine d'une session precedente, pour donner un
+message clair plutot qu'une erreur de Tauri en anglais.
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -32,7 +47,7 @@ def project_root():
 
     """
     Racine du projet : le dossier qui contient le dossier
-    "backend". scripts/launch.py est un niveau en dessous.
+    backend. scripts/launch.py est un niveau en dessous.
     """
 
     here = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +96,37 @@ def frontend_installed(root):
     )
 
 
+def sidecar_path(root):
+
+    """
+    Le backend embarque. Tauri le cherche sous ce nom exact, avec
+    le suffixe de la plateforme ajoute par Tauri lui-meme.
+    """
+
+    folder = os.path.join(
+        root, "frontend", "src-tauri", "binaries"
+    )
+
+    if not os.path.isdir(folder):
+
+        return None
+
+    for name in sorted(os.listdir(folder)):
+
+        if name.startswith("nova-server"):
+
+            return os.path.join(folder, name)
+
+    return None
+
+
+def rust_installed():
+
+    """cargo est-il disponible ?"""
+
+    return shutil.which("cargo") is not None
+
+
 def main():
 
     web_only = "--web" in sys.argv
@@ -118,46 +164,71 @@ def main():
 
     print(f"Racine du projet : {root}")
 
-    print("Demarrage du backend NOVA...")
+    #
+    # --------------------------------------------------
+    # Mode web : le lanceur fait tourner le backend.
 
-    backend = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            ASGI_APP,
-            "--host",
-            BACKEND_HOST,
-            "--port",
-            str(BACKEND_PORT),
-        ],
-        cwd=root,
-        env=env,
-    )
+    if web_only:
 
-    try:
-
-        if not wait_for_backend():
+        if wait_for_backend(timeout=2):
 
             print(
-                "Le backend n'a pas repondu en "
-                f"{READY_TIMEOUT} secondes."
+                "Un backend repond deja sur le port "
+                f"{BACKEND_PORT} : il sera reutilise."
             )
 
-            print("Lance-le a la main pour voir l'erreur :")
-
-            print(
-                "  python -m uvicorn " + ASGI_APP
-                + " --host 127.0.0.1 --port 8000"
+            return subprocess.call(
+                [
+                    "npm",
+                    "--prefix",
+                    "frontend",
+                    "run",
+                    "dev",
+                ],
+                cwd=root,
+                shell=True,
             )
 
-            backend.terminate()
+        print("Demarrage du backend NOVA...")
 
-            return 1
+        backend = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                ASGI_APP,
+                "--host",
+                BACKEND_HOST,
+                "--port",
+                str(BACKEND_PORT),
+            ],
+            cwd=root,
+            env=env,
+        )
 
-        print("Backend pret.")
+        try:
 
-        if web_only:
+            if not wait_for_backend():
+
+                print(
+                    "Le backend n'a pas repondu en "
+                    f"{READY_TIMEOUT} secondes."
+                )
+
+                print(
+                    "Lance-le a la main pour voir l'erreur :"
+                )
+
+                print(
+                    "  python -m uvicorn " + ASGI_APP
+                    + " --host 127.0.0.1 --port 8000"
+                )
+
+                backend.terminate()
+
+                return 1
+
+            print("Backend pret.")
 
             print(
                 "Ouverture de l'interface sur "
@@ -176,32 +247,117 @@ def main():
                 shell=True,
             )
 
-        print("Ouverture de l'application...")
+        finally:
 
-        return subprocess.call(
-            [
-                "npm",
-                "--prefix",
-                "frontend",
-                "run",
-                "tauri",
-                "dev",
-            ],
-            cwd=root,
-            shell=True,
+            backend.terminate()
+
+            try:
+
+                backend.wait(timeout=10)
+
+            except subprocess.TimeoutExpired:
+
+                backend.kill()
+
+    #
+    # --------------------------------------------------
+    # Mode bureau : Tauri demarre SON backend.
+
+    sidecar = sidecar_path(root)
+
+    if sidecar is None:
+
+        print(
+            "Le backend embarque est absent : "
+            "frontend/src-tauri/binaries/nova-server-*"
         )
 
-    finally:
+        print("")
 
-        backend.terminate()
+        print(
+            "L'application de bureau en a besoin : c'est lui "
+            "qui alimente l'interface. Construis-le d'abord :"
+        )
 
-        try:
+        print(
+            "  powershell -ExecutionPolicy Bypass "
+            "-File build-sidecar.ps1"
+        )
 
-            backend.wait(timeout=10)
+        print("")
 
-        except subprocess.TimeoutExpired:
+        print(
+            "En attendant, l'interface web fonctionne : "
+            "npm run dev"
+        )
 
-            backend.kill()
+        return 1
+
+    print(
+        "Backend embarque trouve : "
+        f"{os.path.basename(sidecar)}"
+    )
+
+    if not rust_installed():
+
+        print("")
+
+        print(
+            "cargo est introuvable : l'application de bureau "
+            "demande la chaine Rust."
+        )
+
+        print(
+            "Installe-la depuis https://rustup.rs, puis "
+            "relance cette commande."
+        )
+
+        print("")
+
+        print(
+            "En attendant, l'interface web fonctionne : "
+            "npm run dev"
+        )
+
+        return 1
+
+    #
+    # Un backend tourne peut-etre encore d'une session precedente :
+    # il occuperait le port, et celui de Tauri echouerait. On
+    # previent plutot que de laisser deviner.
+
+    if wait_for_backend(timeout=2):
+
+        print("")
+
+        print(
+            "Attention : un backend repond deja sur le port "
+            f"{BACKEND_PORT}."
+        )
+
+        print(
+            "Celui de l'application ne pourra pas s'y installer. "
+            "Ferme l'ancienne session avant de continuer."
+        )
+
+        print("")
+
+        return 1
+
+    print("Ouverture de l'application...")
+
+    return subprocess.call(
+        [
+            "npm",
+            "--prefix",
+            "frontend",
+            "run",
+            "tauri",
+            "dev",
+        ],
+        cwd=root,
+        shell=True,
+    )
 
 
 if __name__ == "__main__":
