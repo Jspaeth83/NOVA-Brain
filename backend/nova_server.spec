@@ -4,10 +4,9 @@
 #
 # CHEMINS : le fichier .spec est dans backend/. PyInstaller resout
 # les chemins qui lui sont donnes RELATIVEMENT AU DOSSIER DU SPEC.
-# Le point d'entree est donc "sidecar.py", et non "backend/sidecar.py"
-# — une version precedente doublait le nom du dossier et echouait.
+# Le point d'entree est donc "sidecar.py".
 #
-# pathex doit porter la RACINE du projet, pour que l'import
+# pathex porte la RACINE du projet, pour que l'import
 # "backend.api.main:app" soit resolvable depuis le binaire gele.
 #
 # POURQUOI LE PAQUET EST AUSSI DANS datas ET hiddenimports :
@@ -19,24 +18,30 @@
 #
 #     ModuleNotFoundError: No module named 'backend.api'
 #
-# Trois precautions se cumulent donc ici :
+# Trois precautions se cumulent ici : un import explicite dans
+# sidecar.py, collect_submodules, et la copie des sources dans
+# datas.
 #
-#   1. un import explicite dans sidecar.py, que l'analyse suit ;
-#   2. collect_submodules, qui liste tout le paquet ;
-#   3. datas, qui copie les fichiers du paquet a cote du binaire,
-#      pour les cas ou un module est charge par chemin de fichier.
+# LE SILENCE EST DESORMAIS INTERDIT, ET C'EST LA CORRECTION DE FOND :
 #
-# MODE "onedir", PAS "onefile", ET C'EST UN CHOIX DELIBERE :
+# la version precedente enveloppait chaque collect_submodules dans
+# un try/except qui avalait l'erreur. Quand un moteur n'etait pas
+# embarque, le build se terminait AVEC SUCCES en produisant un
+# binaire qui mourait a l'execution :
 #
-#   en mode onefile, tout est extrait dans un dossier temporaire a
-#   chaque demarrage. Le lancement prend plusieurs secondes, et
-#   surtout le processus reel est un ENFANT du lanceur : l'application
-#   de bureau ne peut pas l'arreter, et un serveur orphelin garderait
-#   le port 8000 occupe.
+#     ModuleNotFoundError: No module named 'pandas'
+#     [PYI-18008:ERROR] Failed to execute script 'sidecar'
 #
-#   en mode onedir, l'executable et ses dependances sont cote a cote.
-#   Le demarrage est immediat, et le garde-fou de parent_pid() suffit
-#   a garantir l'arret.
+# On ne decouvrait donc le probleme qu'en ouvrant l'application.
+# Desormais chaque moteur est verifie : ce qui manque est NOMME, et
+# un module vital fait echouer le build immediatement.
+#
+# PANDAS EN VERSION 2.x : voir backend/requirements.txt. PyInstaller
+# 6.22.3 ne suit pas encore l'arbre de la 3.x.
+#
+# MODE "onedir" : l'executable et ses dependances sont cote a cote.
+# Le demarrage est immediat, et le garde-fou de parent_pid() suffit
+# a garantir l'arret.
 
 import os
 
@@ -47,6 +52,64 @@ from PyInstaller.utils.hooks import (
 PROJECT_ROOT = os.path.abspath(
     os.path.join(SPECPATH, "..")
 )
+
+
+#
+# --------------------------------------------------
+# Verification de pandas AVANT le gel
+#
+# Un build qui ne peut pas embarquer pandas ne doit pas aller au
+# bout : mieux vaut un echec net ici qu'un binaire mort decouvert
+# a l'ouverture de l'interface.
+#
+
+try:
+
+    import pandas
+
+    print(
+        "[SPEC] pandas "
+        f"{pandas.__version__} "
+        f"depuis {os.path.dirname(pandas.__file__)}"
+    )
+
+    PANDAS_MAJOR = int(
+        str(pandas.__version__).split(".")[0]
+    )
+
+    if PANDAS_MAJOR >= 3:
+
+        raise SystemExit(
+            "\n"
+            "[SPEC] ARRET : pandas "
+            f"{pandas.__version__} est installe.\n"
+            "PyInstaller 6.22.3 embarque des crochets "
+            "ecrits pour pandas 2.x : avec la 3.x, le "
+            "build reussit mais n'embarque RIEN, et le "
+            "binaire meurt a l'execution.\n"
+            "Installe la branche 2.x puis relance :\n"
+            "    python -m pip install "
+            "\"pandas>=2.2,<3\"\n"
+        )
+
+except ImportError:
+
+    raise SystemExit(
+        "\n"
+        "[SPEC] ARRET : pandas est introuvable dans "
+        "l'interpreteur qui lance PyInstaller.\n"
+        "C'est cet interpreteur qui decide de ce qui "
+        "entre dans le binaire.\n"
+        "Installe les dependances puis relance :\n"
+        "    python -m pip install -r "
+        "backend/requirements.txt\n"
+    )
+
+
+#
+# --------------------------------------------------
+# Modules a embarquer
+#
 
 hiddenimports = []
 
@@ -69,30 +132,95 @@ hiddenimports += collect_submodules("pydantic")
 hiddenimports += collect_submodules("backend")
 
 #
-# openpyxl, pdfplumber et pypdf chargent des moteurs a l'execution.
+# --------------------------------------------------
+# Moteurs de lecture et de service
 #
-for module in (
+# PANDAS EST VITAL : excel_memory_builder.py l'importe au niveau
+# module, et diagnostics.py importe ce fichier au niveau module.
+# Sans lui, le backend meurt avant d'avoir servi la moindre
+# requete — donc avant d'afficher le moindre document.
+#
+
+VITAL = (
+    "pandas",
+    "numpy",
     "openpyxl",
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+)
+
+OPTIONAL = (
     "pdfplumber",
     "pypdf",
     "pypdfium2",
     "docx",
     "pptx",
     "requests",
-):
+)
+
+missing_vital = []
+missing_optional = []
+
+for module in VITAL + OPTIONAL:
 
     try:
 
-        hiddenimports += collect_submodules(module)
+        submodules = collect_submodules(module)
 
-    except Exception:
+    except Exception as error:
 
-        pass
+        if module in VITAL:
+
+            missing_vital.append(
+                f"{module} ({type(error).__name__})"
+            )
+
+        else:
+
+            missing_optional.append(
+                f"{module} ({type(error).__name__})"
+            )
+
+        continue
+
+    hiddenimports += submodules
+
+    print(
+        f"[SPEC] {module} : "
+        f"{len(submodules)} sous-module(s)"
+    )
+
+if missing_optional:
+
+    print(
+        "[SPEC] ATTENTION, moteurs absents : "
+        + ", ".join(missing_optional)
+    )
+
+    print(
+        "[SPEC] Les formats correspondants ne seront "
+        "pas lisibles dans le binaire."
+    )
+
+if missing_vital:
+
+    raise SystemExit(
+        "\n"
+        "[SPEC] ARRET : modules VITAUX absents : "
+        + ", ".join(missing_vital)
+        + "\n"
+        "Un binaire sans eux meurt au demarrage.\n"
+        "Installe-les puis relance :\n"
+        "    python -m pip install -r "
+        "backend/requirements.txt\n"
+    )
+
 
 #
-# Le paquet backend lui-meme, en fichiers sources. Certains modules
-# de NOVA sont charges par chemin de fichier plutot que par import :
-# les copier garantit qu'ils sont trouvables dans le binaire gele.
+# Le paquet backend lui-meme, en fichiers sources : certains
+# modules sont charges par chemin de fichier plutot que par
+# import.
 #
 datas = [
     (
@@ -111,12 +239,14 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
+    #
+    # Seul ce qui n'est jamais appele par l'application est
+    # exclu. La liste est courte a dessein : matplotlib et pytest
+    # ne sont jamais importes par le backend, tkinter non plus.
+    #
     excludes=[
         "tkinter",
         "matplotlib",
-        "numpy",
-        "pandas",
-        "PIL",
         "pytest",
     ],
     noarchive=False,
