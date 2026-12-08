@@ -9,7 +9,7 @@ GARDE-FOU DE FIN DE PROCESSUS, ET C'EST LE POINT CRITIQUE :
 
 lorsqu'un executable PyInstaller est lance par l'application de
 bureau, il nait d'un processus parent a qui l'on a demande de
-mourir avec lui. Mais quand l'application lance un backend gelé,
+mourir avec lui. Mais quand l'application lance un backend gele,
 le processus tue est le LANCEUR, pas le serveur : celui-ci
 survivrait, garderait le port 8000 occupe, et le prochain
 demarrage echouerait en silence.
@@ -22,6 +22,19 @@ Le parent est transmis par le lanceur dans la variable
 d'environnement NOVA_PARENT_PID. Sans cette variable, la
 surveillance ne s'active pas : le mode developpement n'est pas
 touche.
+
+IMPORT EXPLICITE DE L'APPLICATION, ET C'EST LE POINT SUBTIL :
+
+uvicorn.run recoit une CHAINE — "backend.api.main:app" — et
+charge le module a l'execution, par son nom. L'analyse de
+PyInstaller ne voit donc jamais cette dependance : elle lit le
+code, et une chaine de caracteres n'est pas un import. L'executable
+se construisait sans le paquet backend, et mourait au demarrage :
+
+    ModuleNotFoundError: No module named 'backend.api'
+
+L'import ci-dessous, inutilise a l'oeil, force l'analyse a
+embarquer le paquet entier. C'est sa seule fonction.
 """
 
 import os
@@ -29,6 +42,13 @@ import sys
 import threading
 import time
 from typing import Optional
+
+#
+# Import de l'application FastAPI. PyInstaller le suit et embarque
+# le paquet backend. Ne pas retirer : rien ici ne s'en sert
+# directement, uvicorn le recharge par son nom.
+#
+from backend.api.main import app as _app  # noqa: F401
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -140,8 +160,14 @@ def serve() -> None:
         flush=True,
     )
 
+    #
+    # On passe l'objet deja importe plutot qu'une chaine : si le
+    # module a ete embarque, autant s'en servir directement. Le
+    # chargement par nom reste un filet, pour le cas d'un ajout
+    # de module non importe ici.
+    #
     uvicorn.run(
-        "backend.api.main:app",
+        _app,
         host=HOST,
         port=PORT,
         log_level="info",

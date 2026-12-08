@@ -10,6 +10,22 @@
 # pathex doit porter la RACINE du projet, pour que l'import
 # "backend.api.main:app" soit resolvable depuis le binaire gele.
 #
+# POURQUOI LE PAQUET EST AUSSI DANS datas ET hiddenimports :
+#
+# uvicorn recoit le nom du module sous forme de CHAINE et le charge
+# a l'execution. L'analyse statique ne suit pas une chaine de
+# caracteres : sans precaution, le paquet backend n'est pas
+# embarque et l'executable meurt au demarrage avec
+#
+#     ModuleNotFoundError: No module named 'backend.api'
+#
+# Trois precautions se cumulent donc ici :
+#
+#   1. un import explicite dans sidecar.py, que l'analyse suit ;
+#   2. collect_submodules, qui liste tout le paquet ;
+#   3. datas, qui copie les fichiers du paquet a cote du binaire,
+#      pour les cas ou un module est charge par chemin de fichier.
+#
 # MODE "onedir", PAS "onefile", ET C'EST UN CHOIX DELIBERE :
 #
 #   en mode onefile, tout est extrait dans un dossier temporaire a
@@ -29,7 +45,7 @@ from PyInstaller.utils.hooks import (
 )
 
 PROJECT_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(SPECPATH), "..")
+    os.path.join(SPECPATH, "..")
 )
 
 hiddenimports = []
@@ -73,12 +89,24 @@ for module in (
 
         pass
 
+#
+# Le paquet backend lui-meme, en fichiers sources. Certains modules
+# de NOVA sont charges par chemin de fichier plutot que par import :
+# les copier garantit qu'ils sont trouvables dans le binaire gele.
+#
+datas = [
+    (
+        os.path.join(PROJECT_ROOT, "backend"),
+        "backend",
+    ),
+]
+
 
 a = Analysis(
     [os.path.join(SPECPATH, "sidecar.py")],
     pathex=[PROJECT_ROOT],
     binaries=[],
-    datas=[],
+    datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
