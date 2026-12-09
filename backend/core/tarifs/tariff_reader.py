@@ -11,46 +11,31 @@ reference, un prix, un gencode, une contenance, plus les attributs
 que le document donne (degre, TVA, droits, conditionnement,
 marque, millesime).
 
-CE QUI LE REND GENERIQUE, ET C'EST LA MECANIQUE VERIFIEE :
+CE QUI LE REND GENERIQUE :
 
   1. il cherche la ligne d'en-tete, celle qui porte le plus de
      colonnes reconnues ;
   2. il nomme chaque colonne d'apres son INTITULE, jamais d'apres
-     sa position. Un tarif qui change l'ordre de ses colonnes, ou
-     qui en glisse une vide, se lit quand meme ;
+     sa position ;
   3. une ligne doit porter un PRIX pour etre un produit ;
   4. le fournisseur est lu DANS L'EN-TETE du document, pas dans le
-     chemin du dossier : les tarifs portent le nom de la maison
-     qui les emet.
-
-L'ORDRE DES COLONNES DE PRIX DECIDE, ET C'EST LA CORRECTION :
-
-"hthd", "ht hors droits", "htt droits" passent AVANT "ht di",
-"pu htt", "prix public". Sur le classeur des bieres, prendre
-"HT E DI" comme prix principal donnait 1,61 au lieu de 1,45 : le
-prix droits inclus au lieu du prix paye au fournisseur.
-
-L'UNIVERS SE DEDUIT DES PRODUITS, PAS DU NOM DU FICHIER :
-
-un tarif de vins ne dit pas toujours "vin" — celui de Horcher
-n'annonce que des cepages. L'univers se lit donc dans les NOMS
-DES PRODUITS du document, et c'est le VOTE de ces produits qui
-tranche.
-
-L'ORDRE DES UNIVERS DECIDE, ET C'EST LA SECONDE CORRECTION :
-
-"Vins" et "Bières" passent AVANT "Sans alcool". Une biere sans
-alcool reste une biere : avec l'ordre inverse, le rayon "SANS
-ALCOOL" d'un classeur de bieres scindait le document en deux
-univers, 64 produits d'un cote et 55 de l'autre.
+     chemin du dossier ;
+  5. l'univers (Bieres, Vins, Spiritueux, Sans alcool, Soft) est
+     deduit du VOTE des noms de produits, pas d'un mot trouve dans
+     le nom du fichier.
 
 CE QUI N'EST PAS UN PRODUIT :
 
-une contenance seule ("75CL"), une mention de service ("jusqu'a
-epuisement du stock", "produits disponibles en box"), un
-intitule de colonne egare. Sans ces garde-fous, un classeur dont
-la colonne de prix est vide produit des dizaines de faux
-produits.
+  - une contenance seule ("75CL") ;
+  - une provenance seule ("BELGIQUE", "ALLEMAGNE") ;
+  - une mention de service ("jusqu'a epuisement du stock",
+    "produits disponibles en box") ;
+  - un intitule de colonne egare ("Reference").
+
+La provenance seule est la regle qui manquait : un classeur range
+par pays fait de "BELGIQUE" un faux produit. Le test du lecteur
+la verifie, et elle avait ete perdue en passant du lecteur de vins
+au lecteur de produits.
 
 REGLE DE JUSTESSE :
 
@@ -92,8 +77,7 @@ UNIVERS = (
 # Ce qui, dans un NOM DE PRODUIT, dit l'univers.
 #
 # L'ORDRE COMPTE : "Vins" et "Bières" avant "Sans alcool". Une
-# biere sans alcool est d'abord une biere ; un vin d'abord un vin.
-# L'ordre inverse scindait un classeur de bieres en deux univers.
+# biere sans alcool est d'abord une biere.
 #
 
 UNIVERS_MARKERS = (
@@ -206,13 +190,6 @@ UNIVERS_MARKERS = (
         ),
     ),
 )
-
-#
-# Les colonnes reconnues, et les intitules qui les designent.
-#
-# L'ORDRE COMPTE : le prix hors droits d'abord, le prix droits
-# inclus ensuite, les prix publics conseilles en dernier.
-#
 
 COLUMN_KEYS = [
     (
@@ -425,6 +402,19 @@ ONLY_CONTENANCE_RE = re.compile(
     re.IGNORECASE,
 )
 
+#
+# Une provenance seule n'est pas un nom de produit : un classeur
+# range par pays en fait de faux produits.
+#
+
+ONLY_COUNTRY_RE = re.compile(
+    r"^(france|belgique|allemagne|italie|espagne|portugal"
+    r"|angleterre|pays-bas|pays bas|irlande|ecosse|autriche|suisse"
+    r"|etats-unis|pologne|luxembourg|danemark|suede|norvege|grece"
+    r"|hongrie|republique tcheque|slovaquie|roumanie|bulgarie)$",
+    re.IGNORECASE,
+)
+
 
 def fold(text: str) -> str:
 
@@ -556,6 +546,15 @@ def is_section(text: str) -> bool:
 
 def is_not_a_product(name: str) -> bool:
 
+    """
+    Vrai quand le texte n'est pas un nom de produit :
+
+      - une contenance seule ("75CL") ;
+      - une provenance seule ("BELGIQUE") ;
+      - une mention de service ;
+      - un intitule de colonne egare ("Reference").
+    """
+
     text = str(name or "").strip()
 
     if len(text) < 3:
@@ -575,6 +574,10 @@ def is_not_a_product(name: str) -> bool:
             return True
 
     if ONLY_CONTENANCE_RE.match(low):
+
+        return True
+
+    if ONLY_COUNTRY_RE.match(low):
 
         return True
 
@@ -666,8 +669,8 @@ def univers_from_products(names) -> str:
 
     """
     L'univers D'UN DOCUMENT : l'univers majoritaire parmi ses
-    noms de produits. C'est le vote des produits qui tranche,
-    pas un mot trouve dans le nom du fichier.
+    noms de produits. C'est le vote des produits qui tranche, pas
+    un mot trouve dans le nom du fichier.
     """
 
     scores: Dict[str, int] = {}
@@ -843,9 +846,7 @@ def products_from_rows(rows):
     Une feuille ou un tableau -> des produits, et le fournisseur
     lu dans l'en-tete.
 
-    Une ligne sans prix n'est pas un produit. C'est la regle qui
-    supprime les contenances, les mentions de service et les
-    fragments de conditions generales.
+    Une ligne sans prix n'est pas un produit.
     """
 
     best_index = None
@@ -906,8 +907,7 @@ def products_from_rows(rows):
 
         #
         # Un bandeau de section : une seule cellule courte. Il
-        # porte le rayon ou la provenance, jamais l'univers —
-        # sinon "SANS ALCOOL" rangerait tout le document.
+        # porte le rayon ou la provenance, jamais l'univers.
         #
 
         if len(filled) == 1 and len(filled[0]) < 45:
