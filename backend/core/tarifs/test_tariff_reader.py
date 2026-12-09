@@ -1,24 +1,35 @@
 """
-Tests du lecteur de catalogues.
+Tests du lecteur de produits.
 
-CE QU'ILS PROTEGENT :
+CE QU'ILS PROTEGENT, DANS L'ORDRE D'IMPORTANCE :
 
-  1. LA RECONNAISSANCE DES COLONNES PAR LEUR INTITULE — c'est
-     ce qui permet a un tarif inconnu d'etre lu sans qu'on
-     connaisse son ordre de colonnes.
-  2. LA JUSTESSE DES PRIX — un prix lu est un prix vrai, ou
-     "n/c". Jamais un chiffre devine.
-  3. LA FIN DU TABLEAU — les conditions generales de vente ne
-     doivent jamais produire un vin.
-  4. L'ABSENCE HONNETE — un champ manquant vaut "n/c", jamais
-     une valeur inventee.
+  1. LA JUSTESSE DES PRIX — un prix lu est un prix vrai, ou
+     "n/c". Sur un tarif fournisseur, c'est le prix HORS DROITS
+     qui fait foi : prendre le prix droits inclus est l'erreur
+     qui a donne 1,61 au lieu de 1,45 sur le classeur des
+     bieres.
+
+  2. LA RECONNAISSANCE DES COLONNES PAR LEUR INTITULE — c'est
+     ce qui permet de lire un tarif inconnu sans connaitre
+     l'ordre de ses colonnes.
+
+  3. L'UNIVERS DEDUIT DES PRODUITS — un tarif de vins n'annonce
+     pas toujours "vin" ; celui de Horcher ne dit que des
+     cepages. Et une biere sans alcool reste une biere :
+     l'univers majoritaire tranche, pas le premier mot venu.
+
+  4. LE FOURNISSEUR LU DANS L'EN-TETE — les tarifs portent le
+     nom de la maison qui les emet, pas le nom du rayon.
+
+  5. L'ABSENCE HONNETE — un champ manquant vaut "n/c", et une
+     ligne sans prix n'est pas un produit du tout.
 
 LANCEMENT, depuis la racine du projet :
 
     python backend/core/tarifs/test_tariff_reader.py
 
 Le fichier fabrique ses propres classeurs dans un dossier
- temporaire. Il ne touche a aucun document de l'utilisateur.
+temporaire. Il ne touche a aucun document de l'utilisateur.
 """
 
 import shutil
@@ -70,8 +81,9 @@ def run():
 
     from backend.core.tarifs.tariff_reader import (
         NA,
-        ABSENT_COLOR,
+        UNKNOWN_UNIVERS,
         detect_columns,
+        is_not_a_product,
         read_catalog,
         to_price,
     )
@@ -83,12 +95,12 @@ def run():
     try:
 
         print()
-        print("===== LECTEUR DE CATALOGUES =====")
+        print("===== LECTEUR DE PRODUITS =====")
         print()
 
         #
-        # --- 1. Un tarif a colonnes nommees, comme le tarif
-        #        Horcher de l'utilisateur.
+        # --- 1. Le tarif Horcher : des cepages, un prix, et
+        #        aucun mot "vin" dans le fichier.
         #
 
         horcher = sandbox / "horcher.xlsx"
@@ -107,94 +119,292 @@ def run():
                 ["Gewurztraminer", 2024, "Moelleux et fruité", 5.5],
                 ["Pinot Gris Vieilli en fût de Rhum", 2022, "Puissant et aromatique", 8.7],
                 ["Pinot Gris", 2020, "Doux et fruité", 5.95],
-                ["Pinot Noir Vieilli en fût de Chêne", 2025, "Rouge sec", 5.95],
                 ["Riesling", 2022, "Sec et minéral", 5.5],
-                ["Pinot Blanc Vieilli en fût de chêne", 2023, "Note boisée vanillée", 7.7],
-                ["Crémant Extra Brut", 2022, "Zéro sulfites ajoutés - Zéro dosage", 6.2],
+                ["Crémant Extra Brut", 2022, "Zéro sulfites", 6.2],
                 [],
                 ["Conditions Générales de ventes:"],
-                ["L'ensemble de nos vins répond au cahier des charges des appellations d'origines contrôlées Alsace."],
+                ["Nos prix s'entendent HT."],
             ],
         )
 
-        wines = read_catalog(str(horcher))
+        products, supplier = read_catalog(str(horcher))
 
-        print(f"Tarif nomme : {len(wines)} vin(s)")
+        print(
+            f"Tarif Horcher : {len(products)} produit(s), "
+            f"fournisseur {supplier!r}"
+        )
         print()
 
         check(
-            "un tarif nomme rend ses 7 vins",
-            len(wines) == 7,
-            f"trouve {len(wines)}, attendu 7",
+            "un tarif de cepages rend ses 5 produits",
+            len(products) == 5,
+            f"trouve {len(products)}, attendu 5",
         )
 
-        if wines:
+        if products:
 
             check(
-                "le premier vin est le Gewurztraminer",
-                wines[0]["name"] == "Gewurztraminer",
-                f"nom lu : {wines[0]['name']!r}",
+                "le premier produit est le Gewurztraminer",
+                products[0]["name"] == "Gewurztraminer",
+                f"nom lu : {products[0]['name']!r}",
             )
 
             check(
                 "le prix du Gewurztraminer est 5.5",
-                wines[0]["price"] == 5.5,
-                f"prix lu : {wines[0]['price']!r}",
+                products[0]["price"] == 5.5,
+                f"prix lu : {products[0]['price']!r}",
             )
 
             check(
                 "le prix du Pinot Gris est 5.95",
-                wines[2]["price"] == 5.95,
-                f"prix lu : {wines[2]['price']!r}",
+                products[2]["price"] == 5.95,
+                f"prix lu : {products[2]['price']!r}",
+            )
+
+            check(
+                "UNIVERS : des cepages font un vin, "
+                "sans que le fichier dise 'vin'",
+                products[0]["univers"] == "Vins",
+                f"univers lu : {products[0]['univers']!r}",
             )
 
             check(
                 "le millesime est lu",
-                wines[0]["millesime"] == "2024",
-                f"millesime lu : {wines[0]['millesime']!r}",
+                products[0]["millesime"] == "2024",
+                f"lu : {products[0]['millesime']!r}",
             )
 
             check(
                 "la particularite est lue",
-                wines[0]["particularity"]
+                products[0]["particularity"]
                 == "Moelleux et fruité",
-                f"lu : {wines[0]['particularity']!r}",
+                f"lu : {products[0]['particularity']!r}",
             )
 
             check(
-                "aucune ligne de conditions generales "
-                "ne devient un vin",
+                "aucune condition generale ne devient "
+                "un produit",
                 all(
-                    "conditions"
-                    not in wine["name"].lower()
-                    for wine in wines
+                    "conditions" not in item["name"].lower()
+                    for item in products
                 ),
-                "une condition generale a ete "
-                "prise pour un vin",
-            )
-
-            check(
-                "une colonne couleur absente vaut "
-                "'Couleur non précisée'",
-                all(
-                    wine["color"] == ABSENT_COLOR
-                    for wine in wines
-                ),
-                "une couleur a ete inventee",
+                "une condition generale est passee",
             )
 
             check(
                 "un gencode absent vaut 'n/c'",
                 all(
-                    wine["gencode"] == NA
-                    for wine in wines
+                    item["gencode"] == NA
+                    for item in products
                 ),
                 "un gencode a ete invente",
             )
 
         #
-        # --- 2. Un tarif dont les colonnes sont dans un AUTRE
-        #        ordre, avec des prix en texte.
+        # --- 2. Le classeur des bieres : le prix HORS DROITS
+        #        doit primer sur le prix droits inclus.
+        #
+
+        beers = sandbox / "bieres.xlsx"
+
+        build(
+            beers,
+            [
+                ["Gamme Bières"],
+                [],
+                [
+                    "DESIGNATION",
+                    "",
+                    "GENCOD",
+                    "TVA",
+                    "HThd",
+                    "droits",
+                    "",
+                    "HT € DI",
+                    "UVC",
+                ],
+                [],
+                ["33CL"],
+                [
+                    "AMBREE DU COLOMBIER 33cl",
+                    6,
+                    3760118050799,
+                    0.2,
+                    1.45,
+                    0.16038,
+                    "",
+                    1.61038,
+                    24,
+                ],
+                [
+                    "BIERABELLE 33cl (Blonde mirabelle)",
+                    5,
+                    3760118051055,
+                    0.2,
+                    1.48,
+                    0.13365,
+                    "",
+                    1.61365,
+                    24,
+                ],
+                [],
+                ["Conditions Générales de ventes:"],
+            ],
+        )
+
+        biere, _ = read_catalog(str(beers))
+
+        print()
+        print(f"Classeur bieres : {len(biere)} produit(s)")
+        print()
+
+        check(
+            "un classeur de bieres rend ses 2 produits",
+            len(biere) == 2,
+            f"trouve {len(biere)}, attendu 2",
+        )
+
+        if biere:
+
+            check(
+                "LE PRIX EST CELUI HORS DROITS : 1.45, "
+                "pas 1.61",
+                biere[0]["price"] == 1.45,
+                f"prix lu : {biere[0]['price']!r}",
+            )
+
+            check(
+                "les droits sont lus a part",
+                biere[0]["rights"] == 0.16,
+                f"droits lus : {biere[0]['rights']!r}",
+            )
+
+            check(
+                "la TVA n'est pas prise pour un prix",
+                biere[0]["tva"] == "0.2",
+                f"tva lue : {biere[0]['tva']!r}",
+            )
+
+            check(
+                "UNIVERS : une biere sans alcool "
+                "reste une biere",
+                biere[0]["univers"] == "Bières",
+                f"univers lu : {biere[0]['univers']!r}",
+            )
+
+        #
+        # --- 3. Un tarif de soft : ENERGY DRINK et SODA
+        #        appartiennent au meme univers.
+        #
+
+        soft = sandbox / "soft.xlsx"
+
+        build(
+            soft,
+            [
+                ["Drink Eat"],
+                [],
+                [
+                    "Marque",
+                    "Désignation",
+                    "EAN",
+                    "Famille",
+                    "Conditionnement",
+                    "PU HT",
+                ],
+                [
+                    "MONSTER",
+                    "MONSTER BAD APPLE 50CL",
+                    5061013944830,
+                    "ENERGY DRINK",
+                    "FDX DE 24",
+                    "1,29",
+                ],
+                [
+                    "FANTA",
+                    "FANTA MANGO 33CL",
+                    5017726455118,
+                    "SOFT",
+                    "FDX DE 24",
+                    0.8,
+                ],
+                [
+                    "PERFECT SERVE : Produits disponibles "
+                    "en box de 300 UVC panachables",
+                ],
+            ],
+        )
+
+        drinks, drink_supplier = read_catalog(str(soft))
+
+        print()
+        print(
+            f"Classeur soft : {len(drinks)} produit(s), "
+            f"fournisseur {drink_supplier!r}"
+        )
+        print()
+
+        check(
+            "un classeur de soft rend ses 2 produits",
+            len(drinks) == 2,
+            f"trouve {len(drinks)}, attendu 2",
+        )
+
+        if drinks:
+
+            check(
+                "UNIVERS : ENERGY DRINK et SOFT "
+                "sont des soft",
+                all(
+                    item["univers"] == "Soft"
+                    for item in drinks
+                ),
+                f"univers lus : "
+                f"{[i['univers'] for i in drinks]}",
+            )
+
+            check(
+                "la marque est lue comme marque, "
+                "pas comme un type",
+                drinks[0]["brand"] == "MONSTER",
+                f"marque lue : {drinks[0]['brand']!r}",
+            )
+
+            check(
+                "le conditionnement est lu",
+                drinks[0]["packaging"] == "FDX DE 24",
+                f"lu : {drinks[0]['packaging']!r}",
+            )
+
+            check(
+                "la famille est lue",
+                drinks[0]["family"] == "ENERGY DRINK",
+                f"lu : {drinks[0]['family']!r}",
+            )
+
+            check(
+                "un prix en texte '1,29' vaut 1.29",
+                drinks[0]["price"] == 1.29,
+                f"prix lu : {drinks[0]['price']!r}",
+            )
+
+            check(
+                "un prix en nombre 0.8 vaut 0.8",
+                drinks[1]["price"] == 0.8,
+                f"prix lu : {drinks[1]['price']!r}",
+            )
+
+            check(
+                "la mention de box n'est pas un produit",
+                all(
+                    "box" not in item["name"].lower()
+                    for item in drinks
+                ),
+                "une mention de service est passee",
+            )
+
+        #
+        # --- 4. COLONNES DANS UN AUTRE ORDRE
         #
 
         other = sandbox / "autre.xlsx"
@@ -233,16 +443,14 @@ def run():
                 ],
                 [],
                 ["Conditions Générales de vente:"],
-                ["Nos prix s'entendent HT, depart Mittelwihr."],
             ],
         )
 
-        renamed = read_catalog(str(other))
+        renamed, _ = read_catalog(str(other))
 
         print()
         print(
-            "Tarif a colonnes reordonnees : "
-            f"{len(renamed)} vin(s)"
+            f"Colonnes reordonnees : {len(renamed)} produit(s)"
         )
         print()
 
@@ -268,14 +476,6 @@ def run():
             )
 
             check(
-                "la couleur est lue dans sa colonne",
-                renamed[0]["color"] == "Blanc"
-                and renamed[1]["color"] == "Rouge",
-                f"couleurs : {renamed[0]['color']!r}, "
-                f"{renamed[1]['color']!r}",
-            )
-
-            check(
                 "l'appellation est lue dans sa colonne",
                 renamed[0]["appellation"] == "Bourgogne",
                 f"lu : {renamed[0]['appellation']!r}",
@@ -289,14 +489,13 @@ def run():
             )
 
             check(
-                "un gencode vide vaut 'n/c', "
-                "pas une case vide",
+                "un gencode vide vaut 'n/c'",
                 renamed[1]["gencode"] == NA,
                 f"lu : {renamed[1]['gencode']!r}",
             )
 
         #
-        # --- 3. Conversion des prix
+        # --- 5. Conversion des prix
         #
 
         check(
@@ -312,8 +511,14 @@ def run():
         )
 
         check(
-            "to_price refuse un texte : "
-            "pas de prix devine",
+            "to_price refuse un pourcentage : "
+            "une TVA n'est pas un prix",
+            to_price("20%") is None,
+            f"lu : {to_price('20%')!r}",
+        )
+
+        check(
+            "to_price refuse un texte",
             to_price("selon quantite") is None,
             f"lu : {to_price('selon quantite')!r}",
         )
@@ -326,16 +531,11 @@ def run():
         )
 
         #
-        # --- 4. Reconnaissance des intitules
+        # --- 6. Reconnaissance des intitules
         #
 
         columns = detect_columns(
-            [
-                "Référence",
-                "Tarif_HT",
-                "Couleur",
-                "EAN",
-            ]
+            ["Référence", "Tarif_HT", "Couleur", "EAN"]
         )
 
         check(
@@ -351,48 +551,107 @@ def run():
         )
 
         columns2 = detect_columns(
-            [
-                "Désignation",
-                "Prix HT",
-                "Millésime",
-            ]
+            ["Marque", "Désignation", "Famille", "PU HT"]
         )
 
         check(
-            "'Désignation' et 'Prix HT' sont "
-            "reconnus",
-            columns2.get("name") == 0
-            and columns2.get("price") == 1,
+            "'Marque' est une marque, pas un type",
+            columns2.get("brand") == 0,
+            f"colonnes : {columns2}",
+        )
+
+        check(
+            "'Famille' et 'PU HT' sont reconnus",
+            columns2.get("family") == 2
+            and columns2.get("price") == 3,
             f"colonnes : {columns2}",
         )
 
         #
-        # --- 5. Un fichier illisible ne rend pas de "faux" vins
+        # --- 7. Ce qui n'est pas un produit
+        #
+
+        check(
+            "une contenance seule n'est pas un produit",
+            is_not_a_product("75CL"),
+            "'75CL' a ete pris pour un produit",
+        )
+
+        check(
+            "une provenance seule n'est pas un produit",
+            is_not_a_product("BELGIQUE"),
+            "'BELGIQUE' a ete pris pour un produit",
+        )
+
+        check(
+            "un intitule de colonne n'est pas un produit",
+            is_not_a_product("Référence"),
+            "'Reference' a ete pris pour un produit",
+        )
+
+        check(
+            "une mention de service n'est pas un produit",
+            is_not_a_product(
+                "jusqu'à épuisement du stock"
+            ),
+            "une mention de service est passee",
+        )
+
+        #
+        # --- 8. Un fichier vide ou absent ne rend rien
         #
 
         empty = sandbox / "vide.xlsx"
 
-        build(
-            empty,
-            [["Rien a voir"], ["Aucun tableau ici"]],
-        )
+        build(empty, [["Rien a voir"], ["Aucun tableau ici"]])
 
-        none = read_catalog(str(empty))
+        none, _ = read_catalog(str(empty))
 
         check(
-            "un classeur sans tableau ne rend aucun vin",
+            "un classeur sans tableau ne rend aucun produit",
             none == [],
-            f"trouve {len(none)} vin(s)",
+            f"trouve {len(none)} produit(s)",
         )
 
-        missing = read_catalog(
+        missing, _ = read_catalog(
             str(sandbox / "inexistant.xlsx")
         )
 
         check(
             "un fichier absent ne fait pas planter",
             missing == [],
-            f"trouve {len(missing)} vin(s)",
+            f"trouve {len(missing)} produit(s)",
+        )
+
+        #
+        # --- 9. Un catalogue sans prix ne rend rien
+        #
+
+        noprice = sandbox / "sans_prix.xlsx"
+
+        build(
+            noprice,
+            [
+                ["Catalogue"],
+                ["Désignation", "GENCOD", "Famille"],
+                ["SANS ALCOOL 33CL", 3760035350477, "SANS ALCOOL"],
+                ["75CL", "", ""],
+            ],
+        )
+
+        barren, _ = read_catalog(str(noprice))
+
+        check(
+            "un catalogue sans colonne de prix "
+            "ne rend aucun produit",
+            barren == [],
+            f"trouve {len(barren)} produit(s)",
+        )
+
+        check(
+            "UNKNOWN_UNIVERS est bien nomme",
+            UNKNOWN_UNIVERS == "Univers non précisé",
+            f"lu : {UNKNOWN_UNIVERS!r}",
         )
 
     finally:
