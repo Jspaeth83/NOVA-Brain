@@ -1,41 +1,49 @@
 """
-Lecture des catalogues de tarifs.
+Lecture des catalogues de tarifs fournisseurs.
 
-QUATRE FORMATS, TROIS CHEMINS, UNE SEULE FORME DE SORTIE :
+UN LECTEUR DE PRODUITS, PAS DE VINS.
 
-  CLASSEUR (.xlsx, .xlsm) : openpyxl. La structure existe
-  vraiment — une colonne "Tarif_HT" est une colonne, une
-  cellule de prix est un nombre. C'est le chemin fiable.
+Les premiers essais ne savaient lire que des vins : couleurs
+(rouge, blanc, rose), appellations (AOC, IGP), millesimes. Ces
+notions n'existent ni dans un catalogue de bieres, ni dans un
+tarif de spiritueux, ni dans une gamme d'epicerie. Le lecteur
+reconnait donc desormais des PRODUITS : un nom, une reference,
+un prix, un gencode, une contenance, plus les attributs que le
+document donne (degre, TVA, droits, origine, millesime).
 
-  CSV : meme chose, avec un separateur deduit du contenu.
+CE QUI LE REND GENERIQUE, ET C'EST LA MECANIQUE VERIFIEE :
 
-  DOCUMENT WORD (.docx) : les tableaux sont lus par
-  python-docx, avec leurs vraies lignes et colonnes.
+  1. il cherche la ligne d'en-tete, celle qui porte le plus de
+     colonnes reconnues ;
+  2. il nomme chaque colonne d'apres son INTITULE, jamais
+     d'apres sa position. Un tarif qui change l'ordre de ses
+     colonnes, ou qui en glisse une vide, se lit quand meme ;
+  3. une ligne doit porter un PRIX pour etre un produit ;
+  4. le fournisseur est lu DANS L'EN-TETE du document, pas dans
+     le chemin du dossier : les tarifs portent le nom de la
+     maison qui les emet.
 
-  PDF : NON LU dans l'interface. La route /tarifs liste les
-  PDF sans les lire : leurs colonnes n'existent pas dans le
-  fichier, il faut les deduire de la position des mots, et
-  cinq approches ont attribue un prix au mauvais vin (un
-  palier de volume pris pour le tarif de base, un prix public
-  pris pour le tarif pro).
+L'ORDRE DES COLONNES DE PRIX DECIDE, ET C'EST LA CORRECTION :
 
-CE QUI FAIT UN VIN, ET C'EST LA CORRECTION DE FOND :
+"hthd", "ht hors droits", "htt droits" passent AVANT "ht di",
+"pu htt", "prix public". Sur le classeur des bieres, prendre
+"HT € DI" comme prix principal donnait 1,61 au lieu de 1,45 :
+le prix droits inclus au lieu du prix paye au fournisseur.
+C'est la meme erreur qui a fait lire les paliers de Ducrot et
+le prix public d'Ethic Drinks comme des tarifs.
 
-une ligne de catalogue doit porter un PRIX. Sans cette regle,
-un classeur sans tarif rempli — celui des bieres, par exemple —
-produit des dizaines de "vins" qui sont des contenances
-("75CL"), des provenances ("BELGIQUE", "ALLEMAGNE"), des
-numeros de lot, et des fragments de conditions generales.
+CE QUI N'EST PAS UN PRODUIT :
 
-Une ligne sans prix lisible n'est donc pas un vin : elle est
-ignoree. Un catalogue sans prix rend une liste vide, et le
-document apparait dans "documents_non_lus" avec son lien.
+une contenance seule ("75CL"), une provenance seule
+("BELGIQUE"), une mention de service ("jusqu'a epuisement du
+stock"), un intitule de colonne egare. Sans ces garde-fous, un
+classeur dont la colonne de prix est vide produit des dizaines
+de faux produits.
 
 REGLE DE JUSTESSE :
 
-un champ absent vaut "n/c". Aucune valeur n'est inventee,
-jamais. Mais une ligne qui n'a pas de prix n'est pas un
-produit : elle n'est pas listee du tout.
+un champ absent vaut "n/c". Aucune valeur n'est inventee. Une
+ligne sans prix lisible n'est pas listee du tout.
 """
 
 import re
@@ -62,22 +70,13 @@ SUPPORTED = EXCEL + CSV + WORD + PDF
 
 #
 # Les colonnes reconnues, et les intitules qui les designent.
-# L'ordre compte : "tarif ht" avant "tarif", pour ne pas
-# confondre un tarif professionnel avec un prix conseille.
+#
+# L'ORDRE COMPTE : le prix hors droits d'abord, le prix droits
+# inclus ensuite, les prix publics conseilles en dernier. C'est
+# l'ordre de lecture d'un tarif fournisseur.
 #
 
 COLUMN_KEYS = [
-    (
-        "reference",
-        (
-            "reference",
-            "référence",
-            "ref",
-            "code",
-            "sku",
-            "article",
-        ),
-    ),
     (
         "name",
         (
@@ -86,10 +85,102 @@ COLUMN_KEYS = [
             "libelle",
             "libellé",
             "produit",
-            "vin",
+            "nom",
+            "article",
             "cuvee",
             "cuvée",
-            "nom",
+        ),
+    ),
+    (
+        "reference",
+        (
+            "reference",
+            "référence",
+            "ref",
+            "sku",
+            "code article",
+            "code",
+        ),
+    ),
+    (
+        "gencode",
+        (
+            "gencod",
+            "gencode",
+            "ean",
+            "gtin",
+            "code barre",
+            "codebarre",
+        ),
+    ),
+    (
+        "degree",
+        (
+            "deg.",
+            "degrés",
+            "degres",
+            "degré",
+            "degree",
+            "alcool",
+            "taux",
+        ),
+    ),
+    (
+        "contenance",
+        ("vol", "volume", "contenance", "format", "litrage"),
+    ),
+    (
+        "tva",
+        ("tva",),
+    ),
+    (
+        "price",
+        (
+            "htt droits",
+            "pu htt droits",
+            "ht hors droits",
+            "hthd",
+            "ht hd",
+            "pu htt",
+            "pu ht",
+            "ht € di",
+            "ht di",
+            "prix ht",
+            "tarif_ht",
+            "tarif ht",
+            "prix",
+            "tarif",
+            "p.u",
+            "price",
+        ),
+    ),
+    (
+        "rights",
+        ("droits", "accise"),
+    ),
+    (
+        "css",
+        ("css",),
+    ),
+    (
+        "per_liter",
+        ("ht/l", "ht par litre", "prix au litre"),
+    ),
+    (
+        "unit",
+        ("uvc", "colisage", "carton", "nb par"),
+    ),
+    (
+        "particularity",
+        (
+            "infos",
+            "info",
+            "note",
+            "particularite",
+            "particularité",
+            "profil",
+            "description",
+            "commentaire",
         ),
     ),
     (
@@ -104,7 +195,7 @@ COLUMN_KEYS = [
     ),
     (
         "color",
-        ("couleur", "robe", "type"),
+        ("couleur", "robe", "type", "marque", "gamme"),
     ),
     (
         "appellation",
@@ -113,64 +204,18 @@ COLUMN_KEYS = [
             "aoc",
             "aop",
             "igp",
+            "origine",
+            "pays",
             "region",
             "région",
-            "origine",
-        ),
-    ),
-    (
-        "particularity",
-        (
-            "particularite",
-            "particularité",
-            "profil",
-            "note",
-            "description",
-            "commentaire",
-        ),
-    ),
-    (
-        "contenance",
-        (
-            "contenance",
-            "volume",
-            "format",
-            "litrage",
-        ),
-    ),
-    (
-        "gencode",
-        (
-            "gencode",
-            "gencod",
-            "ean",
-            "code barre",
-            "codebarre",
-            "gtin",
-        ),
-    ),
-    (
-        "price",
-        (
-            "tarif_ht",
-            "tarif ht",
-            "tarif_ttc",
-            "tarif ttc",
-            "tarif",
-            "prix_ht",
-            "prix ht",
-            "prix",
-            "p.u",
-            "pu ht",
-            "price",
+            "provenance",
         ),
     ),
 ]
 
 #
 # Mots qui annoncent la fin du tableau : conditions generales,
-# mentions bancaires, identifiants legaux. Ce qui suit n'est plus
-# un vin.
+# mentions bancaires, identifiants legaux.
 #
 
 SECTION_MARKERS = (
@@ -186,8 +231,7 @@ SECTION_MARKERS = (
 )
 
 #
-# Mots qui trahissent une ligne de service, pas un produit :
-# une mention de disponibilite, un lot, une provenance seule.
+# Mots qui trahissent une ligne de service, pas un produit.
 #
 
 NOT_A_PRODUCT = (
@@ -201,6 +245,26 @@ NOT_A_PRODUCT = (
     "ref nouveau",
 )
 
+#
+# Mots qui trahissent une adresse ou un en-tete, jamais un nom
+# de fournisseur.
+#
+
+HEADER_NOISE = (
+    "rue",
+    "avenue",
+    "boulevard",
+    "route",
+    "cedex",
+    "tel",
+    "phone",
+    "mail",
+    "@",
+    "http",
+    "www",
+    "page",
+)
+
 NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?$")
 
 YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
@@ -211,7 +275,7 @@ PDF_PRICE_RE = re.compile(r"^€?\d+[.,]\d{2}€?$")
 # Une page de PDF n'est lue que si elle annonce un tableau.
 PDF_HEADER_RE = re.compile(
     r"tarif|prix|millesime|millésime|reference|référence"
-    r"|designation|désignation",
+    r"|designation|désignation|gencod",
     re.IGNORECASE,
 )
 
@@ -220,11 +284,6 @@ CONTENANCE_RE = re.compile(
     re.IGNORECASE,
 )
 
-#
-# Un nom qui n'est QUE une contenance, une provenance ou un lot
-# n'est pas un nom de produit.
-#
-
 ONLY_CONTENANCE_RE = re.compile(
     r"^\d+(?:[.,]\d+)?\s*(cl|ml|l)$",
     re.IGNORECASE,
@@ -232,7 +291,7 @@ ONLY_CONTENANCE_RE = re.compile(
 
 ONLY_COUNTRY_RE = re.compile(
     r"^(france|belgique|allemagne|italie|espagne|portugal|angleterre"
-    r"|pays-bas|irlande|ecosse|autriche|suisse|etats-unis)$",
+    r"|pays-bas|irlande|ecosse|autriche|suisse|etats-unis|pologne)$",
     re.IGNORECASE,
 )
 
@@ -306,7 +365,8 @@ def to_price(value: Any) -> Optional[float]:
     Un prix, ou None s'il est illisible.
 
     Accepte un nombre, ou un texte tel que "5,50 €", "5.50 EUR".
-    Refuse tout le reste plutot que de deviner un chiffre.
+    Refuse un pourcentage et tout le reste plutot que de deviner
+    un chiffre.
     """
 
     if value is None:
@@ -335,6 +395,10 @@ def to_price(value: Any) -> Optional[float]:
         .replace(" ", "")
         .strip()
     )
+
+    if cleaned.endswith("%"):
+
+        return None
 
     if not NUMBER_RE.match(cleaned):
 
@@ -423,10 +487,11 @@ def is_not_a_product(name: str) -> bool:
 
       - une mention de disponibilite ou de service ;
       - une contenance seule ("75CL") ;
-      - une provenance seule ("BELGIQUE").
+      - une provenance seule ("BELGIQUE") ;
+      - un intitule de colonne egare ("Reference").
 
-    C'est ce qui supprime les vins fantomes d'un catalogue
-    sans prix rempli.
+    Sans ces garde-fous, un classeur dont la colonne de prix est
+    vide produit des dizaines de faux produits.
     """
 
     text = str(name or "").strip()
@@ -455,16 +520,81 @@ def is_not_a_product(name: str) -> bool:
 
         return True
 
-    #
-    # Un nom qui ne contient plus que des chiffres et de la
-    # ponctuation n'en est pas un non plus.
-    #
+    if column_kind(text) is not None:
+
+        return True
 
     if not re.search(r"[a-z]{3}", low):
 
         return True
 
     return False
+
+
+def looks_like_supplier(text: str) -> bool:
+
+    """
+    Un nom de fournisseur plausible : pas une adresse, pas un
+    intitule de colonne, pas un mot isole trop court.
+    """
+
+    value = str(text or "").strip()
+
+    length = len(value)
+
+    if length < 3 or length > 70:
+
+        return False
+
+    low = fold(value)
+
+    if low in ("", "france"):
+
+        return False
+
+    for noise in HEADER_NOISE:
+
+        if fold(noise) in low:
+
+            return False
+
+    if not re.search(r"[a-zA-ZÀ-ÿ]{2}", value):
+
+        return False
+
+    if re.match(r"^\d", value):
+
+        return False
+
+    if column_kind(value) is not None:
+
+        return False
+
+    return True
+
+
+def supplier_from_rows(rows, header_index: int) -> str:
+
+    """
+    Le fournisseur, lu dans l'EN-TETE du document : les premieres
+    lignes, avant celle des colonnes.
+
+    Les tarifs portent le nom de la maison qui les emet. Le
+    chercher dans le chemin du dossier donnait "Bieres" ou
+    "Tarifs", qui sont des rayons, pas des fournisseurs.
+    """
+
+    for row in rows[:header_index]:
+
+        for cell in (row or []):
+
+            text = cell_text(cell)
+
+            if looks_like_supplier(text):
+
+                return text
+
+    return ""
 
 
 def looks_like_conditions(row) -> bool:
@@ -688,10 +818,10 @@ def _pdf_rows(words, tolerance: float = 4.0):
     return rows
 
 
-def _pdf_page_wines(rows, number: int):
+def _pdf_page_products(rows, number: int):
 
     """
-    Les vins d'une page de PDF, ou une liste vide.
+    Les produits d'une page de PDF, ou une liste vide.
 
     La page n'est acceptee que si elle porte une ligne d'en-tete
     ET des colonnes de prix regulieres. Sans ces deux signes, sa
@@ -814,6 +944,46 @@ def _pdf_page_wines(rows, number: int):
     return found
 
 
+def supplier_from_pdf_words(words) -> str:
+
+    """
+    Le fournisseur d'un PDF : le premier texte credible dans le
+    haut de la premiere page, au-dessus du tableau.
+    """
+
+    candidates = [w for w in words if w["top"] < 120]
+
+    candidates.sort(
+        key=lambda w: (round(w["top"]), w["x0"])
+    )
+
+    line: List[str] = []
+
+    top = None
+
+    for word in candidates:
+
+        if top is None or abs(word["top"] - top) <= 3:
+
+            line.append(word["text"])
+
+            top = word["top"] if top is None else top
+
+            continue
+
+        text = " ".join(line)
+
+        if looks_like_supplier(text):
+
+            return text
+
+        line, top = [word["text"]], word["top"]
+
+    text = " ".join(line)
+
+    return text if looks_like_supplier(text) else ""
+
+
 def detect_mention(text: str) -> str:
 
     for pattern, label in MENTIONS:
@@ -897,10 +1067,11 @@ def detect_contenance(text: str) -> str:
     )
 
 
-def wines_from_pdf(path: str) -> List[Dict[str, Any]]:
+def products_from_pdf(path: str):
 
     """
-    Les vins d'un PDF tabulaire.
+    Les produits d'un PDF tabulaire, avec le fournisseur lu dans
+    son en-tete.
 
     Une liste vide n'est pas un echec : c'est le refus assume
     d'un document dont la structure ne se lit pas de facon sure.
@@ -914,7 +1085,9 @@ def wines_from_pdf(path: str) -> List[Dict[str, Any]]:
 
     except ImportError:
 
-        return collected
+        return collected, ""
+
+    supplier = ""
 
     try:
 
@@ -936,25 +1109,33 @@ def wines_from_pdf(path: str) -> List[Dict[str, Any]]:
 
                     continue
 
-                for wine in _pdf_page_wines(
+                if not supplier:
+
+                    supplier = supplier_from_pdf_words(
+                        words
+                    )
+
+                for product in _pdf_page_products(
                     _pdf_rows(words), number
                 ):
 
-                    wine["sheet"] = ""
+                    product["sheet"] = ""
 
-                    wine["mention"] = detect_mention(
-                        wine["appellation"]
+                    product["supplier"] = supplier
+
+                    product["mention"] = detect_mention(
+                        product["appellation"]
                         + " "
-                        + wine["name"]
+                        + product["name"]
                     )
 
-                    collected.append(wine)
+                    collected.append(product)
 
     except Exception:
 
-        return collected
+        return collected, ""
 
-    return collected
+    return collected, supplier
 
 
 #
@@ -962,19 +1143,19 @@ def wines_from_pdf(path: str) -> List[Dict[str, Any]]:
 # Assemblage d'une feuille ou d'un tableau
 
 
-def wines_from_rows(rows) -> List[Dict[str, Any]]:
+def products_from_rows(rows):
 
     """
-    Une feuille ou un tableau -> une liste de vins.
+    Une feuille ou un tableau -> des produits, et le fournisseur
+    lu dans l'en-tete.
 
     La ligne d'en-tete est celle qui porte le plus de colonnes
     reconnues. Le tableau s'arrete a la premiere section de
     conditions generales.
 
-    UNE LIGNE SANS PRIX N'EST PAS UN VIN : c'est la correction
-    de fond. Sans cette regle, un classeur dont la colonne de
-    prix est vide produit des "vins" qui sont des contenances,
-    des provenances et des fragments de conditions generales.
+    UNE LIGNE SANS PRIX N'EST PAS UN PRODUIT : c'est la regle
+    qui supprime les contenances, les provenances et les
+    fragments de conditions generales.
     """
 
     best_index = None
@@ -992,30 +1173,31 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
             best_columns = columns
 
     #
-    # Deux colonnes reconnues au minimum : une seule ne suffit
-    # pas a faire un tableau. Sans cela, une phrase qui contient
-    # le mot "tarif" deviendrait un en-tete.
+    # Deux colonnes reconnues au minimum : une seule ne fait pas
+    # un tableau. Sans cela, une phrase contenant le mot "tarif"
+    # deviendrait un en-tete.
     #
 
     if best_index is None or len(best_columns) < 2:
 
-        return []
+        return [], ""
 
     if "name" not in best_columns and "reference" not in best_columns:
 
-        return []
+        return [], ""
 
     #
-    # Sans colonne de prix reconnue, le tableau n'est pas un
-    # tarif : c'est un catalogue, et ses lignes ne sont pas des
-    # vins de tarif.
+    # Sans colonne de prix, le document n'est pas un tarif :
+    # c'est un catalogue, et ses lignes ne portent pas de prix.
     #
 
     if "price" not in best_columns:
 
-        return []
+        return [], ""
 
-    wines: List[Dict[str, Any]] = []
+    supplier = supplier_from_rows(rows, best_index)
+
+    products: List[Dict[str, Any]] = []
 
     for row in rows[best_index + 1:]:
 
@@ -1049,25 +1231,35 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
 
             return cell_text(row[index])
 
+        def number(kind: str):
+
+            index = best_columns.get(kind)
+
+            if index is None or index >= len(row):
+
+                return NA
+
+            parsed = to_price(row[index])
+
+            return parsed if parsed is not None else NA
+
         name = value("name") or value("reference")
 
         if is_not_a_product(name):
 
             continue
 
-        raw_price = row[best_columns["price"]]
-
-        price = to_price(raw_price)
+        price = to_price(row[best_columns["price"]])
 
         #
-        # LA REGLE : pas de prix, pas de vin.
+        # LA REGLE : pas de prix, pas de produit.
         #
 
         if price is None:
 
             continue
 
-        wines.append(
+        products.append(
             {
                 "name": name,
                 "reference": value("reference") or NA,
@@ -1085,23 +1277,32 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
                 "contenance": (
                     value("contenance") or NA
                 ),
+                "degree": value("degree") or NA,
+                "tva": value("tva") or NA,
                 "gencode": value("gencode") or NA,
                 "price": price,
+                "rights": number("rights"),
+                "css": number("css"),
+                "per_liter": number("per_liter"),
+                "unit": value("unit") or NA,
+                "supplier": supplier,
                 "page": 1,
             }
         )
 
-    return wines
+    return products, supplier
 
 
-def wines_from_spreadsheet(path: str) -> List[Dict[str, Any]]:
+def products_from_spreadsheet(path: str):
 
     """
-    Tous les vins d'un classeur, toutes feuilles confondues.
-    Chaque vin porte la feuille d'ou il vient.
+    Tous les produits d'un classeur, toutes feuilles confondues,
+    avec le fournisseur lu dans l'en-tete.
     """
 
     collected: List[Dict[str, Any]] = []
+
+    supplier = ""
 
     try:
 
@@ -1111,23 +1312,29 @@ def wines_from_spreadsheet(path: str) -> List[Dict[str, Any]]:
 
     except Exception:
 
-        return collected
+        return collected, supplier
 
     for sheet, rows in sheets:
 
-        for wine in wines_from_rows(rows):
+        found, name = products_from_rows(rows)
 
-            wine["sheet"] = sheet
+        supplier = supplier or name
 
-            collected.append(wine)
+        for product in found:
 
-    return collected
+            product["sheet"] = sheet
+
+            product["supplier"] = supplier
+
+        collected.extend(found)
+
+    return collected, supplier
 
 
-def wines_from_word(path: str) -> List[Dict[str, Any]]:
+def products_from_word(path: str):
 
     """
-    Tous les vins des tableaux d'un document Word.
+    Tous les produits des tableaux d'un document Word.
     """
 
     collected: List[Dict[str, Any]] = []
@@ -1138,17 +1345,25 @@ def wines_from_word(path: str) -> List[Dict[str, Any]]:
 
     except Exception:
 
-        return collected
+        return collected, ""
+
+    supplier = ""
 
     for index, rows in tables:
 
-        for wine in wines_from_rows(rows):
+        found, name = products_from_rows(rows)
 
-            wine["sheet"] = f"tableau {index + 1}"
+        supplier = supplier or name
 
-            collected.append(wine)
+        for product in found:
 
-    return collected
+            product["sheet"] = f"tableau {index + 1}"
+
+            product["supplier"] = supplier
+
+        collected.extend(found)
+
+    return collected, supplier
 
 
 #
@@ -1156,26 +1371,27 @@ def wines_from_word(path: str) -> List[Dict[str, Any]]:
 # Point d'entree
 
 
-def read_catalog(path: str) -> List[Dict[str, Any]]:
+def read_catalog(path: str):
 
     """
-    Les vins d'un document, quel que soit son format.
+    Les produits d'un document, et le fournisseur de son en-tete.
 
-    Un format non reconnu, ou un fichier illisible, rend une
-    liste vide — jamais des donnees douteuses.
+    Rend (produits, fournisseur). Un format non reconnu, ou un
+    fichier illisible, rend une liste vide — jamais des donnees
+    douteuses.
 
-    Le PDF n'est PAS lu : voir la route /tarifs, qui les liste
-    sans les lire.
+    Le PDF n'est PAS lu par cette fonction : la route /tarifs
+    les liste sans les lire.
     """
 
     suffix = Path(path).suffix.lower()
 
     if suffix in EXCEL or suffix in CSV:
 
-        return wines_from_spreadsheet(path)
+        return products_from_spreadsheet(path)
 
     if suffix in WORD:
 
-        return wines_from_word(path)
+        return products_from_word(path)
 
-    return []
+    return [], ""
