@@ -1,11 +1,23 @@
 import type { NavigationView } from "../types/navigation";
-import type { WorkspaceStatus } from "../types/workspace";
+import type { WorkspaceStatus } from "./types/workspace";
 
 import TranslateBadge from "./TranslateBadge";
+
+/*
+ * Titres et sous-titres de la barre de commande.
+ *
+ * DEUX Record SUR LE TYPE NavigationView, ET C'EST VOULU :
+ *
+ * ajouter une vue au rail sans lui donner de titre ne compile
+ * pas. C'est un garde-fou, pas une gene : il empeche une vue
+ * d'exister a moitie, et c'est exactement ce qui casse un build
+ * quand on branche un nouvel onglet.
+ */
 
 const TITLES: Record<NavigationView, string> = {
   dashboard: "Centre de decision",
   orders: "Commandes",
+  tarifs: "Tarifs",
   watch: "Veille",
   sectors: "Marches",
   suppliers: "Fournisseurs",
@@ -16,6 +28,7 @@ const TITLES: Record<NavigationView, string> = {
 const SUBTITLES: Record<NavigationView, string> = {
   dashboard: "Ce qu'il faut faire cette semaine",
   orders: "Bons de commande et factures pro forma",
+  tarifs: "Les catalogues de vos fournisseurs",
   watch: "Ce qui bouge sur vos marches",
   sectors: "Les rayons que vous suivez",
   suppliers: "Qui vous approvisionne",
