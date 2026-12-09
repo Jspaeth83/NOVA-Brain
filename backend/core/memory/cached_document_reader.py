@@ -23,9 +23,9 @@ dependent de l'ensemble. C'est pourquoi :
 
   - la table de fusions est memorisee avec la contribution et
     rejouee avant l'assemblage ;
-  - les contributions memorisees sont collectees d'abord, puis
-    appliquees a la memoire finale dans l'ordre des documents —
-    exactement l'ordre d'une lecture complete.
+  - les contributions sont collectees d'abord, puis appliquees a
+    la memoire finale dans l'ordre des documents — exactement
+    l'ordre d'une lecture complete.
 
 Le test test_document_cache.py verifie l'egalite stricte entre
 une analyse cache froid et une analyse cache chaud.
@@ -63,6 +63,15 @@ TRANSACTION_FIELDS = (
     "order_date",
     "source_document",
 )
+
+
+def known_suppliers_or_empty(value):
+
+    return [
+        name
+        for name in (value or [])
+        if name
+    ]
 
 
 class CachedDocumentReader:
@@ -154,21 +163,16 @@ class CachedDocumentReader:
     def _capture(
         self,
         memory: BusinessMemory,
-        before,
     ) -> Dict[str, Any]:
 
-        transactions = [
-            self._transaction_to_dict(item)
-            for item in memory.sales[
-                before["sales"]:
-            ]
-        ]
+        """
+        Ce qu'un document a apporte. La memoire passee ici est
+        celle du SEUL document : ses listes ne portent que lui.
+        """
 
         merged = {}
 
-        for entry in self.reader.merges[
-            before["merges"]:
-        ]:
+        for entry in self.reader.merges:
 
             alias = entry.get("alias", "")
 
@@ -180,7 +184,10 @@ class CachedDocumentReader:
                 )
 
         return {
-            "transactions": transactions,
+            "transactions": [
+                self._transaction_to_dict(item)
+                for item in memory.sales
+            ],
             "products": self._products_of(
                 memory
             ),
@@ -190,29 +197,23 @@ class CachedDocumentReader:
             ),
             "merged": merged,
             "report": list(
-                self.reader.report[
-                    before["report"]:
-                ]
+                self.reader.report
             ),
             "errors": list(
-                self.reader.errors[
-                    before["errors"]:
-                ]
+                self.reader.errors
             ),
             "origins": list(
-                self.reader.origins[
-                    before["origins"]:
-                ]
+                self.reader.origins
             ),
             "sheet_decisions": list(
                 self.reader.sheet_decisions
             ),
             "unreadable": list(
-                self.reader.unreadable[
-                    before["unreadable"]:
-                ]
+                self.reader.unreadable
             ),
-            "tracked": list(self.reader.tracked),
+            "tracked": list(
+                self.reader.tracked
+            ),
             "kind_counts": dict(
                 self.reader.kind_counts
             ),
@@ -224,12 +225,6 @@ class CachedDocumentReader:
     #
     # --------------------------------------------------
     # Rejeu d'une contribution
-
-    def _mark(self, memory: BusinessMemory) -> Dict[str, int]:
-
-        return {
-            "sales": len(memory.sales),
-        }
 
     def replay(
         self,
@@ -274,7 +269,9 @@ class CachedDocumentReader:
             [],
         ):
 
-            collected["suppliers"].append(supplier)
+            collected["suppliers"].append(
+                supplier
+            )
 
         merged = contribution.get("merged") or {}
 
@@ -451,6 +448,10 @@ class CachedDocumentReader:
         known_suppliers=None,
     ) -> Dict[str, int]:
 
+        suppliers = known_suppliers_or_empty(
+            known_suppliers
+        )
+
         collected = {
             "transactions": [],
             "products": [],
@@ -500,6 +501,7 @@ class CachedDocumentReader:
             self._read_fresh(
                 pending,
                 collected,
+                suppliers,
             )
 
         DocumentCache.keep_only(paths)
@@ -510,8 +512,6 @@ class CachedDocumentReader:
         # Le registre de lieux a besoin de l'ensemble des noms
         # vus pour arbitrer les fusions.
         #
-
-        names: List[str] = []
 
         counts: Dict[str, int] = {}
 
@@ -528,8 +528,6 @@ class CachedDocumentReader:
 
                     continue
 
-                names.append(value)
-
                 counts[value] = (
                     counts.get(value, 0) + 1
                 )
@@ -540,20 +538,20 @@ class CachedDocumentReader:
                 counts
             )
 
-        merges = list(self.reader.merges)
+        merges = self._merge_entries(collected)
 
-        if merge_entries := self._merge_entries(
-            collected
-        ):
+        if merges:
 
-            merges = merge_entries + [
-                entry
+            known = {
+                entry.get("alias")
                 for entry in merges
+            }
+
+            merges = merges + [
+                entry
+                for entry in self.reader.merges
                 if entry.get("alias")
-                not in {
-                    item.get("alias")
-                    for item in merge_entries
-                }
+                and entry.get("alias") not in known
             ]
 
         self._apply(
@@ -561,22 +559,6 @@ class CachedDocumentReader:
             collected,
             merges,
         )
-
-        #
-        # La memoire reste totalement portee par les definitions
-        # globales de BusinessMemory : un client ajoute par un
-        # document l'est aussi par un autre, sans doublon.
-        #
-
-        for client in collected["clients"]:
-
-            memory.add_client(client)
-
-        for supplier in collected[
-            "suppliers"
-        ]:
-
-            memory.add_supplier(supplier)
 
         self._publish(collected)
 
@@ -612,44 +594,34 @@ class CachedDocumentReader:
         self,
         pending,
         collected: Dict[str, Any],
+        suppliers: List[str],
     ) -> None:
 
         for document, path in pending:
 
             self.reread += 1
 
-            isolated = BusinessMemory()
+            #
+            # Une memoire pour CE document seul : ce qu'il
+            # contient est exactement ce qu'il apporte.
+            #
+
+            sheet = BusinessMemory()
 
             #
             # Le lecteur est remis a zero pour chaque document :
-            # ses rapports ne portent alors que ce document.
+            # ses rapports ne portent alors que lui.
             #
 
             self.reader.reset()
 
-            sheet = BusinessMemory()
-
-            before = {
-                "sales": 0,
-                "merges": 0,
-                "report": 0,
-                "errors": 0,
-                "origins": 0,
-                "unreadable": 0,
-            }
-
             self.reader.build_into(
                 sheet,
                 [document],
-                known_suppliers=known_suppliers_or_empty(
-                    known_suppliers
-                ),
+                known_suppliers=suppliers,
             )
 
-            contribution = self._capture(
-                sheet,
-                before,
-            )
+            contribution = self._capture(sheet)
 
             DocumentCache.put(
                 path,
@@ -657,8 +629,6 @@ class CachedDocumentReader:
             )
 
             self.replay(contribution, collected)
-
-            del isolated
 
     #
     # --------------------------------------------------
@@ -704,12 +674,3 @@ class CachedDocumentReader:
             self.reader.reference_sheet = (
                 collected["reference_sheet"]
             )
-
-
-def known_suppliers_or_empty(value):
-
-    return [
-        name
-        for name in (value or [])
-        if name
-    ]
