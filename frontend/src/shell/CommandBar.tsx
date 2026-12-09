@@ -1,5 +1,5 @@
 import type { NavigationView } from "../types/navigation";
-import type { WorkspaceStatus } from "./types/workspace";
+import type { WorkspaceStatus } from "../types/workspace";
 
 import TranslateBadge from "./TranslateBadge";
 
