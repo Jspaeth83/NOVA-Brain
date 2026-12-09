@@ -51,9 +51,21 @@ function TarifsView() {
       })
       .catch(() => {
         setCatalog(null);
+
+        /*
+         * LE MESSAGE DOIT DIRE LE VRAI DIAGNOSTIC.
+         *
+         * "Le backend est-il demarre ?" etait trompeur :
+         * quand un ancien backend tourne encore sur le port,
+         * le serveur repond, mais sans la route /tarifs. Il
+         * faut alors ARRETER l'ancien processus et relancer,
+         * pas demarrer un backend qui tourne deja.
+         */
         setError(
-          "Les tarifs ne sont pas joignables. " +
-            "Le backend est-il demarre ?",
+          "Les tarifs ne repondent pas. Un backend " +
+            "ancien tourne peut-etre encore : fermez la " +
+            "fenetre NOVA, arretez le processus " +
+            "nova-server, puis relancez.",
         );
       })
       .finally(() => {
@@ -85,6 +97,13 @@ function TarifsView() {
     return (
       <section className="nova-tarifs">
         <p className="nova-tarifs-state">{error}</p>
+
+        <button
+          className="nova-tarifs-refresh"
+          onClick={load}
+        >
+          Reessayer
+        </button>
       </section>
     );
   }
@@ -180,7 +199,9 @@ function TarifsView() {
 
                       <ul className="nova-tarifs-wines">
                         {color.wines.map((wine) => (
-                          <li key={`${wine.document_path}-${wine.name}-${wine.millesime}`}>
+                          <li
+                            key={`${wine.document_path}-${wine.name}-${wine.millesime}`}
+                          >
                             <button
                               className="nova-tarifs-wine"
                               onClick={() => openWine(wine)}
