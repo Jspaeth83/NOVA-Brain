@@ -26,6 +26,13 @@
   --nova-rail: 92px;
   --nova-core: 220px;
 
+  /*
+   * Le decalage horizontal du logo. 1 cm vaut 37,8 px a
+   * 96 ppp, la densite standard de Windows. Une seule valeur
+   * a changer pour le deplacer.
+   */
+  --nova-core-shift: 1cm;
+
   --nova-sans:
     "Inter", "Segoe UI", system-ui,
     -apple-system, sans-serif;
@@ -81,20 +88,23 @@ body {
 }
 
 /* --------------------------------------------------
- * Noyau central
+ * Noyau central — le logo
  *
- * CENTRAGE : le noyau est pose sur l'AXE DU RAIL, c'est-a-dire
- * a la moitie de sa largeur. La version precedente ajoutait
- * 40 px a cette moitie, ce qui decalait le logo vers la droite
- * et le faisait mordre sur la marge du contenu. Le reglage est
- * desormais exact, et l'ecart avec le texte vient du padding du
- * volet, pas d'un deplacement du noyau.
+ * POSITION : centre verticalement dans la fenetre, et decale
+ * vers la droite depuis le bord du rail, de la valeur
+ * --nova-core-shift (1 cm).
+ *
+ * Le noyau porte desormais un embleme SVG complet — disque
+ * central, anneau orbitaire incline, couronne de 72
+ * graduations dont la densite suit le nombre de documents lus,
+ * deux arcs et quatre reperes cardinaux — et le mot-marque
+ * pose au centre geometrique de l'ensemble.
  */
 
 .nova-core {
   position: absolute;
   top: 50%;
-  left: calc(var(--nova-rail) / 2);
+  left: calc(var(--nova-rail) + var(--nova-core-shift));
   transform: translate(-50%, -50%);
   width: var(--nova-core);
   height: var(--nova-core);
@@ -110,9 +120,9 @@ body {
   opacity: 1;
 }
 
-.nova-core-glow {
+.nova-core-halo {
   position: absolute;
-  inset: -40%;
+  inset: -32%;
   border-radius: 50%;
   background:
     radial-gradient(
@@ -123,48 +133,21 @@ body {
   animation: nova-breathe 7s ease-in-out infinite;
 }
 
-.nova-core-ring {
+.nova-core-emblem {
   position: absolute;
-  border-radius: 50%;
-  border: 1px solid var(--nova-cyan);
-  transition: transform 4000ms linear;
-}
-
-.nova-core-ring:nth-of-type(1) {
-  inset: 8%;
-}
-
-.nova-core-ring:nth-of-type(2) {
-  inset: 22%;
-}
-
-.nova-core-ring:nth-of-type(3) {
-  inset: 36%;
-}
-
-.nova-core-nucleus {
-  position: absolute;
-  width: 22%;
-  height: 22%;
-  border-radius: 50%;
-  background:
-    radial-gradient(
-      circle at 35% 30%,
-      var(--nova-white),
-      var(--nova-cyan) 55%,
-      rgba(56, 224, 255, 0.12)
-    );
-  box-shadow:
-    0 0 24px rgba(56, 224, 255, 0.55),
-    0 0 70px rgba(56, 224, 255, 0.22);
-  animation: nova-pulse 4s ease-in-out infinite;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 /*
- * Le mot-marque est pose AU CENTRE du noyau : il participe au
- * meme axe que les anneaux, donc au meme centrage.
+ * Le mot-marque est pose AU CENTRE du noyau, sur le meme axe
+ * que l'embleme. L'interlettrage est compense par un
+ * text-indent egal : sans cela, du texte espace parait toujours
+ * decale d'un demi-caractere vers la droite.
  */
-.nova-core-mark {
+.nova-core-name {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -172,41 +155,25 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   text-align: center;
 }
 
-.nova-core-mark-name {
-  font-size: 15px;
+.nova-core-name-main {
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: 0.34em;
-  text-indent: 0.34em;
-  color: var(--nova-white);
-  text-shadow: 0 0 18px rgba(56, 224, 255, 0.5);
-}
-
-.nova-core-mark-sub {
-  font-size: 8.5px;
   letter-spacing: 0.3em;
   text-indent: 0.3em;
+  color: var(--nova-white);
+  text-shadow: 0 0 18px rgba(56, 224, 255, 0.55);
+}
+
+.nova-core-name-sub {
+  font-size: 8px;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
   text-transform: uppercase;
   color: var(--nova-mist);
-}
-
-.nova-core-bars {
-  position: absolute;
-  bottom: -34px;
-  display: flex;
-  gap: 2px;
-  align-items: flex-end;
-  height: 22px;
-  opacity: 0.4;
-}
-
-.nova-core-bar {
-  width: 2px;
-  background: var(--nova-cyan);
-  border-radius: 1px;
 }
 
 @keyframes nova-breathe {
@@ -218,7 +185,7 @@ body {
 
   50% {
     opacity: 1;
-    transform: scale(1.06);
+    transform: scale(1.05);
   }
 }
 
