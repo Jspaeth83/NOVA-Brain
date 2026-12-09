@@ -1,19 +1,19 @@
 /*
  * Les catalogues fournisseurs.
  *
- * La route rend les produits deja groupes, dans l'ordre
- * demande : univers -> fournisseur -> famille -> type. L'interface
- * n'a donc aucun tri a faire : elle affiche l'ordre qu'elle
- * recoit.
+ * La route rend les produits deja groupes, dans l'ordre demande :
+ * univers -> fournisseur -> famille -> type. L'interface n'a donc
+ * aucun tri a faire : elle affiche l'ordre qu'elle recoit.
  *
- * L'univers est une des cinq familles du logiciel : Bieres,
- * Vins, Spiritueux, Sans alcool, Soft. Un document qui ne se lit
- * pas est range sous "Univers non precise" : l'utilisateur le
- * corrigera par le menu, plutot que de lire un classement
- * invente.
+ * ELLE RECOIT AUSSI LES CHOIX POSSIBLES : les cinq univers du
+ * logiciel, et les fournisseurs rencontres. C'est ce qui remplit
+ * le menu de correction d'un produit mal classe.
+ *
+ * CORRIGER NE TOUCHE PAS UN CHIFFRE : la correction deplace un
+ * classement, elle ne change ni un prix, ni un droit, ni une TVA.
  */
 
-import { apiGet } from "./apiClient";
+import { apiGet, apiPost } from "./apiClient";
 
 export type TarifProduct = {
   name: string;
@@ -38,6 +38,7 @@ export type TarifProduct = {
   supplier?: string;
   document: string;
   document_path: string;
+  corrected?: boolean;
   page?: number;
 };
 
@@ -75,14 +76,46 @@ export type TarifDocument = {
   reason?: string;
 };
 
+export type TarifChoices = {
+  universes: string[];
+  suppliers: string[];
+};
+
 export type TarifCatalog = {
   universes: TarifUnivers[];
   products: number;
   documents: TarifDocument[];
   documents_non_lus: TarifDocument[];
+  choices: TarifChoices;
+  corrections: { corrections: number; file: string };
   note: string;
 };
 
 export async function getTarifs(): Promise<TarifCatalog> {
   return apiGet<TarifCatalog>("/tarifs");
+}
+
+export type ClassementRequest = {
+  document: string;
+  name: string;
+  univers?: string;
+  supplier?: string;
+};
+
+export async function classer(
+  payload: ClassementRequest,
+): Promise<{ success: boolean; message: string }> {
+  return apiPost<{ success: boolean; message: string }>(
+    "/tarifs/classer",
+    payload,
+  );
+}
+
+export async function oublier(
+  payload: { document: string; name: string },
+): Promise<{ success: boolean; message: string }> {
+  return apiPost<{ success: boolean; message: string }>(
+    "/tarifs/oublier",
+    payload,
+  );
 }
