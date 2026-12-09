@@ -3,42 +3,53 @@ Lecture des catalogues de tarifs fournisseurs.
 
 UN LECTEUR DE PRODUITS, PAS DE VINS.
 
-Les premiers essais ne savaient lire que des vins : couleurs
-(rouge, blanc, rose), appellations (AOC, IGP), millesimes. Ces
-notions n'existent ni dans un catalogue de bieres, ni dans un
-tarif de spiritueux, ni dans une gamme d'epicerie. Le lecteur
-reconnait donc desormais des PRODUITS : un nom, une reference,
-un prix, un gencode, une contenance, plus les attributs que le
-document donne (degre, TVA, droits, origine, millesime).
+Les premiers essais ne savaient lire que des vins : couleurs,
+appellations, millesimes. Ces notions n'existent ni dans un
+catalogue de bieres, ni dans un tarif de spiritueux, ni dans une
+gamme d'epicerie. Le lecteur reconnait des PRODUITS : un nom, une
+reference, un prix, un gencode, une contenance, plus les attributs
+que le document donne (degre, TVA, droits, conditionnement,
+marque, millesime).
 
 CE QUI LE REND GENERIQUE, ET C'EST LA MECANIQUE VERIFIEE :
 
   1. il cherche la ligne d'en-tete, celle qui porte le plus de
      colonnes reconnues ;
-  2. il nomme chaque colonne d'apres son INTITULE, jamais
-     d'apres sa position. Un tarif qui change l'ordre de ses
-     colonnes, ou qui en glisse une vide, se lit quand meme ;
+  2. il nomme chaque colonne d'apres son INTITULE, jamais d'apres
+     sa position. Un tarif qui change l'ordre de ses colonnes, ou
+     qui en glisse une vide, se lit quand meme ;
   3. une ligne doit porter un PRIX pour etre un produit ;
-  4. le fournisseur est lu DANS L'EN-TETE du document, pas dans
-     le chemin du dossier : les tarifs portent le nom de la
-     maison qui les emet.
+  4. le fournisseur est lu DANS L'EN-TETE du document, pas dans le
+     chemin du dossier : les tarifs portent le nom de la maison
+     qui les emet.
 
 L'ORDRE DES COLONNES DE PRIX DECIDE, ET C'EST LA CORRECTION :
 
 "hthd", "ht hors droits", "htt droits" passent AVANT "ht di",
 "pu htt", "prix public". Sur le classeur des bieres, prendre
-"HT € DI" comme prix principal donnait 1,61 au lieu de 1,45 :
-le prix droits inclus au lieu du prix paye au fournisseur.
-C'est la meme erreur qui a fait lire les paliers de Ducrot et
-le prix public d'Ethic Drinks comme des tarifs.
+"HT E DI" comme prix principal donnait 1,61 au lieu de 1,45 : le
+prix droits inclus au lieu du prix paye au fournisseur. C'est la
+meme erreur qui a fait lire les paliers de Ducrot et le prix
+public d'Ethic Drinks comme des tarifs.
+
+L'UNIVERS SE DEDUIT DES PRODUITS, PAS DU NOM DU FICHIER :
+
+un tarif de vins ne dit pas toujours "vin" — celui de Horcher
+n'annonce que des cepages (Gewurztraminer, Pinot Gris, Riesling,
+Cremant). L'univers se lit donc dans les NOMS DES PRODUITS du
+document, et de facon majoritaire. Chercher un mot dans le nom du
+fichier avait classe un tarif de biere en "Sans alcool", et un
+tarif de vins en "Spiritueux", parce qu'un seul mot passager
+("sans alcool" dans un rayon, "rhum" dans un nom de vin)
+decidait de tout un document.
 
 CE QUI N'EST PAS UN PRODUIT :
 
 une contenance seule ("75CL"), une provenance seule
 ("BELGIQUE"), une mention de service ("jusqu'a epuisement du
-stock"), un intitule de colonne egare. Sans ces garde-fous, un
-classeur dont la colonne de prix est vide produit des dizaines
-de faux produits.
+stock", "produits disponibles en box"), un intitule de colonne
+egare. Sans ces garde-fous, un classeur dont la colonne de prix
+est vide produit des dizaines de faux produits.
 
 REGLE DE JUSTESSE :
 
@@ -56,7 +67,7 @@ from typing import Optional
 
 NA = "n/c"
 
-ABSENT_COLOR = "Couleur non précisée"
+UNKNOWN_UNIVERS = "Univers non précisé"
 
 EXCEL = (".xlsx", ".xlsm")
 
@@ -69,11 +80,143 @@ PDF = (".pdf",)
 SUPPORTED = EXCEL + CSV + WORD + PDF
 
 #
+# Les univers du logiciel, dans l'ordre ou ils s'affichent.
+#
+
+UNIVERS = (
+    "Bières",
+    "Vins",
+    "Spiritueux",
+    "Sans alcool",
+    "Soft",
+)
+
+#
+# Ce qui, dans un NOM DE PRODUIT, dit l'univers.
+#
+# L'ordre compte : "Sans alcool" avant "Bières", parce qu'une
+# biere sans alcool est d'abord sans alcool. Un vin avant un
+# spiritueux, parce qu'un vin peut porter un nom de spiritueux
+# dans sa description.
+#
+
+UNIVERS_MARKERS = (
+    (
+        "Sans alcool",
+        (
+            "sans alcool",
+            "0.0",
+            "sansalcool",
+            "desalcoolise",
+            "désalcoolisé",
+        ),
+    ),
+    (
+        "Vins",
+        (
+            "gewurztraminer",
+            "riesling",
+            "pinot",
+            "chardonnay",
+            "sauvignon",
+            "merlot",
+            "syrah",
+            "mourvedre",
+            "grenache",
+            "cinsault",
+            "viognier",
+            "muscat",
+            "chenin",
+            "gamay",
+            "cabernet",
+            "malbec",
+            "aramon",
+            "glera",
+            "chateauneuf",
+            "cotes du rhone",
+            "languedoc",
+            "bordeaux",
+            "prosecco",
+            "alsace",
+            "champagne",
+            "cremant",
+            "vin de france",
+            "vin de pays",
+            "brut",
+        ),
+    ),
+    (
+        "Soft",
+        (
+            "energy drink",
+            "soda",
+            "cola",
+            "monster",
+            "red bull",
+            "redbull",
+            "limonade",
+            "tonic",
+            "sirop",
+            "jus de",
+        ),
+    ),
+    (
+        "Spiritueux",
+        (
+            "whisky",
+            "whiskey",
+            "cognac",
+            "armagnac",
+            "vodka",
+            "tequila",
+            "liqueur",
+            "amaretto",
+            "limoncello",
+            "grappa",
+            "cachaca",
+            "cachaça",
+            "bitter",
+            "calvados",
+            "mezcal",
+            "bourbon",
+            "spiced",
+            "vsop",
+            "rhum",
+            "gin",
+        ),
+    ),
+    (
+        "Bières",
+        (
+            "biere",
+            "bière",
+            "blonde",
+            "ambree",
+            "ambrée",
+            "triple",
+            "ipa",
+            "neipa",
+            "pils",
+            "stout",
+            "brune",
+            "rousse",
+            "blanche",
+            "wheat",
+            "saison",
+            "lager",
+            "brasserie",
+            "kriek",
+            "dubbel",
+            "lambic",
+        ),
+    ),
+)
+
+#
 # Les colonnes reconnues, et les intitules qui les designent.
 #
 # L'ORDRE COMPTE : le prix hors droits d'abord, le prix droits
-# inclus ensuite, les prix publics conseilles en dernier. C'est
-# l'ordre de lecture d'un tarif fournisseur.
+# inclus ensuite, les prix publics conseilles en dernier.
 #
 
 COLUMN_KEYS = [
@@ -101,6 +244,10 @@ COLUMN_KEYS = [
             "code article",
             "code",
         ),
+    ),
+    (
+        "brand",
+        ("marque", "brand", "maison"),
     ),
     (
         "gencode",
@@ -132,6 +279,27 @@ COLUMN_KEYS = [
     (
         "tva",
         ("tva",),
+    ),
+    (
+        "family",
+        (
+            "famille",
+            "categorie",
+            "catégorie",
+            "univers",
+            "rayon",
+            "gamme",
+        ),
+    ),
+    (
+        "packaging",
+        (
+            "conditionnement",
+            "colisage",
+            "uvc",
+            "carton",
+            "nb par",
+        ),
     ),
     (
         "price",
@@ -167,10 +335,6 @@ COLUMN_KEYS = [
         ("ht/l", "ht par litre", "prix au litre"),
     ),
     (
-        "unit",
-        ("uvc", "colisage", "carton", "nb par"),
-    ),
-    (
         "particularity",
         (
             "infos",
@@ -195,7 +359,7 @@ COLUMN_KEYS = [
     ),
     (
         "color",
-        ("couleur", "robe", "type", "marque", "gamme"),
+        ("couleur", "robe", "type"),
     ),
     (
         "appellation",
@@ -213,11 +377,6 @@ COLUMN_KEYS = [
     ),
 ]
 
-#
-# Mots qui annoncent la fin du tableau : conditions generales,
-# mentions bancaires, identifiants legaux.
-#
-
 SECTION_MARKERS = (
     "conditions generales",
     "conditions générales",
@@ -230,10 +389,6 @@ SECTION_MARKERS = (
     "capital social",
 )
 
-#
-# Mots qui trahissent une ligne de service, pas un produit.
-#
-
 NOT_A_PRODUCT = (
     "jusqu'a epuisement",
     "jusqu'à épuisement",
@@ -243,12 +398,8 @@ NOT_A_PRODUCT = (
     "nouveaute",
     "nouveauté",
     "ref nouveau",
+    "produits disponibles en box",
 )
-
-#
-# Mots qui trahissent une adresse ou un en-tete, jamais un nom
-# de fournisseur.
-#
 
 HEADER_NOISE = (
     "rue",
@@ -269,16 +420,6 @@ NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?$")
 
 YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 
-# Le prix, ou qu'il soit dans le mot : "5,50", "€5.50", "5.50€".
-PDF_PRICE_RE = re.compile(r"^€?\d+[.,]\d{2}€?$")
-
-# Une page de PDF n'est lue que si elle annonce un tableau.
-PDF_HEADER_RE = re.compile(
-    r"tarif|prix|millesime|millésime|reference|référence"
-    r"|designation|désignation|gencod",
-    re.IGNORECASE,
-)
-
 CONTENANCE_RE = re.compile(
     r"\b(\d+(?:[.,]\d+)?)\s*(cl|ml|l)\b",
     re.IGNORECASE,
@@ -287,50 +428,6 @@ CONTENANCE_RE = re.compile(
 ONLY_CONTENANCE_RE = re.compile(
     r"^\d+(?:[.,]\d+)?\s*(cl|ml|l)$",
     re.IGNORECASE,
-)
-
-ONLY_COUNTRY_RE = re.compile(
-    r"^(france|belgique|allemagne|italie|espagne|portugal|angleterre"
-    r"|pays-bas|irlande|ecosse|autriche|suisse|etats-unis|pologne)$",
-    re.IGNORECASE,
-)
-
-COLORS = (
-    ("blanc de noirs", "Blanc"),
-    ("blanc de blanc", "Blanc"),
-    ("effervescent", "Effervescent"),
-    ("cremant", "Effervescent"),
-    ("crémant", "Effervescent"),
-    ("spumante", "Effervescent"),
-    ("prosecco", "Effervescent"),
-    ("petillant", "Effervescent"),
-    ("pétillant", "Effervescent"),
-    ("blanc", "Blanc"),
-    ("rose", "Rosé"),
-    ("rosé", "Rosé"),
-    ("rouge", "Rouge"),
-)
-
-MENTIONS = (
-    (r"\bA\.?O\.?P\.?\b", "AOP"),
-    (r"\bA\.?O\.?C\.?\b", "AOC"),
-    (r"\bI\.?G\.?P\.?\b", "IGP"),
-    (r"VIN\s+DE\s+PAYS", "IGP"),
-    (r"VIN\s+DE\s+FRANCE", "Vin de France"),
-    (r"\bD\.?O\.?C\.?\b", "AOC"),
-)
-
-REGIONS = (
-    ("chateauneuf", "Châteauneuf-du-Pape"),
-    ("cotes du rhone", "Côtes du Rhône"),
-    ("languedoc", "Languedoc"),
-    ("herault", "Pays d'Hérault"),
-    ("pays d oc", "Pays d'Oc"),
-    ("bordeaux", "Bordeaux"),
-    ("prosecco", "Prosecco"),
-    ("mediterranee", "Méditerranée"),
-    ("vin de france", "Vin de France"),
-    ("alsace", "Alsace"),
 )
 
 
@@ -487,7 +584,6 @@ def is_not_a_product(name: str) -> bool:
 
       - une mention de disponibilite ou de service ;
       - une contenance seule ("75CL") ;
-      - une provenance seule ("BELGIQUE") ;
       - un intitule de colonne egare ("Reference").
 
     Sans ces garde-fous, un classeur dont la colonne de prix est
@@ -513,10 +609,6 @@ def is_not_a_product(name: str) -> bool:
             return True
 
     if ONLY_CONTENANCE_RE.match(low):
-
-        return True
-
-    if ONLY_COUNTRY_RE.match(low):
 
         return True
 
@@ -595,6 +687,65 @@ def supplier_from_rows(rows, header_index: int) -> str:
                 return text
 
     return ""
+
+
+def univers_from_texts(*texts) -> str:
+
+    """
+    L'univers, d'apres des textes : un nom de produit, une
+    categorie, un titre. Le premier univers dont un marqueur
+    apparait gagne.
+    """
+
+    joined = " | ".join(
+        fold(text) for text in texts if text
+    )
+
+    if not joined:
+
+        return ""
+
+    for univers, markers in UNIVERS_MARKERS:
+
+        for marker in markers:
+
+            if fold(marker) in joined:
+
+                return univers
+
+    return ""
+
+
+def univers_from_products(names) -> str:
+
+    """
+    L'univers D'UN DOCUMENT : l'univers majoritaire parmi ses
+    noms de produits.
+
+    C'est la correction : chercher un mot dans le nom du fichier
+    classait un tarif de biere en "Sans alcool" et un tarif de
+    vins en "Spiritueux", parce qu'un seul mot passager decidait
+    de tout. Ici, c'est le vote des produits qui tranche.
+    """
+
+    scores: Dict[str, int] = {}
+
+    for name in names or []:
+
+        found = univers_from_texts(name)
+
+        if found:
+
+            scores[found] = scores.get(found, 0) + 1
+
+    if not scores:
+
+        return ""
+
+    return max(
+        scores.items(),
+        key=lambda item: item[1],
+    )[0]
 
 
 def looks_like_conditions(row) -> bool:
@@ -753,393 +904,6 @@ def word_tables(path: str):
 
 #
 # --------------------------------------------------
-# Lecture des PDF tabulaires
-
-
-def pdf_price(word_text: str) -> Optional[float]:
-
-    stripped = str(word_text or "").strip()
-
-    if not PDF_PRICE_RE.match(stripped):
-
-        return None
-
-    match = re.search(r"\d+[.,]\d{2}", stripped)
-
-    if not match:
-
-        return None
-
-    try:
-
-        return round(
-            float(match.group(0).replace(",", ".")), 2
-        )
-
-    except ValueError:
-
-        return None
-
-
-def _pdf_rows(words, tolerance: float = 4.0):
-
-    rows = []
-
-    for word in sorted(
-        words, key=lambda w: (w["page"], w["top"], w["x0"])
-    ):
-
-        if (
-            rows
-            and rows[-1]["page"] == word["page"]
-            and abs(rows[-1]["top"] - word["top"]) <= tolerance
-        ):
-
-            rows[-1]["words"].append(word)
-
-            continue
-
-        rows.append(
-            {
-                "page": word["page"],
-                "top": word["top"],
-                "words": [word],
-            }
-        )
-
-    for row in rows:
-
-        row["words"].sort(key=lambda w: w["x0"])
-
-        row["text"] = " ".join(
-            w["text"] for w in row["words"]
-        )
-
-    return rows
-
-
-def _pdf_page_products(rows, number: int):
-
-    """
-    Les produits d'une page de PDF, ou une liste vide.
-
-    La page n'est acceptee que si elle porte une ligne d'en-tete
-    ET des colonnes de prix regulieres. Sans ces deux signes, sa
-    structure n'est pas celle d'un tableau de tarif, et rien n'en
-    sort.
-    """
-
-    header = None
-
-    for row in rows:
-
-        if PDF_HEADER_RE.search(row["text"]):
-
-            header = row
-
-            break
-
-    if header is None:
-
-        return []
-
-    columns: List[float] = []
-
-    for row in rows:
-
-        for word in row["words"]:
-
-            if pdf_price(word["text"]) is None:
-
-                continue
-
-            if any(
-                abs(word["x0"] - column) <= 12
-                for column in columns
-            ):
-
-                continue
-
-            columns.append(word["x0"])
-
-    if not columns:
-
-        return []
-
-    price_column = max(columns)
-
-    name_column = None
-
-    for word in header["words"]:
-
-        if pdf_price(word["text"]) is not None:
-
-            continue
-
-        if word["x0"] < price_column - 40:
-
-            name_column = word["x0"]
-
-            break
-
-    if name_column is None:
-
-        return []
-
-    found: List[Dict[str, Any]] = []
-
-    started = False
-
-    for row in rows:
-
-        if row is header:
-
-            started = True
-
-            continue
-
-        if not started:
-
-            continue
-
-        prices = [
-            pdf_price(word["text"])
-            for word in row["words"]
-            if abs(word["x0"] - price_column) <= 14
-            and pdf_price(word["text"]) is not None
-        ]
-
-        if not prices:
-
-            continue
-
-        name = " ".join(
-            word["text"]
-            for word in row["words"]
-            if word["x0"] < price_column - 40
-            and pdf_price(word["text"]) is None
-        ).strip()
-
-        if is_not_a_product(name):
-
-            continue
-
-        full = row["text"]
-
-        found.append(
-            {
-                "name": name,
-                "reference": NA,
-                "millesime": detect_millesimes(full),
-                "color": detect_color(full),
-                "appellation": detect_region(full),
-                "particularity": NA,
-                "contenance": detect_contenance(full),
-                "gencode": detect_gencode(full),
-                "price": prices[0],
-                "page": number,
-            }
-        )
-
-    return found
-
-
-def supplier_from_pdf_words(words) -> str:
-
-    """
-    Le fournisseur d'un PDF : le premier texte credible dans le
-    haut de la premiere page, au-dessus du tableau.
-    """
-
-    candidates = [w for w in words if w["top"] < 120]
-
-    candidates.sort(
-        key=lambda w: (round(w["top"]), w["x0"])
-    )
-
-    line: List[str] = []
-
-    top = None
-
-    for word in candidates:
-
-        if top is None or abs(word["top"] - top) <= 3:
-
-            line.append(word["text"])
-
-            top = word["top"] if top is None else top
-
-            continue
-
-        text = " ".join(line)
-
-        if looks_like_supplier(text):
-
-            return text
-
-        line, top = [word["text"]], word["top"]
-
-    text = " ".join(line)
-
-    return text if looks_like_supplier(text) else ""
-
-
-def detect_mention(text: str) -> str:
-
-    for pattern, label in MENTIONS:
-
-        if re.search(pattern, text, re.IGNORECASE):
-
-            return label
-
-    return NA
-
-
-def detect_color(text: str) -> str:
-
-    low = fold(text)
-
-    for needle, label in COLORS:
-
-        if needle in low:
-
-            return label
-
-    return ABSENT_COLOR
-
-
-def detect_region(text: str) -> str:
-
-    low = fold(text)
-
-    for needle, label in REGIONS:
-
-        if needle in low:
-
-            return label
-
-    return NA
-
-
-def detect_gencode(text: str) -> str:
-
-    codes = re.findall(r"\b(\d{13})\b", text)
-
-    if not codes:
-
-        return NA
-
-    return codes[0]
-
-
-def detect_millesimes(text: str) -> str:
-
-    low = fold(text)
-
-    if "non millesimee" in low:
-
-        return "Non millésimé"
-
-    if re.search(r"\bNM\b", text):
-
-        return "Non millésimé"
-
-    years = YEAR_RE.findall(text)
-
-    if not years:
-
-        return NA
-
-    return "/".join(sorted(set(years)))
-
-
-def detect_contenance(text: str) -> str:
-
-    match = CONTENANCE_RE.search(text)
-
-    if not match:
-
-        return NA
-
-    return (
-        f"{match.group(1).replace(',', '.')} "
-        f"{match.group(2).lower()}"
-    )
-
-
-def products_from_pdf(path: str):
-
-    """
-    Les produits d'un PDF tabulaire, avec le fournisseur lu dans
-    son en-tete.
-
-    Une liste vide n'est pas un echec : c'est le refus assume
-    d'un document dont la structure ne se lit pas de facon sure.
-    """
-
-    collected: List[Dict[str, Any]] = []
-
-    try:
-
-        import pdfplumber
-
-    except ImportError:
-
-        return collected, ""
-
-    supplier = ""
-
-    try:
-
-        with pdfplumber.open(path) as pdf:
-
-            for number, page in enumerate(pdf.pages, 1):
-
-                words = [
-                    {
-                        "page": number,
-                        "top": round(w["top"], 1),
-                        "x0": round(w["x0"], 1),
-                        "text": w["text"],
-                    }
-                    for w in page.extract_words()
-                ]
-
-                if not words:
-
-                    continue
-
-                if not supplier:
-
-                    supplier = supplier_from_pdf_words(
-                        words
-                    )
-
-                for product in _pdf_page_products(
-                    _pdf_rows(words), number
-                ):
-
-                    product["sheet"] = ""
-
-                    product["supplier"] = supplier
-
-                    product["mention"] = detect_mention(
-                        product["appellation"]
-                        + " "
-                        + product["name"]
-                    )
-
-                    collected.append(product)
-
-    except Exception:
-
-        return collected, ""
-
-    return collected, supplier
-
-
-#
-# --------------------------------------------------
 # Assemblage d'une feuille ou d'un tableau
 
 
@@ -1174,8 +938,7 @@ def products_from_rows(rows):
 
     #
     # Deux colonnes reconnues au minimum : une seule ne fait pas
-    # un tableau. Sans cela, une phrase contenant le mot "tarif"
-    # deviendrait un en-tete.
+    # un tableau.
     #
 
     if best_index is None or len(best_columns) < 2:
@@ -1199,6 +962,10 @@ def products_from_rows(rows):
 
     products: List[Dict[str, Any]] = []
 
+    section = ""
+
+    family_seen = ""
+
     for row in rows[best_index + 1:]:
 
         if not row:
@@ -1218,6 +985,18 @@ def products_from_rows(rows):
         ]
 
         if not filled:
+
+            continue
+
+        #
+        # Un bandeau de section : une seule cellule courte. Il
+        # porte le rayon ou la provenance, jamais l'univers —
+        # sinon "SANS ALCOOL" range tout le document.
+        #
+
+        if len(filled) == 1 and len(filled[0]) < 45:
+
+            section = filled[0]
 
             continue
 
@@ -1259,18 +1038,22 @@ def products_from_rows(rows):
 
             continue
 
+        family = value("family")
+
+        family_seen = family_seen or family
+
         products.append(
             {
                 "name": name,
                 "reference": value("reference") or NA,
+                "brand": value("brand") or NA,
                 "millesime": value("millesime") or NA,
-                "color": (
-                    value("color") or ABSENT_COLOR
-                ),
+                "color": value("color") or NA,
                 "appellation": (
                     value("appellation") or NA
                 ),
-                "mention": NA,
+                "family": family or NA,
+                "section": section or NA,
                 "particularity": (
                     value("particularity") or NA
                 ),
@@ -1280,14 +1063,35 @@ def products_from_rows(rows):
                 "degree": value("degree") or NA,
                 "tva": value("tva") or NA,
                 "gencode": value("gencode") or NA,
+                "packaging": (
+                    value("packaging") or NA
+                ),
                 "price": price,
                 "rights": number("rights"),
                 "css": number("css"),
                 "per_liter": number("per_liter"),
-                "unit": value("unit") or NA,
                 "supplier": supplier,
                 "page": 1,
             }
+        )
+
+    #
+    # L'univers du document : le vote de ses produits, puis la
+    # famille ecrite ("ENERGY DRINK") si elle est plus explicite.
+    #
+
+    univers = univers_from_products(
+        [product["name"] for product in products]
+    )
+
+    if not univers and family_seen:
+
+        univers = univers_from_texts(family_seen)
+
+    for product in products:
+
+        product["univers"] = (
+            univers or UNKNOWN_UNIVERS
         )
 
     return products, supplier
