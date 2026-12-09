@@ -96,28 +96,100 @@ def frontend_installed(root):
     )
 
 
+def sidecar_folder(root):
+
+    return os.path.join(
+        root, "frontend", "src-tauri", "binaries"
+    )
+
+
 def sidecar_path(root):
 
     """
-    Le backend embarque. Tauri le cherche sous ce nom exact, avec
-    le suffixe de la plateforme ajoute par Tauri lui-meme.
+    Le backend embarque, tel que Tauri le cherche.
+
+    ON NE PREND PAS LE PREMIER VENU : une copie renommee par
+    Windows — "nova-server-x86_64-pc-windows-msvc (1).exe" —
+    commence aussi par "nova-server". La prendre pour le backend
+    revenait a afficher un nom que Tauri n'utilise pas, et a
+    masquer qu'un doublon trainait dans le dossier.
+
+    On ne retient donc qu'un fichier .exe dont le nom porte le
+    triplet de la machine, et qui n'est pas une copie numerotee.
     """
 
-    folder = os.path.join(
-        root, "frontend", "src-tauri", "binaries"
-    )
+    folder = sidecar_folder(root)
 
     if not os.path.isdir(folder):
 
         return None
 
+    candidates = []
+
     for name in sorted(os.listdir(folder)):
 
-        if name.startswith("nova-server"):
+        if not name.lower().endswith(".exe"):
+
+            continue
+
+        if not name.startswith("nova-server"):
+
+            continue
+
+        #
+        # Une copie numerotee par Windows : "... (1).exe",
+        # "... (2).exe". Ce n'est jamais le backend attendu.
+        #
+        stem = name[:-4]
+
+        if stem.endswith(")") and " (" in stem:
+
+            continue
+
+        candidates.append(name)
+
+    if not candidates:
+
+        return None
+
+    #
+    # S'il en reste plusieurs, on prefere celui qui porte le
+    # triplet complet : c'est le nom que Tauri resout.
+    #
+    for name in candidates:
+
+        if "x86_64-pc-windows-msvc" in name:
 
             return os.path.join(folder, name)
 
-    return None
+    return os.path.join(folder, candidates[0])
+
+
+def stray_copies(root):
+
+    """
+    Les copies renommees par Windows, s'il y en a. Elles ne
+    servent a rien et peuvent induire en erreur : on les
+    signale sans les utiliser.
+    """
+
+    folder = sidecar_folder(root)
+
+    if not os.path.isdir(folder):
+
+        return []
+
+    found = []
+
+    for name in sorted(os.listdir(folder)):
+
+        stem = name[:-4] if name.lower().endswith(".exe") else name
+
+        if name.startswith("nova-server") and stem.endswith(")") and " (" in stem:
+
+            found.append(name)
+
+    return found
 
 
 def rust_installed():
@@ -152,13 +224,9 @@ def main():
             "installees."
         )
 
-        print("Lance d'abord :")
-
-        print("  cd frontend")
+        print("Lance depuis la RACINE du projet :")
 
         print("  npm install")
-
-        print("  cd ..")
 
         return 1
 
@@ -269,7 +337,7 @@ def main():
 
         print(
             "Le backend embarque est absent : "
-            "frontend/src-tauri/binaries/nova-server-*"
+            "frontend/src-tauri/binaries/nova-server-*.exe"
         )
 
         print("")
@@ -281,14 +349,14 @@ def main():
 
         print(
             "  powershell -ExecutionPolicy Bypass "
-            "-File build-sidecar.ps1"
+            "-File scripts/build-sidecar.ps1"
         )
 
         print("")
 
         print(
             "En attendant, l'interface web fonctionne : "
-            "npm run dev"
+            "npm run dev:web"
         )
 
         return 1
@@ -297,6 +365,26 @@ def main():
         "Backend embarque trouve : "
         f"{os.path.basename(sidecar)}"
     )
+
+    strays = stray_copies(root)
+
+    if strays:
+
+        print("")
+
+        print(
+            "Copies renommees par Windows, inutilisees : "
+            + ", ".join(strays)
+        )
+
+        print(
+            "Elles ne genent pas le demarrage, mais elles "
+            "alourdissent le dossier. Renomme le dossier "
+            "binaries puis relance build-sidecar.ps1 pour "
+            "repartir propre."
+        )
+
+        print("")
 
     if not rust_installed():
 
@@ -316,7 +404,7 @@ def main():
 
         print(
             "En attendant, l'interface web fonctionne : "
-            "npm run dev"
+            "npm run dev:web"
         )
 
         return 1
