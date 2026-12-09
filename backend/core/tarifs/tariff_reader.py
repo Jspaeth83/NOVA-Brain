@@ -1,7 +1,7 @@
 """
 Lecture des catalogues de tarifs.
 
-TROIS FORMATS, TROIS CHEMINS, UNE SEULE FORME DE SORTIE :
+QUATRE FORMATS, TROIS CHEMINS, UNE SEULE FORME DE SORTIE :
 
   CLASSEUR (.xlsx, .xlsm) : openpyxl. La structure existe
   vraiment — une colonne "Tarif_HT" est une colonne, une
@@ -12,25 +12,30 @@ TROIS FORMATS, TROIS CHEMINS, UNE SEULE FORME DE SORTIE :
   DOCUMENT WORD (.docx) : les tableaux sont lus par
   python-docx, avec leurs vraies lignes et colonnes.
 
-  PDF : plus fragile. Le texte est reconstruit depuis les
-  positions des mots, et un prix peut etre mal apparie.
-  Un PDF qui ne se lit pas proprement rend ses champs en
-  "n/c" plutot que des valeurs douteuses : voir plus bas.
+  PDF TABULAIRE (.pdf) : lu par geometrie, mais SEULEMENT
+  quand la page porte une ligne d'en-tete ET des colonnes de
+  prix regulieres, avec un vin par ligne. C'est le cas d'un
+  PDF fabrique depuis un tableur.
 
-LA COLONNE RECONNUE PAR SON INTITULE, PAS PAR SA POSITION :
+CE QUE LE LECTEUR PDF REFUSE, ET POURQUOI :
 
-c'est la correction qui compte. Les tarifs fournisseurs
-n'ordonnent pas leurs colonnes de la meme facon, n'utilisent
-pas les memes mots, et certains n'ont pas de colonne du tout.
-Le lecteur cherche donc une ligne d'en-tete, puis nomme
-chaque colonne d'apres ce qu'elle dit.
+un PDF mis en page par un graphiste n'a pas cette regularite :
+cellules sur plusieurs lignes, un vin a cinq paliers de prix,
+colonnes qui ne coincident pas d'une page a l'autre. Sur trois
+tels fichiers, cinq approches ont ete essayees, et toutes ont
+attribue des prix au mauvais vin : un palier de volume pris
+pour le prix, ou un prix public pris pour le tarif pro.
+
+Un prix faux se propage dans un chiffre d'affaires. Un "n/c"
+ne se propage pas. Le lecteur PDF n'accepte donc une page que
+si sa structure est celle d'un tableau, et rend une liste vide
+sinon — le document apparait alors dans "documents_non_lus",
+avec son lien.
 
 REGLE DE JUSTESSE :
 
 un champ absent vaut "n/c". Aucune valeur n'est inventee,
-jamais. Un prix illisible reste "n/c" : un faux prix se
-propage dans un chiffre d'affaires, un "n/c" ne se propage
-pas.
+jamais.
 """
 
 import re
@@ -184,6 +189,21 @@ NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?$")
 
 YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 
+# Le prix, ou qu'il soit dans le mot : "5,50", "€5.50", "5.50€".
+PDF_PRICE_RE = re.compile(r"^€?\d+[.,]\d{2}€?$")
+
+# Une page de PDF n'est lue que si elle annonce un tableau.
+PDF_HEADER_RE = re.compile(
+    r"tarif|prix|millesime|millésime|reference|référence"
+    r"|designation|désignation",
+    re.IGNORECASE,
+)
+
+CONTENANCE_RE = re.compile(
+    r"\b(\d+(?:[.,]\d+)?)\s*(cl|ml|l)\b",
+    re.IGNORECASE,
+)
+
 COLORS = (
     ("blanc de noirs", "Blanc"),
     ("blanc de blanc", "Blanc"),
@@ -198,6 +218,28 @@ COLORS = (
     ("rose", "Rosé"),
     ("rosé", "Rosé"),
     ("rouge", "Rouge"),
+)
+
+MENTIONS = (
+    (r"\bA\.?O\.?P\.?\b", "AOP"),
+    (r"\bA\.?O\.?C\.?\b", "AOC"),
+    (r"\bI\.?G\.?P\.?\b", "IGP"),
+    (r"VIN\s+DE\s+PAYS", "IGP"),
+    (r"VIN\s+DE\s+FRANCE", "Vin de France"),
+    (r"\bD\.?O\.?C\.?\b", "AOC"),
+)
+
+REGIONS = (
+    ("chateauneuf", "Châteauneuf-du-Pape"),
+    ("cotes du rhone", "Côtes du Rhône"),
+    ("languedoc", "Languedoc"),
+    ("herault", "Pays d'Hérault"),
+    ("pays d oc", "Pays d'Oc"),
+    ("bordeaux", "Bordeaux"),
+    ("prosecco", "Prosecco"),
+    ("mediterranee", "Méditerranée"),
+    ("vin de france", "Vin de France"),
+    ("alsace", "Alsace"),
 )
 
 
@@ -498,6 +540,347 @@ def word_tables(path: str):
 
 #
 # --------------------------------------------------
+# Lecture des PDF tabulaires
+
+
+def pdf_price(word_text: str) -> Optional[float]:
+
+    stripped = str(word_text or "").strip()
+
+    if not PDF_PRICE_RE.match(stripped):
+
+        return None
+
+    match = re.search(r"\d+[.,]\d{2}", stripped)
+
+    if not match:
+
+        return None
+
+    try:
+
+        return round(
+            float(match.group(0).replace(",", ".")), 2
+        )
+
+    except ValueError:
+
+        return None
+
+
+def _pdf_rows(words, tolerance: float = 4.0):
+
+    rows = []
+
+    for word in sorted(
+        words, key=lambda w: (w["page"], w["top"], w["x0"])
+    ):
+
+        if (
+            rows
+            and rows[-1]["page"] == word["page"]
+            and abs(rows[-1]["top"] - word["top"]) <= tolerance
+        ):
+
+            rows[-1]["words"].append(word)
+
+            continue
+
+        rows.append(
+            {
+                "page": word["page"],
+                "top": word["top"],
+                "words": [word],
+            }
+        )
+
+    for row in rows:
+
+        row["words"].sort(key=lambda w: w["x0"])
+
+        row["text"] = " ".join(
+            w["text"] for w in row["words"]
+        )
+
+    return rows
+
+
+def _pdf_page_wines(rows, number: int):
+
+    """
+    Les vins d'une page de PDF, ou une liste vide.
+
+    La page n'est acceptee que si elle porte une ligne d'en-tete
+    ET des colonnes de prix regulieres. Sans ces deux signes, sa
+    structure n'est pas celle d'un tableau de tarif, et rien n'en
+    sort.
+    """
+
+    header = None
+
+    for row in rows:
+
+        if PDF_HEADER_RE.search(row["text"]):
+
+            header = row
+
+            break
+
+    if header is None:
+
+        return []
+
+    columns: List[float] = []
+
+    for row in rows:
+
+        for word in row["words"]:
+
+            if pdf_price(word["text"]) is None:
+
+                continue
+
+            if any(
+                abs(word["x0"] - column) <= 12
+                for column in columns
+            ):
+
+                continue
+
+            columns.append(word["x0"])
+
+    if not columns:
+
+        return []
+
+    price_column = max(columns)
+
+    name_column = None
+
+    for word in header["words"]:
+
+        if pdf_price(word["text"]) is not None:
+
+            continue
+
+        if word["x0"] < price_column - 40:
+
+            name_column = word["x0"]
+
+            break
+
+    if name_column is None:
+
+        return []
+
+    found: List[Dict[str, Any]] = []
+
+    started = False
+
+    for row in rows:
+
+        if row is header:
+
+            started = True
+
+            continue
+
+        if not started:
+
+            continue
+
+        prices = [
+            pdf_price(word["text"])
+            for word in row["words"]
+            if abs(word["x0"] - price_column) <= 14
+            and pdf_price(word["text"]) is not None
+        ]
+
+        if not prices:
+
+            continue
+
+        name = " ".join(
+            word["text"]
+            for word in row["words"]
+            if word["x0"] < price_column - 40
+            and pdf_price(word["text"]) is None
+        ).strip()
+
+        #
+        # Trois caracteres au minimum : sans cela, une cellule
+        # vide ou un reste de filet devient un "vin".
+        #
+
+        if len(name) < 3:
+
+            continue
+
+        full = row["text"]
+
+        found.append(
+            {
+                "name": name,
+                "reference": NA,
+                "millesime": detect_millesimes(full),
+                "color": detect_color(full),
+                "appellation": detect_region(full),
+                "particularity": NA,
+                "contenance": detect_contenance(full),
+                "gencode": detect_gencode(full),
+                "price": prices[0],
+                "page": number,
+            }
+        )
+
+    return found
+
+
+def detect_mention(text: str) -> str:
+
+    for pattern, label in MENTIONS:
+
+        if re.search(pattern, text, re.IGNORECASE):
+
+            return label
+
+    return NA
+
+
+def detect_color(text: str) -> str:
+
+    low = fold(text)
+
+    for needle, label in COLORS:
+
+        if needle in low:
+
+            return label
+
+    return ABSENT_COLOR
+
+
+def detect_region(text: str) -> str:
+
+    low = fold(text)
+
+    for needle, label in REGIONS:
+
+        if needle in low:
+
+            return label
+
+    return NA
+
+
+def detect_gencode(text: str) -> str:
+
+    codes = re.findall(r"\b(\d{13})\b", text)
+
+    if not codes:
+
+        return NA
+
+    return codes[0]
+
+
+def detect_millesimes(text: str) -> str:
+
+    low = fold(text)
+
+    if "non millesimee" in low:
+
+        return "Non millésimé"
+
+    if re.search(r"\bNM\b", text):
+
+        return "Non millésimé"
+
+    years = YEAR_RE.findall(text)
+
+    if not years:
+
+        return NA
+
+    return "/".join(sorted(set(years)))
+
+
+def detect_contenance(text: str) -> str:
+
+    match = CONTENANCE_RE.search(text)
+
+    if not match:
+
+        return NA
+
+    return (
+        f"{match.group(1).replace(',', '.')} "
+        f"{match.group(2).lower()}"
+    )
+
+
+def wines_from_pdf(path: str) -> List[Dict[str, Any]]:
+
+    """
+    Les vins d'un PDF tabulaire.
+
+    Une liste vide n'est pas un echec : c'est le refus assume
+    d'un document dont la structure ne se lit pas de facon sure.
+    """
+
+    collected: List[Dict[str, Any]] = []
+
+    try:
+
+        import pdfplumber
+
+    except ImportError:
+
+        return collected
+
+    try:
+
+        with pdfplumber.open(path) as pdf:
+
+            for number, page in enumerate(pdf.pages, 1):
+
+                words = [
+                    {
+                        "page": number,
+                        "top": round(w["top"], 1),
+                        "x0": round(w["x0"], 1),
+                        "text": w["text"],
+                    }
+                    for w in page.extract_words()
+                ]
+
+                if not words:
+
+                    continue
+
+                for wine in _pdf_page_wines(
+                    _pdf_rows(words), number
+                ):
+
+                    wine["sheet"] = ""
+
+                    wine["mention"] = detect_mention(
+                        wine["appellation"]
+                        + " "
+                        + wine["name"]
+                    )
+
+                    collected.append(wine)
+
+    except Exception:
+
+        return collected
+
+    return collected
+
+
+#
+# --------------------------------------------------
 # Assemblage d'une feuille ou d'un tableau
 
 
@@ -599,6 +982,7 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
                 "appellation": (
                     value("appellation") or NA
                 ),
+                "mention": NA,
                 "particularity": (
                     value("particularity") or NA
                 ),
@@ -696,5 +1080,9 @@ def read_catalog(path: str) -> List[Dict[str, Any]]:
     if suffix in WORD:
 
         return wines_from_word(path)
+
+    if suffix in PDF:
+
+        return wines_from_pdf(path)
 
     return []

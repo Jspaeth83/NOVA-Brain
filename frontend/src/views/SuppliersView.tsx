@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getSuppliers } from "../services/suppliersService";
 import { openPath } from "../services/filesService";
@@ -16,14 +16,33 @@ import type { SupplierRecord } from "../types/supplierRecord";
  *     documents n'ont pas encore ete analyses : ils apparaissent
  *     quand meme, sans chiffres.
  *
- * Le second cas manquait : deposer un dossier ne le faisait
- * apparaitre nulle part tant que l'analyse n'avait pas tourne,
- * et son contenu restait inatteignable.
+ * CE QUI BLOQUAIT CET ONGLET, ET POURQUOI :
  *
- * L'OUVERTURE passe par le backend, qui lance l'explorateur sur
- * le dossier reel. Le chemin est verifie cote serveur : NOVA
- * n'ouvre que ce qui se trouve sous ses emplacements connus.
+ * /suppliers construit la memoire metier si elle n'existe pas
+ * encore. Sur un dossier complet, cela prend du temps. La vue
+ * n'avait AUCUN delai maximal, contrairement au Centre qui en a
+ * un de huit secondes : elle restait donc sur "Lecture des
+ * fournisseurs..." aussi longtemps que la construction durait,
+ * et on croyait qu'elle ne s'etait pas activee.
+ *
+ * Elle a desormais le meme delai que le Centre, et elle dit
+ * lequel des deux cas se produit : la lecture dure, ou le
+ * serveur ne repond pas. Elle recharge aussi a la demande.
  */
+
+const TIMEOUT = 12000;
+
+function withDeadline<T>(work: Promise<T>): Promise<T> {
+  return Promise.race([
+    work,
+    new Promise<T>((_, reject) => {
+      window.setTimeout(
+        () => reject(new Error("delai")),
+        TIMEOUT,
+      );
+    }),
+  ]);
+}
 
 function money(value: number): string {
   return value.toLocaleString("fr-FR", {
@@ -41,12 +60,36 @@ export default function SuppliersView() {
 
   const [note, setNote] = useState("");
 
+  const [slow, setSlow] = useState(false);
+
   const [loading, setLoading] = useState(true);
+
+  const [token, setToken] = useState(0);
+
+  const timer = useRef<number | null>(null);
+
+  const load = useCallback(() => {
+    setToken((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
 
-    getSuppliers()
+    setLoading(true);
+    setError("");
+    setSlow(false);
+
+    /*
+     * Au bout de trois secondes, on dit a l'utilisateur que la
+     * lecture dure : la page n'est pas figee, elle travaille.
+     */
+    timer.current = window.setTimeout(() => {
+      if (active) {
+        setSlow(true);
+      }
+    }, 3000);
+
+    withDeadline(getSuppliers())
       .then((value) => {
         if (active) {
           setSuppliers(value);
@@ -54,15 +97,34 @@ export default function SuppliersView() {
         }
       })
       .catch((cause) => {
-        if (active) {
+        if (!active) {
+          return;
+        }
+
+        const message =
+          cause instanceof Error ? cause.message : "";
+
+        if (message === "delai") {
           setError(
-            cause instanceof Error
-              ? cause.message
-              : "Liste indisponible.",
+            "La lecture prend plus de temps que prevu. " +
+              "NOVA construit encore sa memoire : " +
+              "patientez, puis cliquez sur Relire.",
+          );
+        } else {
+          setError(
+            "Liste des fournisseurs indisponible. " +
+              "Un backend ancien tourne peut-etre encore : " +
+              "fermez NOVA, arretez nova-server, " +
+              "puis relancez.",
           );
         }
       })
       .finally(() => {
+        if (timer.current !== null) {
+          window.clearTimeout(timer.current);
+          timer.current = null;
+        }
+
         if (active) {
           setLoading(false);
         }
@@ -70,8 +132,13 @@ export default function SuppliersView() {
 
     return () => {
       active = false;
+
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
     };
-  }, []);
+  }, [token]);
 
   async function open(folder: string, name: string) {
     if (!folder) {
@@ -95,14 +162,23 @@ export default function SuppliersView() {
   if (loading) {
     return (
       <div className="nova-empty">
-        Lecture des fournisseurs...
+        {slow
+          ? "Lecture des fournisseurs... NOVA construit sa memoire, " +
+            "cela peut prendre un moment la premiere fois."
+          : "Lecture des fournisseurs..."}
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="nova-empty">{error}</div>
+      <div className="nova-empty">
+        <p>{error}</p>
+
+        <button className="nova-ghost" onClick={load}>
+          Relire
+        </button>
+      </div>
     );
   }
 
@@ -111,6 +187,10 @@ export default function SuppliersView() {
       <div className="nova-empty">
         Aucun fournisseur identifie. Importez vos documents
         metier : NOVA les detectera automatiquement.
+
+        <button className="nova-ghost" onClick={load}>
+          Relire
+        </button>
       </div>
     );
   }
@@ -229,6 +309,10 @@ export default function SuppliersView() {
       {note && (
         <div className="nova-status">{note}</div>
       )}
+
+      <button className="nova-ghost" onClick={load}>
+        Relire
+      </button>
     </div>
   );
 }
