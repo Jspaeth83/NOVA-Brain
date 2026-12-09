@@ -38,8 +38,8 @@ from backend.core.memory.portfolio import (
     Portfolio,
 )
 
-from backend.core.memory.universal_document_reader import (
-    UniversalDocumentReader,
+from backend.core.memory.cached_document_reader import (
+    CachedDocumentReader,
 )
 
 from backend.core.storage.workspace import (
@@ -107,9 +107,13 @@ class UniversalMemoryBuilderV3:
 
         self.registry = EntityRegistry()
 
-        self.reader = UniversalDocumentReader(
-            registry=self.registry
-        )
+        #
+        # Le lecteur est enveloppe : il ne relit que les
+        # documents nouveaux ou modifies, et sert les autres
+        # depuis le cache par document.
+        #
+
+        self.reader = CachedDocumentReader()
 
         self.excel_errors = []
 
@@ -240,8 +244,6 @@ class UniversalMemoryBuilderV3:
         documents,
     ) -> None:
 
-        self.reader.reset()
-
         known = [
             item.get("name", "")
             for item in memory.suppliers
@@ -258,26 +260,26 @@ class UniversalMemoryBuilderV3:
         )
 
         self.excel_errors = list(
-            self.reader.errors
+            self.reader.reader.errors
         )
 
         self.documents_read = list(
-            self.reader.report
+            self.reader.reader.report
         )
 
         self.reference_sheet = (
-            self.reader.reference_sheet
+            self.reader.reader.reference_sheet
         )
 
         self.sheets_skipped = list(
-            self.reader.sheet_decisions
+            self.reader.reader.sheet_decisions
         )
 
         self.merged = list(
-            self.reader.merges
+            self.reader.reader.merges
         )
 
-        for origin in self.reader.origins:
+        for origin in self.reader.reader.origins:
 
             if origin["supplier"]:
 
@@ -289,7 +291,7 @@ class UniversalMemoryBuilderV3:
                 )
 
         self.pending_merges = (
-            self.reader.pending
+            self.reader.reader.pending
         )
 
         print(
@@ -303,6 +305,10 @@ class UniversalMemoryBuilderV3:
             f"documents={len(self.documents_read)}",
             "|",
             f"fusions={len(self.merged)}",
+            "|",
+            f"cache={result['cached']}",
+            "|",
+            f"relus={result['reread']}",
         )
 
     #
@@ -311,7 +317,7 @@ class UniversalMemoryBuilderV3:
 
     def build(
         self,
-    ) -> BusinessMemory:
+) -> BusinessMemory:
 
         self.excel_errors = []
 
