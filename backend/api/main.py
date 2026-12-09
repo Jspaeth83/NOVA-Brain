@@ -62,6 +62,10 @@ from backend.api.routes.suppliers import (
     router as suppliers_router,
 )
 
+from backend.api.routes.tarifs import (
+    router as tarifs_router,
+)
+
 from backend.api.routes.translate import (
     router as translate_router,
 )
@@ -127,6 +131,7 @@ for router in (
     orders_router,
     sales_router,
     suppliers_router,
+    tarifs_router,
     translate_router,
     watch_router,
     workspace_router,
