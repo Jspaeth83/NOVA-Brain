@@ -1,14 +1,14 @@
 /*
  * Vue Tarifs.
  *
- * CE QU'ELLE MONTRE : les vins des catalogues fournisseurs,
- * groupes par fournisseur, puis par appellation, puis par
- * mention (AOC, IGP, Vin de France), puis par couleur. Les
- * millesimes sont dans chaque ligne.
+ * CE QU'ELLE MONTRE : les produits des catalogues fournisseurs,
+ * groupes par univers — Bieres, Vins, Spiritueux, Sans alcool,
+ * Soft — puis par fournisseur, puis par famille ("ENERGY DRINK",
+ * un rayon, une region), puis par type.
  *
- * CHAQUE VIN EST CLIQUABLE : le clic ouvre le TARIF D'OU IL
- * VIENT, via /open. On retombe donc toujours sur le bon
- * document, celui qui porte ce vin.
+ * CHAQUE PRODUIT EST CLIQUABLE : le clic ouvre LE TARIF D'OU IL
+ * VIENT, via /open. On retombe donc toujours sur le bon document,
+ * celui qui porte ce produit.
  *
  * UN CHAMP MANQUANT VAUT "n/c" : la forme de chaque ligne est
  * identique, qu'il y ait un gencode ou non.
@@ -19,14 +19,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getTarifs,
   type TarifCatalog,
-  type TarifWine,
+  type TarifProduct,
 } from "../services/tarifsService";
 
 import { openPath } from "../services/filesService";
 
 function formatePrice(value: number | string): string {
   if (typeof value === "number") {
-    return `${value.toFixed(2).replace(".", ",")} €`;
+    return `${value.toFixed(2).replace(".", ",")} Ð`;
   }
 
   return String(value);
@@ -55,17 +55,18 @@ function TarifsView() {
         /*
          * LE MESSAGE DOIT DIRE LE VRAI DIAGNOSTIC.
          *
-         * "Le backend est-il demarre ?" etait trompeur :
-         * quand un ancien backend tourne encore sur le port,
-         * le serveur repond, mais sans la route /tarifs. Il
+         * Quand un ancien backend tourne encore sur le port,
+         * le serveur repond, mais sans la route /tarifs : il
          * faut alors ARRETER l'ancien processus et relancer,
-         * pas demarrer un backend qui tourne deja.
+         * pas demarrer un backend qui tourne deja. Et tant que
+         * le sidecar n'est pas reconstruit, l'application
+         * parle a l'ancien binaire.
          */
         setError(
-          "Les tarifs ne repondent pas. Un backend " +
-            "ancien tourne peut-etre encore : fermez la " +
-            "fenetre NOVA, arretez le processus " +
-            "nova-server, puis relancez.",
+          "Les tarifs ne repondent pas. Le backend " +
+            "embarque est peut-etre encore l'ancien : " +
+            "fermez NOVA, arretez nova-server, " +
+            "reconstruisez le sidecar, puis relancez.",
         );
       })
       .finally(() => {
@@ -77,10 +78,16 @@ function TarifsView() {
     load();
   }, [load]);
 
-  async function openWine(wine: TarifWine) {
-    const result = await openPath(wine.document_path);
+  async function openProduct(product: TarifProduct) {
+    const result = await openPath(product.document_path);
 
     setMessage(result.message);
+  }
+
+  function openDocument(path: string) {
+    openPath(path).then((result) =>
+      setMessage(result.message),
+    );
   }
 
   if (loading) {
@@ -108,7 +115,7 @@ function TarifsView() {
     );
   }
 
-  if (!catalog || catalog.wines === 0) {
+  if (!catalog || catalog.products === 0) {
     return (
       <section className="nova-tarifs">
         <p className="nova-tarifs-state">
@@ -120,17 +127,13 @@ function TarifsView() {
         {catalog &&
           catalog.documents_non_lus.length > 0 && (
             <div className="nova-tarifs-unread">
-              <h3>Documents sans tableau reconnu</h3>
+              <h3>Documents non lus</h3>
 
               {catalog.documents_non_lus.map((item) => (
                 <button
                   key={item.path}
                   className="nova-tarifs-link"
-                  onClick={() => {
-                    openPath(item.path).then((r) =>
-                      setMessage(r.message),
-                    );
-                  }}
+                  onClick={() => openDocument(item.path)}
                 >
                   {item.supplier} — {item.name}
                 </button>
@@ -147,8 +150,8 @@ function TarifsView() {
         <h2>Tarifs</h2>
 
         <p className="nova-tarifs-summary">
-          {catalog.wines} vin(s) dans{" "}
-          {catalog.suppliers.length} fournisseur(s),
+          {catalog.products} produit(s) dans{" "}
+          {catalog.universes.length} univers,
           depuis {catalog.documents.length} document(s).
         </p>
 
@@ -164,68 +167,73 @@ function TarifsView() {
         <p className="nova-tarifs-message">{message}</p>
       )}
 
-      {catalog.suppliers.map((supplier) => (
+      {catalog.universes.map((univers) => (
         <article
-          key={supplier.supplier}
-          className="nova-tarifs-supplier"
+          key={univers.univers}
+          className="nova-tarifs-univers"
         >
-          <h3 className="nova-tarifs-supplier-name">
-            {supplier.supplier}
+          <h3 className="nova-tarifs-univers-name">
+            {univers.univers}
             <span className="nova-tarifs-count">
-              {supplier.count} vin(s)
+              {univers.count} produit(s)
             </span>
           </h3>
 
-          {supplier.appellations.map((appellation) => (
+          {univers.suppliers.map((supplier) => (
             <div
-              key={appellation.appellation}
-              className="nova-tarifs-appellation"
+              key={`${univers.univers}-${supplier.supplier}`}
+              className="nova-tarifs-supplier"
             >
-              <h4>{appellation.appellation}</h4>
+              <h4 className="nova-tarifs-supplier-name">
+                {supplier.supplier}
+                <span className="nova-tarifs-count">
+                  {supplier.count} produit(s)
+                </span>
+              </h4>
 
-              {appellation.mentions.map((mention) => (
+              {supplier.families.map((family) => (
                 <div
-                  key={mention.mention}
-                  className="nova-tarifs-mention"
+                  key={family.family}
+                  className="nova-tarifs-family"
                 >
-                  <h5>{mention.mention}</h5>
+                  <h5>{family.family}</h5>
 
-                  {mention.colors.map((color) => (
+                  {family.types.map((type) => (
                     <div
-                      key={color.color}
+                      key={type.color}
                       className="nova-tarifs-color"
                     >
-                      <h6>{color.color}</h6>
+                      <h6>{type.color}</h6>
 
                       <ul className="nova-tarifs-wines">
-                        {color.wines.map((wine) => (
+                        {type.products.map((product) => (
                           <li
-                            key={`${wine.document_path}-${wine.name}-${wine.millesime}`}
+                            key={`${product.document_path}-${product.name}`}
                           >
                             <button
                               className="nova-tarifs-wine"
-                              onClick={() => openWine(wine)}
-                              title={`Ouvrir ${wine.document}`}
+                              onClick={() => openProduct(product)}
+                              title={`Ouvrir ${product.document}`}
                             >
                               <span className="nova-tarifs-wine-name">
-                                {wine.name}
+                                {product.name}
                               </span>
 
                               <span className="nova-tarifs-wine-meta">
-                                {wine.millesime}
+                                {product.reference}
                               </span>
 
                               <span className="nova-tarifs-wine-price">
-                                {formatePrice(wine.price)}
+                                {formatePrice(product.price)}
                               </span>
 
                               <span className="nova-tarifs-wine-detail">
-                                {wine.contenance} · {wine.gencode} ·{" "}
-                                {wine.particularity}
+                                {product.contenance} · {product.gencode} ·{" "}
+                                {product.packaging} · {product.degree}
                               </span>
 
                               <span className="nova-tarifs-wine-source">
-                                {wine.document}
+                                {product.document}
                               </span>
                             </button>
                           </li>
@@ -242,24 +250,21 @@ function TarifsView() {
 
       {catalog.documents_non_lus.length > 0 && (
         <article className="nova-tarifs-unread">
-          <h3>Documents sans tableau reconnu</h3>
+          <h3>Documents non lus</h3>
 
           <p className="nova-tarifs-unread-note">
-            Ces documents n'ont pas de tableau de tarif
-            lisible par NOVA. Ouvrez-les pour consulter
-            leurs prix : rien n'est devine, donc rien
-            n'est faux.
+            Ces documents n'ont pas de tableau de produits
+            lisible par NOVA — les tarifs PDF en font
+            partie, leurs colonnes n'existant pas dans le
+            fichier. Ouvrez-les depuis leur lien : rien
+            n'est devine, donc rien n'est faux.
           </p>
 
           {catalog.documents_non_lus.map((item) => (
             <button
               key={item.path}
               className="nova-tarifs-link"
-              onClick={() => {
-                openPath(item.path).then((r) =>
-                  setMessage(r.message),
-                );
-              }}
+              onClick={() => openDocument(item.path)}
             >
               {item.supplier} — {item.name}
             </button>
