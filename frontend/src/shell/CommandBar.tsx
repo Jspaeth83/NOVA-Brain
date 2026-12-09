@@ -1,17 +1,17 @@
 import type { NavigationView } from "../types/navigation";
 import type { WorkspaceStatus } from "../types/workspace";
 
+import { useEffect, useState } from "react";
+
 import TranslateBadge from "./TranslateBadge";
 
 /*
  * Titres et sous-titres de la barre de commande.
  *
  * DEUX Record SUR LE TYPE NavigationView, ET C'EST VOULU :
- *
  * ajouter une vue au rail sans lui donner de titre ne compile
- * pas. C'est un garde-fou, pas une gene : il empeche une vue
- * d'exister a moitie, et c'est exactement ce qui casse un build
- * quand on branche un nouvel onglet.
+ * pas. C'est un garde-fou : il empeche une vue d'exister a
+ * moitie.
  */
 
 const TITLES: Record<NavigationView, string> = {
@@ -36,6 +36,39 @@ const SUBTITLES: Record<NavigationView, string> = {
   accounts: "Boite mail et agenda",
 };
 
+/*
+ * LE BANDEAU DE MIGRATION EST TEMPORAIRE, ET IL DOIT DISPARAITRE.
+ *
+ * Il annoncait "Migration deja effectuee le ..." a chaque
+ * demarrage : une fois la migration faite, cette phrase n'apprend
+ * plus rien et encombre la barre. Il ne s'affiche donc que pendant
+ * quelques secondes, et seulement s'il annonce autre chose qu'une
+ * migration deja terminee.
+ */
+
+const MIGRATION_VISIBLE_MS = 6000;
+
+function migrationNotice(message: string): string {
+  if (!message) {
+    return "";
+  }
+
+  const low = message.toLowerCase();
+
+  if (
+    low.includes("deja effectuee") ||
+    low.includes("déjà effectuée")
+  ) {
+    return "";
+  }
+
+  if (low.includes("aucune migration necessaire")) {
+    return "";
+  }
+
+  return message;
+}
+
 function CommandBar({
   view,
   storage,
@@ -45,8 +78,29 @@ function CommandBar({
   storage: WorkspaceStatus | null;
   onRefresh: () => void;
 }) {
-  const migration =
-    storage?.storage?.migration ?? "";
+  const migration = migrationNotice(
+    storage?.storage?.migration ?? "",
+  );
+
+  const [showMigration, setShowMigration] = useState(false);
+
+  useEffect(() => {
+    if (!migration) {
+      setShowMigration(false);
+
+      return;
+    }
+
+    setShowMigration(true);
+
+    const timer = window.setTimeout(() => {
+      setShowMigration(false);
+    }, MIGRATION_VISIBLE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [migration]);
 
   const count =
     storage?.storage?.documents_count ?? 0;
@@ -80,7 +134,7 @@ function CommandBar({
 
         <TranslateBadge />
 
-        {migration && (
+        {showMigration && migration && (
           <span className="nova-command-note">
             {migration}
           </span>
