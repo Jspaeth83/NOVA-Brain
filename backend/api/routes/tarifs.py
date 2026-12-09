@@ -10,12 +10,28 @@ couleur, a son millesime, et a son prix quand il est lisible.
 Chaque vin porte le DOCUMENT D'OU IL VIENT, avec son chemin,
 pour que l'interface ouvre le bon tarif d'un clic via /open.
 
+POURQUOI LES PDF NE SONT PAS LUS, ET C'EST DELIBERE :
+
+le lecteur de tarifs ne lit que les documents dont la structure
+existe vraiment dans le fichier : classeurs Excel, CSV, et
+tableaux Word. Word et Excel rangent leurs lignes et leurs
+colonnes ; il n'y a rien a reconstruire.
+
+Un PDF, lui, ne range rien : ses colonnes doivent etre
+deduites de la position des mots. Sur des PDF mis en page, un
+prix se lit alors au mauvais sens — un palier de volume pris
+pour le tarif de base, ou un prix public TTC pris pour le
+tarif professionnel. C'est precisement ce qui s'est produit
+sur les tarifs Brotte, Ducrot et Ethic Drinks.
+
+Un prix faux se propage dans un chiffre d'affaires. Un "n/c"
+ne se propage pas. Les PDF sont donc listes dans
+"documents_non_lus", avec leur chemin : l'utilisateur les
+ouvre d'un clic et lit le tarif lui-meme.
+
 CE QUE LA ROUTE NE FAIT PAS :
 
-elle n'invente aucune valeur. Un champ absent vaut "n/c". Un
-document qu'elle ne sait pas lire ne produit aucun vin : le
-document apparait dans "documents_non_lus", avec son chemin,
-pour que l'utilisateur puisse l'ouvrir lui-meme.
+elle n'invente aucune valeur. Un champ absent vaut "n/c".
 """
 
 from pathlib import Path
@@ -31,13 +47,25 @@ from backend.core.storage.workspace import (
 
 router = APIRouter()
 
-SUPPORTED = (
+#
+# Ce que la route tente de LIRE. Le PDF en est absent : il est
+# liste, pas lu. Voir l'explication en tete de fichier.
+#
+READABLE = (
     ".xlsx",
     ".xlsm",
     ".csv",
     ".docx",
+)
+
+#
+# Ce que la route LISTE sans le lire : l'utilisateur l'ouvre.
+#
+LISTED = (
     ".pdf",
 )
+
+SUPPORTED = READABLE + LISTED
 
 NA = "n/c"
 
@@ -153,6 +181,31 @@ def get_tarifs():
     for path in documents:
 
         supplier = _supplier_of(path)
+
+        extension = path.suffix.lower()
+
+        #
+        # Un PDF n'est pas lu : il est liste, avec son lien. La
+        # raison est en tete de fichier.
+        #
+
+        if extension in LISTED:
+
+            unread_documents.append(
+                {
+                    "name": path.name,
+                    "path": str(path),
+                    "supplier": supplier,
+                    "reason": (
+                        "Tarif au format PDF : NOVA ne "
+                        "reconstruit pas ses colonnes, pour "
+                        "ne pas lire un prix au mauvais "
+                        "sens. Ouvrez-le d'un clic."
+                    ),
+                }
+            )
+
+            continue
 
         found = []
 
@@ -352,9 +405,10 @@ def get_tarifs():
         "documents": read_documents,
         "documents_non_lus": unread_documents,
         "note": (
-            "Un champ absent vaut 'n/c'. Les documents "
-            "listes dans 'documents_non_lus' n'ont pas "
-            "de tableau reconnu : ouvrez-les depuis "
-            "leur lien."
+            "Un champ absent vaut 'n/c'. Les tarifs PDF "
+            "ne sont pas lus : NOVA ne reconstruit pas "
+            "leurs colonnes, pour ne jamais afficher un "
+            "prix pris au mauvais sens. Ouvrez-les "
+            "depuis leur lien."
         ),
     }
