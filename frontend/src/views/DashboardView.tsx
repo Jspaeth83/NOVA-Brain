@@ -21,19 +21,16 @@ import type { KnowledgeSummary } from "../types/knowledge";
  *   3. la phrase parlable du briefing ;
  *   4. les gestes, numerotes, avec leur echeance et leur gain.
  *
- * POURQUOI CETTE FUSION : les onglets Actions et Analyse
- * repondaient a la meme question que le Centre — que dois-je
- * faire, et sur quoi repose ce conseil. Les separer obligeait a
- * naviguer pour lire un ensemble qui ne prend son sens que
- * rassemble.
- *
- * CE QUI A ETE GARDE D'ANALYSE : le geste de recalcul force
- * (/refresh), avec son compteur de secondes. C'est le seul
- * apport reel de la vue : le reste etait de la lecture deja
- * presente ici.
- *
  * AUCUN PRIX N'EST INVENTE, AUCUN COMPTEUR N'EST DECORATIF :
  * sans documents, l'ecran le dit au lieu d'afficher des zeros.
+ *
+ * CE QU'ELLE FAIT REMONTER, ET POURQUOI :
+ *
+ * `onReading` dit a la coquille si la memoire est en cours de
+ * construction. La couronne du noyau s'en sert pour tourner tant
+ * que la lecture dure, au lieu de s'arreter des que /workspace
+ * repond — ce qui la faisait s'immobiliser avant que le Centre
+ * soit rempli.
  */
 
 const TIMEOUT = 8000;
@@ -66,8 +63,10 @@ function whole(value: number): string {
 
 function DashboardView({
   onRefresh,
+  onReading,
 }: {
   onRefresh?: () => void;
+  onReading?: (value: boolean) => void;
 }) {
   const [plan, setPlan] = useState<ActionPlan | null>(null);
 
@@ -92,6 +91,11 @@ function DashboardView({
   useEffect(() => {
     let active = true;
 
+    /*
+     * La lecture commence : la couronne doit tourner.
+     */
+    onReading?.(true);
+
     withDeadline(getActionPlan())
       .then((value) => {
         if (active) {
@@ -106,6 +110,11 @@ function DashboardView({
       .finally(() => {
         if (active) {
           setLoading(false);
+
+          /*
+           * La memoire est servie : la couronne s'arrete.
+           */
+          onReading?.(false);
         }
       });
 
@@ -132,6 +141,12 @@ function DashboardView({
     return () => {
       active = false;
     };
+    /*
+     * onReading est volontairement hors des dependances : la
+     * fonction vient de la coquille et ne change pas. L'y mettre
+     * relancerait le chargement a chaque rendu.
+     */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /*
@@ -164,6 +179,12 @@ function DashboardView({
     setSeconds(0);
     setError("");
 
+    /*
+     * Un recalcul, c'est une lecture complete : la couronne
+     * repart pour un tour.
+     */
+    onReading?.(true);
+
     try {
       await refreshAnalysis();
 
@@ -185,6 +206,8 @@ function DashboardView({
       );
     } finally {
       setBusy(false);
+
+      onReading?.(false);
     }
   }
 

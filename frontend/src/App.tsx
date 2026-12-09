@@ -26,7 +26,13 @@ import TarifsView from "./views/TarifsView";
  * passe ; Analyse, dont les chiffres y sont et dont le recalcul
  * est devenu un bouton ; Offres, qui reprenait les tarifs.
  *
- * Ce qui reste ouvre un geste que le Centre ne porte pas.
+ * CE QUI A ETE CORRIGE ICI :
+ *
+ * la couronne du noyau suivait `ready`, vrai des que /workspace
+ * repond. Or /workspace repond avant que la memoire soit
+ * construite : la couronne s'arretait pendant que NOVA lisait
+ * encore. Elle suit maintenant `reading`, que le Centre fait
+ * remonter pendant et apres son propre chargement.
  */
 
 function App() {
@@ -37,6 +43,12 @@ function App() {
 
   const [storage, setStorage] =
     useState<WorkspaceStatus | null>(null);
+
+  /*
+   * L'etat de LECTURE reelle de la memoire, remonte par le
+   * Centre. Vrai tant que la memoire se construit.
+   */
+  const [reading, setReading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +82,7 @@ function App() {
       <Core
         view={view}
         documents={documentCount}
-        ready={Boolean(storage)}
+        reading={reading}
       />
 
       <main className="nova-stage">
@@ -82,7 +94,10 @@ function App() {
 
         <div className="nova-panel" key={reloadKey}>
           {view === "dashboard" && (
-            <DashboardView onRefresh={reloadViews} />
+            <DashboardView
+              onRefresh={reloadViews}
+              onReading={setReading}
+            />
           )}
 
           {view === "orders" && <OrdersView />}
