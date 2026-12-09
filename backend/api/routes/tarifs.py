@@ -6,45 +6,44 @@ CE QU'ELLE SERT :
 une liste de PRODUITS — bieres, vins, spiritueux, sans alcool,
 soft — chaque produit rattache a son univers, puis a son
 fournisseur, puis a sa famille, puis a son type. Chaque produit
-porte le DOCUMENT D'OU IL VIENT, avec son chemin, pour que
-l'interface ouvre le bon tarif d'un clic via /open.
+porte le DOCUMENT D'OU IL VIENT, pour que l'interface ouvre le
+bon tarif d'un clic via /open.
 
 L'ORDRE DE GROUPEMENT EST CELUI DEMANDE :
 
   univers (Bieres, Vins, Spiritueux, Sans alcool, Soft)
     -> fournisseur (lu dans l'en-tete du tarif)
-      -> famille ("ENERGY DRINK", "CRAFT", une region...)
+      -> famille ("ENERGY DRINK", un rayon, une region)
         -> type (couleur, marque)
 
-L'univers vient du LECTEUR, qui le deduit des noms de produits
-du document — un tarif de vins ne dit pas toujours "vin", mais
-ses produits disent Gewurztraminer ou Riesling. Un document dont
-l'univers ne se lit pas est range sous "Univers non precise" :
-l'utilisateur le corrigera par le menu, plutot que de lire un
-classement invente.
+LES CORRECTIONS DE L'UTILISATEUR S'APPLIQUENT AVANT LE GROUPEMENT.
 
-LE FOURNISSEUR VIENT DE L'EN-TETE DU DOCUMENT.
+Aucun lecteur ne peut deviner l'univers d'un document qui ne le
+dit nulle part : un tarif de vins peut n'annoncer que des
+cepages, et un tarif dont l'en-tete est un logo en image n'a
+aucun fournisseur lisible. Inventer une regle pour ces cas
+classerait d'autres fichiers de travers.
 
-Les tarifs portent le nom de la maison qui les emet. Le chercher
-dans le chemin du dossier donnait "Bieres" ou "Tarifs" : des
-rayons, pas des fournisseurs. Un document dont l'en-tete ne se
-lit pas (logo en image) est marque "Fournisseur non identifie",
-jamais sous un nom invente.
+L'utilisateur corrige donc lui-meme, par le menu, et le logiciel
+s'en souvient : les corrections sont rangees dans la
+configuration de NOVA (backend/core/tarifs/classement.py), sous
+une cle stable — nom du document + nom du produit — pour qu'un
+reimport du meme tarif garde la correction.
+
+UNE CORRECTION NE TOUCHE JAMAIS UN CHIFFRE :
+
+elle deplace un classement. Le prix, les droits et la TVA d'un
+produit restent ceux que le tarif declare.
 
 POURQUOI LES PDF NE SONT PAS LUS, ET C'EST DELIBERE :
 
-le lecteur ne lit que les documents dont la structure existe
-vraiment dans le fichier : classeurs Excel, CSV, tableaux Word.
-Un PDF ne range rien : ses colonnes doivent etre deduites de la
+un PDF ne range rien : ses colonnes doivent etre deduites de la
 position des mots. Sur des PDF mis en page, un prix se lit alors
 au mauvais sens — un palier de volume pris pour le tarif de
-base, ou un prix public pris pour le tarif professionnel. C'est
-ce qui s'est produit sur Brotte, Ducrot et Ethic Drinks.
-
-Un prix faux se propage dans un chiffre d'affaires. Un "n/c" ne
-se propage pas. Les PDF sont donc listes dans
-"documents_non_lus", avec leur chemin : l'utilisateur les ouvre
-d'un clic et lit le tarif lui-meme.
+base, ou un prix public pris pour le tarif professionnel. Un
+prix faux se propage dans un chiffre d'affaires ; un "n/c" ne se
+propage pas. Les PDF sont donc listes dans "documents_non_lus",
+avec leur chemin, ouvrables d'un clic.
 
 CE QUE LA ROUTE NE FAIT PAS :
 
@@ -57,6 +56,7 @@ from typing import Dict
 from typing import List
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from backend.core.storage.workspace import (
     Workspace,
@@ -126,12 +126,6 @@ def _documents() -> List[Path]:
 
 def _folder_hint(path: Path) -> str:
 
-    """
-    Le dossier parent, quand l'en-tete du document ne se lit pas.
-    Un dossier de classement generique est saute : il ne nomme
-    pas une maison.
-    """
-
     root = Workspace.current().documents()
 
     try:
@@ -153,12 +147,10 @@ def _folder_hint(path: Path) -> str:
     return ""
 
 
-@router.get("/tarifs")
-def get_tarifs():
+def _collect():
 
     """
-    Tous les produits des catalogues, groupes par univers, puis
-    par fournisseur, puis par famille, puis par type.
+    Les produits de tous les documents, corrections appliquees.
     """
 
     from backend.core.tarifs.tariff_reader import (
@@ -166,7 +158,9 @@ def get_tarifs():
         UNKNOWN_UNIVERS,
     )
 
-    documents = _documents()
+    from backend.core.tarifs.classement import (
+        Classement,
+    )
 
     products: List[Dict[str, Any]] = []
 
@@ -174,7 +168,7 @@ def get_tarifs():
 
     unread_documents = []
 
-    for path in documents:
+    for path in _documents():
 
         extension = path.suffix.lower()
 
@@ -267,16 +261,31 @@ def get_tarifs():
 
             item["document_path"] = str(path)
 
+            #
+            # La correction de l'utilisateur passe AVANT le
+            # groupement : elle remplace l'univers ou le
+            # fournisseur deduits. Elle ne touche a aucun prix.
+            #
+
+            item = Classement.apply_to(item)
+
             products.append(item)
+
+    return (
+        products,
+        read_documents,
+        unread_documents,
+        UNKNOWN_UNIVERS,
+    )
+
+
+def _group(products, unknown: str):
 
     grouped: Dict[str, Any] = {}
 
     for product in products:
 
-        univers = (
-            product.get("univers")
-            or UNKNOWN_UNIVERS
-        )
+        univers = product.get("univers") or unknown
 
         supplier = product.get("supplier") or NA
 
@@ -400,15 +409,154 @@ def get_tarifs():
 
         universes.append(univers_node)
 
+    return universes
+
+
+def _supplier_choices(products) -> List[str]:
+
+    names = {
+        product.get("supplier")
+        for product in products
+        if product.get("supplier")
+    }
+
+    return sorted(names)
+
+
+def _universe_choices() -> List[str]:
+
+    from backend.core.tarifs.tariff_reader import (
+        UNIVERS,
+    )
+
+    return list(UNIVERS)
+
+
+@router.get("/tarifs")
+def get_tarifs():
+
+    """
+    Tous les produits des catalogues, groupes par univers, puis
+    par fournisseur, puis par famille, puis par type.
+    """
+
+    from backend.core.tarifs.classement import (
+        Classement,
+    )
+
+    (
+        products,
+        read_documents,
+        unread_documents,
+        unknown,
+    ) = _collect()
+
     return {
-        "universes": universes,
+        "universes": _group(products, unknown),
         "products": len(products),
         "documents": read_documents,
         "documents_non_lus": unread_documents,
+        "choices": {
+            "universes": _universe_choices(),
+            "suppliers": _supplier_choices(products),
+        },
+        "corrections": Classement.state(),
         "note": (
             "Un champ absent vaut 'n/c'. L'univers est "
             "deduit des produits du document ; le "
-            "fournisseur est lu dans son en-tete. A defaut, "
-            "ils sont marques plutot qu'inventes."
+            "fournisseur est lu dans son en-tete. Un "
+            "classement se corrige par POST /tarifs/classer."
         ),
+    }
+
+
+class ClassementPayload(BaseModel):
+
+    document: str
+
+    name: str
+
+    univers: str = ""
+
+    supplier: str = ""
+
+    family: str = ""
+
+    color: str = ""
+
+
+@router.post("/tarifs/classer")
+def post_classer(payload: ClassementPayload):
+
+    """
+    Deplace un produit : il change d'univers ou de fournisseur,
+    et NOVA s'en souvient pour les analyses suivantes.
+
+    Le prix, les droits et la TVA du produit ne sont pas touches :
+    une correction de classement ne modifie aucun chiffre.
+    """
+
+    from backend.core.tarifs.classement import (
+        Classement,
+    )
+
+    if not payload.document or not payload.name:
+
+        return {
+            "success": False,
+            "message": (
+                "Un document et un produit sont "
+                "necessaires pour corriger un "
+                "classement."
+            ),
+        }
+
+    entry = Classement.set(
+        payload.document,
+        payload.name,
+        univers=payload.univers,
+        supplier=payload.supplier,
+        family=payload.family,
+        color=payload.color,
+    )
+
+    return {
+        "success": True,
+        "key": Classement.key_for(
+            payload.document,
+            payload.name,
+        ),
+        "correction": entry,
+        "state": Classement.state(),
+        "message": (
+            "Classement enregistre. Il s'appliquera "
+            "a la prochaine lecture des tarifs."
+            if entry
+            else "Correction retiree."
+        ),
+    }
+
+
+class OubliPayload(BaseModel):
+
+    document: str
+
+    name: str
+
+
+@router.post("/tarifs/oublier")
+def post_oublier(payload: OubliPayload):
+
+    """Retire une correction : le classement redevient celui du document."""
+
+    from backend.core.tarifs.classement import (
+        Classement,
+    )
+
+    Classement.forget(payload.document, payload.name)
+
+    return {
+        "success": True,
+        "state": Classement.state(),
+        "message": "Correction retiree.",
     }
