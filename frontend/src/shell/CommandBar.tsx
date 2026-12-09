@@ -6,12 +6,9 @@ import TranslateBadge from "./TranslateBadge";
 const TITLES: Record<NavigationView, string> = {
   dashboard: "Centre de decision",
   orders: "Commandes",
-  actions: "Plan d'action",
   watch: "Veille",
   sectors: "Marches",
-  analysis: "Analyse",
   suppliers: "Fournisseurs",
-  knowledge: "Connaissances",
   imports: "Import",
   accounts: "Comptes",
 };
@@ -19,12 +16,9 @@ const TITLES: Record<NavigationView, string> = {
 const SUBTITLES: Record<NavigationView, string> = {
   dashboard: "Ce qu'il faut faire cette semaine",
   orders: "Bons de commande et factures pro forma",
-  actions: "Priorites datees et argumentees",
   watch: "Ce qui bouge sur vos marches",
   sectors: "Les rayons que vous suivez",
-  analysis: "Vos chiffres et vos relations",
   suppliers: "Qui vous approvisionne",
-  knowledge: "Ce que NOVA a compris",
   imports: "Deposer vos documents",
   accounts: "Boite mail et agenda",
 };

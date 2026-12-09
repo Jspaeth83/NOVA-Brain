@@ -3,14 +3,18 @@ import type { NavigationView } from "../types/navigation";
 /*
  * Rail de navigation.
  *
- * Le Briefing a ete retire : il est fondu dans le Centre de
- * decision. Les Offres ont ete retirees : elles reprenaient les
- * tarifs du catalogue, et deux endroits qui affichent un prix
- * finissent par se contredire. Le Savoir a ete retire : ses
- * compteurs sont desormais dans le Centre, ou ils eclairent
- * l'action au lieu de vivre a part.
+ * CE QU'IL PORTE MAINTENANT : sept vues, chacune ouvrant un
+ * geste distinct — commander, suivre la veille, choisir ses
+ * rayons, ouvrir un dossier fournisseur, importer, connecter.
  *
- * Le rail ne garde que ce qui ouvre un geste distinct.
+ * CE QU'IL NE PORTE PLUS :
+ *
+ *   - Briefing, fondu dans le Centre ;
+ *   - Savoir, dont les compteurs sont dans le Centre ;
+ *   - Actions, dont le plan est dans le Centre ;
+ *   - Analyse, dont les chiffres sont dans le Centre et dont le
+ *     recalcul est un bouton du Centre ;
+ *   - Offres, qui reprenait les tarifs du catalogue.
  */
 
 const ITEMS: Array<{
@@ -20,10 +24,8 @@ const ITEMS: Array<{
 }> = [
   { key: "dashboard", label: "Centre", sigil: "◉" },
   { key: "orders", label: "Commandes", sigil: "▤" },
-  { key: "actions", label: "Actions", sigil: "▶" },
   { key: "watch", label: "Veille", sigil: "◍" },
   { key: "sectors", label: "Marches", sigil: "⬡" },
-  { key: "analysis", label: "Analyse", sigil: "◫" },
   { key: "suppliers", label: "Fournisseurs", sigil: "⬢" },
   { key: "imports", label: "Import", sigil: "⊕" },
   { key: "accounts", label: "Comptes", sigil: "⊞" },

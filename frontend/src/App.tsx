@@ -11,8 +11,6 @@ import CommandBar from "./shell/CommandBar";
 
 import DashboardView from "./views/DashboardView";
 import AccountsView from "./views/AccountsView";
-import ActionsView from "./views/ActionsView";
-import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
 import SectorsView from "./views/SectorsView";
 import OrdersView from "./views/OrdersView";
@@ -22,12 +20,12 @@ import SuppliersView from "./views/SuppliersView";
 /*
  * Coquille de l'application.
  *
- * DEUX VUES ONT DISPARU, ET C'EST VOLONTAIRE :
+ * QUATRE VUES ONT DISPARU AU FIL DU NETTOYAGE : Briefing et
+ * Savoir, fondus dans le Centre ; Actions, dont le plan y est
+ * passe ; Analyse, dont les chiffres y sont et dont le recalcul
+ * est devenu un bouton ; Offres, qui reprenait les tarifs.
  *
- *   - Offres, qui reprenait les tarifs du catalogue ;
- *   - Savoir, dont les compteurs sont desormais dans le Centre,
- *     au-dessus des actions : savoir ce qu'on a eclaire ce
- *     qu'on fait.
+ * Ce qui reste ouvre un geste que le Centre ne porte pas.
  */
 
 function App() {
@@ -88,13 +86,9 @@ function App() {
 
           {view === "orders" && <OrdersView />}
 
-          {view === "actions" && <ActionsView />}
-
           {view === "watch" && <WatchView />}
 
           {view === "sectors" && <SectorsView />}
-
-          {view === "analysis" && <AnalysisView />}
 
           {view === "imports" && (
             <ImportView onImported={reloadViews} />
