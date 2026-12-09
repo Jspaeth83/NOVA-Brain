@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getActionPlan } from "../services/actionsService";
 import { getBriefing } from "../services/briefingService";
 import { getKnowledgeSummary } from "../services/knowledgeService";
+import { refreshAnalysis } from "../services/actionsService";
 
 import type { ActionPlan, ActionItem } from "../types/actions";
 import type { Briefing } from "../types/briefing";
@@ -11,25 +12,28 @@ import type { KnowledgeSummary } from "../types/knowledge";
 /*
  * Centre de decision.
  *
- * TROIS CHOSES, DANS CET ORDRE :
+ * UNE SEULE VUE DE PILOTAGE, EN QUATRE TEMPS :
  *
- *   1. ce que NOVA a compris — fournisseurs, clients, produits,
+ *   1. ce que NOVA sait — fournisseurs, clients, produits,
  *      lignes de vente, commissions, chiffre d'affaires ;
- *   2. la phrase parlable du briefing ;
- *   3. les gestes a faire, avec leur source quand elle existe.
+ *   2. les reperes chiffres — potentiel des priorites, visites
+ *      a programmer, actions de developpement ;
+ *   3. la phrase parlable du briefing ;
+ *   4. les gestes, numerotes, avec leur echeance et leur gain.
  *
- * LE BLOC SAVOIR N'EST PAS UNE DECORATION : chaque compteur dit
- * sur quoi repose le conseil lu juste apres. Sans documents, il
- * n'y a rien a conseiller — l'interface le dit plutot que
- * d'afficher des zeros muets.
+ * POURQUOI CETTE FUSION : les onglets Actions et Analyse
+ * repondaient a la meme question que le Centre — que dois-je
+ * faire, et sur quoi repose ce conseil. Les separer obligeait a
+ * naviguer pour lire un ensemble qui ne prend son sens que
+ * rassemble.
  *
- * AUCUNE REDONDANCE : le nombre de documents reste dans la barre
- * de commandes, ou il vaut pour toutes les vues.
+ * CE QUI A ETE GARDE D'ANALYSE : le geste de recalcul force
+ * (/refresh), avec son compteur de secondes. C'est le seul
+ * apport reel de la vue : le reste etait de la lecture deja
+ * presente ici.
  *
- * CHAQUE APPEL EST INDEPENDANT : si le briefing manque, les
- * actions restent ; si le savoir manque, le reste reste. Un
- * backend muet donne un message au bout de huit secondes, jamais
- * un ecran de chargement eternel.
+ * AUCUN PRIX N'EST INVENTE, AUCUN COMPTEUR N'EST DECORATIF :
+ * sans documents, l'ecran le dit au lieu d'afficher des zeros.
  */
 
 const TIMEOUT = 8000;
@@ -53,6 +57,13 @@ function money(value: number): string {
   });
 }
 
+function whole(value: number): string {
+  return value.toLocaleString("fr-FR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  });
+}
+
 function DashboardView({
   onRefresh,
 }: {
@@ -72,13 +83,15 @@ function DashboardView({
 
   const [speaking, setSpeaking] = useState(false);
 
+  const [showAll, setShowAll] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+
+  const [seconds, setSeconds] = useState(0);
+
   useEffect(() => {
     let active = true;
 
-    /*
-     * Les trois appels partent ensemble et echouent separement :
-     * un seul suffit a peupler sa part de l'ecran.
-     */
     withDeadline(getActionPlan())
       .then((value) => {
         if (active) {
@@ -113,13 +126,67 @@ function DashboardView({
         }
       })
       .catch(() => {
-        /* Les compteurs sont un eclairage, pas un prealable. */
+        /* Les compteurs eclaircissent, ils ne conditionnent rien. */
       });
 
     return () => {
       active = false;
     };
   }, []);
+
+  /*
+   * Le compteur ne tourne que pendant l'attente : c'est lui qui
+   * montre que l'application n'est pas figee, alors que le
+   * recalcul dure plusieurs dizaines de secondes sur un dossier
+   * complet.
+   */
+  useEffect(() => {
+    if (!busy) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setSeconds((value) => value + 1);
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [busy]);
+
+  /*
+   * Recalcul force, puis relecture de tout ce que la vue
+   * affiche : le plan, le brief et les compteurs viennent tous
+   * de la meme memoire, recalculee d'un bloc.
+   */
+  async function reanalyse() {
+    setBusy(true);
+    setSeconds(0);
+    setError("");
+
+    try {
+      await refreshAnalysis();
+
+      const [planValue, briefingValue, knowledgeValue] =
+        await Promise.all([
+          getActionPlan(),
+          getBriefing(),
+          getKnowledgeSummary(),
+        ]);
+
+      setPlan(planValue);
+      setBriefing(briefingValue);
+      setKnowledge(knowledgeValue);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Analyse impossible.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function speak() {
     const phrase = briefing?.spoken;
@@ -158,7 +225,7 @@ function DashboardView({
     );
   }
 
-  if (error && !knowledge) {
+  if (error && !knowledge && !plan) {
     return (
       <div className="nova-empty">
         {error || "Centre indisponible."}
@@ -167,6 +234,10 @@ function DashboardView({
   }
 
   const week = plan?.week?.actions || [];
+
+  const displayed = showAll
+    ? plan?.all_actions || []
+    : week;
 
   const fromVeille = (plan?.all_actions || []).filter(
     (action) => action.origin === "veille",
@@ -242,6 +313,55 @@ function DashboardView({
         </section>
       )}
 
+      {plan && plan.total_actions > 0 && (
+        <section className="nova-know">
+          <header className="nova-know-head">
+            <h2 className="nova-know-title">
+              Vos reperes
+            </h2>
+
+            <span className="nova-know-note">
+              {plan.total_actions} action
+              {plan.total_actions > 1 ? "s" : ""} -{" "}
+              {plan.priority_count} en priorite haute
+            </span>
+          </header>
+
+          <div className="nova-know-grid">
+            <KnowCard
+              label="Potentiel des priorites"
+              value={Math.round(plan.estimated_potential)}
+              money
+              hint="Gain estime des 5 premieres"
+            />
+
+            <KnowCard
+              label="Visites"
+              value={plan.kind_counts.visite ?? 0}
+              hint="A programmer"
+            />
+
+            <KnowCard
+              label="Developpement"
+              value={plan.kind_counts.developpement ?? 0}
+              hint="Clients a ouvrir"
+            />
+
+            <KnowCard
+              label="Diversification"
+              value={plan.kind_counts.diversification ?? 0}
+              hint="Rayons a elargir"
+            />
+
+            <KnowCard
+              label="Fidelisation"
+              value={plan.kind_counts.fidelisation ?? 0}
+              hint="Clients a garder"
+            />
+          </div>
+        </section>
+      )}
+
       {briefing?.spoken && (
         <section className="nova-verdict">
           <p className="nova-verdict-text">
@@ -259,6 +379,16 @@ function DashboardView({
                 : "Ecouter le briefing"}
             </button>
 
+            <button
+              className="nova-ghost"
+              onClick={reanalyse}
+              disabled={busy}
+            >
+              {busy
+                ? `Analyse... ${seconds} s`
+                : "Relancer l'analyse"}
+            </button>
+
             {onRefresh && (
               <button
                 className="nova-ghost"
@@ -268,6 +398,45 @@ function DashboardView({
               </button>
             )}
           </div>
+
+          {busy && (
+            <p className="nova-mode-help">
+              NOVA relit vos documents et reconstruit sa memoire.
+              Sur un dossier complet, cela demande plusieurs
+              dizaines de secondes. La prochaine ouverture sera
+              immediate : le resultat est mis en cache.
+            </p>
+          )}
+        </section>
+      )}
+
+      {week.length > 0 && (
+        <section className="nova-watch-group">
+          <header className="nova-know-head">
+            <h2>
+              {showAll
+                ? "Toutes les actions"
+                : `${plan?.week?.label || "Cette semaine"} - vos priorites`}
+            </h2>
+
+            {plan && plan.total_actions > week.length && (
+              <button
+                className="nova-ghost"
+                onClick={() => setShowAll((value) => !value)}
+              >
+                {showAll
+                  ? "Voir les priorites"
+                  : `Voir les ${plan.total_actions} actions`}
+              </button>
+            )}
+          </header>
+
+          {displayed.map((action) => (
+            <ActionCard
+              key={action.rank}
+              action={action}
+            />
+          ))}
         </section>
       )}
 
@@ -276,24 +445,6 @@ function DashboardView({
           Aucune action prioritaire. Importez des documents
           ou elargissez vos rayons de veille.
         </div>
-      )}
-
-      {week.length > 0 && (
-        <section className="nova-watch-group">
-          <h2>
-            {plan?.week?.label || "Cette semaine"}
-            {" · "}
-            {week.length} action
-            {week.length > 1 ? "s" : ""}
-          </h2>
-
-          {week.map((action) => (
-            <ActionCard
-              key={action.rank}
-              action={action}
-            />
-          ))}
-        </section>
       )}
 
       {arbitrated.length > 0 && (
@@ -356,9 +507,7 @@ function KnowCard({
       </span>
 
       <span className="nova-know-value">
-        {isMoney
-          ? money(value)
-          : value.toLocaleString("fr-FR")}
+        {isMoney ? money(value) : whole(value)}
 
         {isMoney && (
           <span className="nova-know-unit"> EUR</span>
@@ -384,6 +533,10 @@ function ActionCard({ action }: { action: ActionItem }) {
       }
     >
       <div className="nova-signal-meta">
+        <span className="nova-signal-rank">
+          {action.rank}
+        </span>
+
         <span className="nova-signal-source">
           {action.priority}
         </span>
@@ -398,7 +551,7 @@ function ActionCard({ action }: { action: ActionItem }) {
 
         {action.potential > 0 && (
           <span className="nova-tag">
-            {Math.round(action.potential)} EUR
+            {whole(action.potential)} EUR
           </span>
         )}
       </div>
@@ -406,6 +559,12 @@ function ActionCard({ action }: { action: ActionItem }) {
       <h3 className="nova-signal-title">
         {action.title}
       </h3>
+
+      {action.why && (
+        <p className="nova-signal-summary">
+          {action.why}
+        </p>
+      )}
 
       {action.gesture && (
         <p className="nova-signal-summary">
