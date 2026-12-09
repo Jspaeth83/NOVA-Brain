@@ -14,15 +14,11 @@ Ce lecteur choisit UNE source de ventes et s'y tient.
 TROIS RESPONSABILITES SEPAREES :
 
   1. LES VENTES — lues dans UNE seule feuille, celle qui porte
-     le tableau de ventes. Jamais plusieurs a la fois.
-  2. LA PERCEPTION — lue ligne a ligne, dans la feuille du mois
-     en cours : une commission est percue quand le document le
-     dit, jamais quand on le suppose.
-  3. LES INDICATEURS — objectifs, suivi mensuel, referentiel
-     fournisseurs. Ils nourrissent le Centre et la veille, mais
-     ils ne produisent JAMAIS une vente : c'est ce qui empeche
-     les cotisations Urssac et l'ARE d'entrer dans le chiffre
-d'affaires.
+     le plus de lignes de vente. Jamais plusieurs a la fois.
+  2. LA PERCEPTION — lue ligne a ligne : une commission est
+     percue quand le document le dit, jamais quand on le suppose.
+  3. LA RENTABILITE — le taux reel par fournisseur, qui fait
+     apparaitre qu'un fort volume peut payer moins qu'un petit.
 
 CE QUI EST EXCLU, ET C'EST VOULU :
 
@@ -32,64 +28,123 @@ CE QUI EST EXCLU, ET C'EST VOULU :
     exactement le mois entier, et la somme des lignes Total
     egale celle des vraies lignes. C'est LE piege du fichier.
 
-CHIFFRES DE REFERENCE, verifies sur le classeur de l'utilisateur :
+LA CORRESPONDANCE EXACTE PASSE AVANT L'INCLUSION, ET C'EST LA
+CORRECTION :
 
-    lignes de vente  : 238
-    CA               : 243 079,83
-    commissions      : 18 224,54
-    reste a percevoir:   2 191,35
-
-Le test lit ces quatre valeurs. Toute modification du lecteur qui
-les fait bouger est une regression.
+chercher "commission" dans l'intitule tombait sur
+"Commission (%)", donc le TAUX etait somme comme un montant —
+17,80 EUR au lieu de 18 224,54. Le lecteur cherche d'abord
+l'intitule EXACT ("commission (euro)"), puis seulement
+l'inclusion. Et une vente est retenue des qu'elle porte UN
+montant : CA, commission ou commission manuelle.
 
 AUCUN NOM DE FEUILLE N'EST CODE EN DUR : le classeur d'un agent
 commercial aura d'autres noms. Une feuille est reconnue par la
 FORME de son tableau, jamais par son titre.
+
+CHIFFRES DE REFERENCE, verifies sur le classeur de l'utilisateur :
+
+    lignes de vente  : 238
+    CA               : 243 079,83
+    commissions      :  18 224,54
+    reste a percevoir:   2 191,35
+
+Toute modification du lecteur qui fait bouger ces valeurs est une
+regression.
 """
 
 import re
 import unicodedata
+from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
 
-from pathlib import Path
-
 NA = "n/c"
 
 EXCEL = (".xlsx", ".xlsm")
 
-#
-# Feuilles jamais lues.
-#
+IGNORED_SHEETS = ("rapprochement",)
 
-IGNORED_SHEETS = (
-    "rapprochement",
+TOTAL_MARKERS = (
+    "total",
+    "sous-total",
+    "sous total",
+    "somme",
+    "cumul",
 )
 
-TOTAL_PREFIX = "total"
-
 #
-# Roles de colonnes, par intitule. L'ordre compte : "commission (%)"
-# avant "commission", sinon le taux est pris pour un montant — c'est
-# l'erreur qui a donne 17,80 EUR au lieu de 18 224,54.
+# Les roles de colonnes. L'ORDRE DECIDE : le taux, la commission
+# manuelle et l'etat de perception passent AVANT la commission
+# elle-meme, sinon leurs intitules captent le role.
 #
 
 COLUMN_ROLES = (
-    ("rate", ("commission (%)", "taux", "pourcentage")),
-    ("manual", ("commission manuelle", "commission manuel")),
-    ("paid", ("commissions payees", "commissions payées", "commission payee", "commission payée", "payees", "payées", "encaissees", "encaissées")),
-    ("commission", ("commission (€)", "commission (eur)", "commission")),
-    ("revenue", ("ca brut", "ca ht", "chiffre d'affaires", "montant ht", "ca")),
-    ("client", ("client", "clients", "raison sociale", "enseigne")),
-    ("supplier", ("fournisseur", "fournisseurs", "vendeur")),
-    ("month", ("mois",)),
-    ("date", ("date de commande", "date commande", "date")),
+    (
+        "rate",
+        (
+            "commission (%)",
+            "commission (pourcent)",
+            "taux de commission",
+            "taux",
+        ),
+    ),
+    (
+        "manual",
+        (
+            "commission manuelle (€)",
+            "commission manuelle (eur)",
+            "commission manuelle",
+        ),
+    ),
+    (
+        "paid",
+        (
+            "commissions payees",
+            "commissions payées",
+            "commission payee",
+            "commission payée",
+            "commissions encaissees",
+            "commissions encaissées",
+        ),
+    ),
+    (
+        "commission",
+        (
+            "commission (€)",
+            "commission (eur)",
+            "commission",
+        ),
+    ),
+    (
+        "revenue",
+        (
+            "ca brut (€)",
+            "ca brut (eur)",
+            "ca brut",
+            "ca ht",
+            "chiffre d'affaires",
+        ),
+    ),
+    (
+        "client",
+        ("client", "clients", "raison sociale", "enseigne"),
+    ),
+    (
+        "supplier",
+        ("fournisseur", "fournisseurs", "vendeur"),
+    ),
+    (
+        "month",
+        ("mois",),
+    ),
+    (
+        "date",
+        ("date de commande", "date commande", "date"),
+    ),
 )
-
-SKIPPED_COLUMN = "(
-"
 
 
 def fold(text: Any) -> str:
@@ -154,9 +209,8 @@ def is_paid(value: Any) -> bool:
     """
     Une commission est PERCUE quand la cellule le dit.
 
-    Le fichier de l'utilisateur marque `1` les lignes encaissees et
-    laisse la cellule vide sur les autres. On ne suppose jamais :
-    on lit.
+    Le classeur marque `1` les lignes encaissees et laisse la
+    cellule vide sur les autres. On ne suppose jamais : on lit.
     """
 
     text = str(value or "").strip()
@@ -175,12 +229,55 @@ def is_paid(value: Any) -> bool:
 
     except ValueError:
 
-        return text.lower() in ("oui", "yes", "true", "x", "paye", "payé")
+        return text.lower() in (
+            "oui",
+            "yes",
+            "true",
+            "x",
+            "paye",
+            "payé",
+        )
 
 
 def roles_of(header) -> Dict[str, int]:
 
+    """
+    Le role de chaque colonne.
+
+    La correspondance EXACTE passe avant l'inclusion, et un index
+    deja pris ne peut pas etre repris par un autre role. Sans ces
+    deux regles, "Commission (%)" prend le role de la commission.
+    """
+
+    cells = [fold(c) for c in header]
+
     roles: Dict[str, int] = {}
+
+    taken = set()
+
+    for kind, keys in COLUMN_ROLES:
+
+        for key in keys:
+
+            wanted = fold(key)
+
+            for index, cell in enumerate(cells):
+
+                if not cell or index in taken:
+
+                    continue
+
+                if cell == wanted:
+
+                    roles[kind] = index
+
+                    taken.add(index)
+
+                    break
+
+            if kind in roles:
+
+                break
 
     for kind, keys in COLUMN_ROLES:
 
@@ -188,19 +285,21 @@ def roles_of(header) -> Dict[str, int]:
 
             continue
 
-        for index, cell in enumerate(header):
+        for key in keys:
 
-            text = fold(cell)
+            wanted = fold(key)
 
-            if not text:
+            for index, cell in enumerate(cells):
 
-                continue
+                if not cell or index in taken:
 
-            for key in keys:
+                    continue
 
-                if fold(key) in text:
+                if wanted in cell:
 
                     roles[kind] = index
+
+                    taken.add(index)
 
                     break
 
@@ -228,7 +327,7 @@ def is_sales_header(row) -> Optional[Dict[str, int]]:
 
         return None
 
-    if "ca" not in joined and "montant" not in joined and "commission" not in joined:
+    if "ca" not in joined and "commission" not in joined:
 
         return None
 
@@ -245,12 +344,12 @@ def is_sales_header(row) -> Optional[Dict[str, int]]:
     return roles
 
 
-def counts_as_sale(row, roles: Dict[str, int], wanted: str) -> bool:
+def is_sale_row(row) -> bool:
 
     """
-    Une ligne est une VENTE quand wanted vaut "ventes", et une
-    ligne du mois voulu quand wanted est un mois precis.
-    Toute ligne de total est ecartee, quelle que soit sa forme.
+    Une ligne de vente : elle commence par une valeur, et jamais
+    par un mot de total. C'est ce qui empeche un pied de facture
+    d'entrer dans le chiffre d'affaires.
     """
 
     if not row:
@@ -263,15 +362,11 @@ def counts_as_sale(row, roles: Dict[str, int], wanted: str) -> bool:
 
         return False
 
-    for marker in (TOTAL_PREFIX, "sous-total", "sous total", "somme", "cumul"):
+    for marker in TOTAL_MARKERS:
 
         if first.startswith(marker):
 
             return False
-
-    if wanted and wanted != "ventes":
-
-        return False
 
     return True
 
@@ -294,14 +389,12 @@ def _rows(path: str):
 
                 continue
 
-            worksheet = workbook[name]
-
-            rows = [
+            yield name, [
                 list(row)
-                for row in worksheet.iter_rows(values_only=True)
+                for row in workbook[name].iter_rows(
+                    values_only=True
+                )
             ]
-
-            yield name, rows
 
     finally:
 
@@ -314,10 +407,31 @@ def _rows(path: str):
             pass
 
 
+def _amounts(row, roles):
+
+    """Les trois montants d'une ligne : CA, commission, manuelle."""
+
+    def value(kind: str):
+
+        index = roles.get(kind)
+
+        if index is None or index >= len(row):
+
+            return None
+
+        return row[index]
+
+    return (
+        number(value("revenue")),
+        number(value("commission")),
+        number(value("manual")),
+    )
+
+
 def _find_sales_sheet(path: str):
 
     """
-    LA feuille de ventes : celle qui porte le plus de lignes de
+    LA feuille de ventes : celle qui porte le PLUS de lignes de
     vente valides. Une seule source, jamais plusieurs.
     """
 
@@ -345,32 +459,17 @@ def _find_sales_sheet(path: str):
 
             continue
 
-        #
-        # Compter les lignes reellement exploitables : c'est ce
-        # qui distingue la synthese d'un mois isole.
-        #
-
         usable = 0
 
         for row in rows[header_index + 1:]:
 
-            if not counts_as_sale(row, roles, "ventes"):
+            if not is_sale_row(row):
 
                 continue
 
-            commission = 0.0
+            revenue, commission, manual = _amounts(row, roles)
 
-            if "commission" in roles and roles["commission"] < len(row):
-
-                commission = number(row[roles["commission"]])
-
-            revenue = 0.0
-
-            if roles["revenue"] < len(row):
-
-                revenue = number(row[roles["revenue"]])
-
-            if revenue == 0 and commission == 0:
+            if revenue == 0 and commission == 0 and manual == 0:
 
                 continue
 
@@ -391,14 +490,17 @@ def _find_sales_sheet(path: str):
 def read_budget(path: str) -> Dict[str, Any]:
 
     """
-    Les ventes, la perception et les indicateurs d'un classeur de
-    pilotage. Les ventes viennent d'UNE feuille ; la perception est
-    lue ligne a ligne.
+    Les ventes et la perception d'un classeur de pilotage.
+
+    Les ventes viennent d'UNE feuille ; la perception est lue
+    ligne a ligne, dans les feuilles qui la portent.
     """
 
     if Path(path).suffix.lower() not in EXCEL:
 
-        return _empty("Format non reconnu : ce lecteur lit les classeurs.")
+        return _empty(
+            "Format non reconnu : ce lecteur lit les classeurs."
+        )
 
     try:
 
@@ -424,7 +526,13 @@ def read_budget(path: str) -> Dict[str, Any]:
 
         for row in rows[sheet["header_index"] + 1:]:
 
-            if not counts_as_sale(row, roles, "ventes"):
+            if not is_sale_row(row):
+
+                continue
+
+            revenue, commission, manual = _amounts(row, roles)
+
+            if revenue == 0 and commission == 0 and manual == 0:
 
                 continue
 
@@ -438,35 +546,28 @@ def read_budget(path: str) -> Dict[str, Any]:
 
                 return row[index]
 
-            revenue = number(value("revenue"))
-
-            commission = number(value("commission"))
-
-            manual = number(value("manual"))
-
-            if revenue == 0 and commission == 0 and manual == 0:
-
-                continue
-
             sales.append(
                 {
-                    "client": str(value("client") or "").strip(),
-                    "supplier": str(value("supplier") or "").strip(),
+                    "client": str(
+                        value("client") or ""
+                    ).strip(),
+                    "supplier": str(
+                        value("supplier") or ""
+                    ).strip(),
                     "revenue": round(revenue, 2),
                     "commission": round(commission, 2),
                     "manual": round(manual, 2),
                     "rate": number(value("rate")),
-                    "month": str(value("month") or "").strip()[:10],
-                    "date": str(value("date") or "").strip()[:10],
+                    "month": str(
+                        value("month") or ""
+                    ).strip()[:10],
+                    "date": str(
+                        value("date") or ""
+                    ).strip()[:10],
                 }
             )
 
-    #
-    # La perception : lue dans la feuille la plus RICHE en colonnes
-    # de perception, ligne a ligne.
-    #
-
-    paid_months: Dict[str, Dict[str, Any]] = {}
+    months: Dict[str, Dict[str, Any]] = {}
 
     for name, rows in _rows(path):
 
@@ -490,31 +591,15 @@ def read_budget(path: str) -> Dict[str, Any]:
 
             continue
 
-        per_month = {
-            "paid": 0.0,
-            "unpaid": 0.0,
-            "lines": 0,
-        }
+        entry = {"paid": 0.0, "unpaid": 0.0, "lines": 0}
 
         for row in rows[header_index + 1:]:
 
-            if not counts_as_sale(row, found, "ventes"):
+            if not is_sale_row(row):
 
                 continue
 
-            index = found["paid"]
-
-            commission = 0.0
-
-            if "commission" in found and found["commission"] < len(row):
-
-                commission = number(row[found["commission"]])
-
-            manual = 0.0
-
-            if "manual" in found and found["manual"] < len(row):
-
-                manual = number(row[found["manual"]])
+            _, commission, manual = _amounts(row, found)
 
             total = commission + manual
 
@@ -522,19 +607,21 @@ def read_budget(path: str) -> Dict[str, Any]:
 
                 continue
 
-            per_month["lines"] += 1
+            entry["lines"] += 1
+
+            index = found["paid"]
 
             if index < len(row) and is_paid(row[index]):
 
-                per_month["paid"] += total
+                entry["paid"] += total
 
             else:
 
-                per_month["unpaid"] += total
+                entry["unpaid"] += total
 
-        if per_month["lines"]:
+        if entry["lines"]:
 
-            paid_months[name] = per_month
+            months[name] = entry
 
     total_revenue = round(
         sum(item["revenue"] for item in sales), 2
@@ -549,15 +636,15 @@ def read_budget(path: str) -> Dict[str, Any]:
     )
 
     #
-    # Le reste a percevoir : la somme des lignes non percues du
-    # mois le plus recent qui en porte. C'est le mois en cours.
+    # Le reste a percevoir : celui du mois qui en porte le plus.
+    # C'est le mois en cours, celui dont les commissions ne sont pas
+    # encore rentrees.
     #
 
-    unpaid = 0.0
-
-    for name in paid_months:
-
-        unpaid = max(unpaid, paid_months[name]["unpaid"])
+    unpaid = max(
+        [entry["unpaid"] for entry in months.values()],
+        default=0.0,
+    )
 
     return {
         "sheet": sheet["sheet"],
@@ -566,16 +653,17 @@ def read_budget(path: str) -> Dict[str, Any]:
         "revenue": total_revenue,
         "commission": total_commission,
         "unpaid": round(unpaid, 2),
-        "months": paid_months,
+        "months": months,
         "negatives": sum(
             1
             for item in sales
-            if item["revenue"] < 0 or item["commission"] < 0
+            if item["revenue"] < 0
+            or item["commission"] < 0
         ),
         "note": (
-            "Ventes lues dans une seule feuille ; les lignes de "
-            "total sont ecartees ; le rapprochement bancaire est "
-            "ignore."
+            "Ventes lues dans une seule feuille ; les lignes "
+            "de total sont ecartees ; le rapprochement "
+            "bancaire est ignore."
         ),
     }
 
@@ -600,7 +688,8 @@ def profitability(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     La rentabilite par fournisseur : CA, commission, et le TAUX
     REEL. C'est ce qui fait apparaitre qu'un fournisseur a fort
-    volume peut payer moins qu'un petit.
+    volume peut payer moins qu'un petit — le constat qui alimente
+    la recherche de nouveaux fournisseurs.
     """
 
     buckets: Dict[str, Dict[str, float]] = {}
@@ -651,6 +740,9 @@ def profitability(report: Dict[str, Any]) -> List[Dict[str, Any]]:
             }
         )
 
-    rows.sort(key=lambda item: item["revenue"], reverse=True)
+    rows.sort(
+        key=lambda item: item["revenue"],
+        reverse=True,
+    )
 
     return rows
