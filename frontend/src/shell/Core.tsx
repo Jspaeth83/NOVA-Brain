@@ -5,37 +5,45 @@ import type { NavigationView } from "../types/navigation";
 /*
  * Le noyau — l'identite de NOVA.
  *
- * UN VRAI LOGO, CONSTRUIT, PAS UNE DECORATION.
- *
- * La version precedente empilait trois anneaux et un mot pose
- * dessous, sans articulation entre eux : un rond, du texte, et
- * des barres. Il en manquait l'essentiel — une FORME qui se
- * retienne.
- *
- * CE QUI LE REMPLACE :
+ * UN VRAI LOGO, CONSTRUIT, PAS UNE DECORATION :
  *
  *   - un disque central, la ou se lit le nom ;
- *   - un anneau orbitaire incline, qui coupe le disque et donne
- *     la lecture d'un noyau en rotation ;
- *   - quatre points cardinaux sur cet anneau, comme les reperes
- *     d'un instrument ;
- *   - une couronne de graduations, dont la densite dit l'etat
- *     reel — le nombre de documents lus ;
- *   - deux arcs fins, qui reprennent la courbure de la couronne
- *     et ferment la composition.
+ *   - un anneau orbitaire incline, qui coupe le disque ;
+ *   - quatre points cardinaux sur cet anneau, comme les
+ *     reperes d'un instrument ;
+ *   - une couronne de graduations, dont la densite dit le
+ *     nombre de documents lus ;
+ *   - deux arcs fins, qui ferment la composition.
  *
- * Le tout reste dans la charte : cyan sur fond nocturne, aucun
- * mouvement qui ne signale une information.
+ * LE MOUVEMENT DIT L'ETAT, ET RIEN D'AUTRE :
  *
- * POSITIONNEMENT : le decalage horizontal est isole dans une
- * variable de la feuille de style (--nova-core-shift), fixee a
- * 1 cm. Une seule valeur a changer pour le deplacer.
+ *   - PENDANT LE CHARGEMENT, la couronne tourne : c'est un
+ *     instrument qui cherche. Le tour est rapide au debut, puis
+ *     ralentit, pour ne pas paraitre fige quand l'attente dure.
+ *   - A L'ARRIVEE DES DONNEES, elle s'arrete net. Le silence du
+ *     mouvement est le signal : il n'y a plus rien a attendre.
+ *
+ * Aucune animation ne tourne pour rien, et aucune ne s'arrete
+ * sans raison : chaque etat a le comportement qu'il merite.
+ *
+ * POSITIONNEMENT : le decalage horizontal est isole dans la
+ * variable --nova-core-shift, fixee a 1 cm, au debut de la
+ * feuille de style. Une seule valeur a changer pour deplacer.
  */
 
 const GRADUATIONS = 72;
 
 /* Les quatre reperes cardinaux, poses sur l'anneau. */
 const CARDINALS = [0, 90, 180, 270];
+
+/*
+ * Periodes de rotation, en millisecondes. Deux vitesses plutot
+ * qu'une : le premier tour est vif — l'application repond — les
+ * suivants sont lents, pour ne pas transformer l'attente en
+ * manège.
+ */
+const TURN_FAST = 2600;
+const TURN_SLOW = 5200;
 
 function Core({
   view,
@@ -48,30 +56,85 @@ function Core({
 }) {
   const [turn, setTurn] = useState(0);
 
+  const [slow, setSlow] = useState(false);
+
+  /*
+   * La couronne ne tourne QUE pendant le chargement. Sans cette
+   * condition, elle continuerait indefiniment, et le mouvement
+   * ne voudrait plus rien dire.
+   */
+  const loading = !ready;
+
   useEffect(() => {
+    if (!loading) {
+      /*
+       * On arrete, et on remet l'angle a zero : l'arrivee des
+       * donnees laisse le logo dans une position stable et
+       * reproductible, pas dans un angle aleatoire.
+       */
+      setTurn(0);
+      setSlow(false);
+
+      return;
+    }
+
+    const period = slow ? TURN_SLOW : TURN_FAST;
+
     const timer = window.setInterval(() => {
-      setTurn((value) => (value + 1) % 360);
-    }, 6000);
+      setTurn((value) => (value + 0.6) % 360);
+    }, period / 60);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, []);
+  }, [loading, slow]);
 
   /*
-   * La couronne s'allume a proportion de ce que NOVA a lu : les
-   * graduations basculent en cyan a mesure que la memoire se
-   * remplit. Sans document, la couronne est eteinte —
-   * l'instrument dit la verite.
+   * Apres un premier tour complet, on ralentit. Le changement
+   * n'a lieu qu'une fois : l'instrument s'installe dans son
+   * regime d'attente, il ne s'agite pas.
+   */
+  useEffect(() => {
+    if (!loading) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSlow(true);
+    }, TURN_FAST);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [loading]);
+
+  /*
+   * La couronne s'allume a proportion de ce que NOVA a lu. Sans
+   * document, elle reste eteinte — l'instrument dit la verite.
    */
   const lit = Math.round(
     Math.min(documents / 500, 1) * GRADUATIONS,
   );
 
+  /*
+   * Pendant le chargement, toutes les graduations sont allumees
+   * faiblement : la couronne est complete, mais en attente. A
+   * l'arrivee des donnees, seules les graduees lues restent
+   * vives.
+   */
+  const opacity = (index: number) => {
+    if (loading) {
+      return index % 6 === 0 ? 0.7 : 0.22;
+    }
+
+    return index < lit ? 0.85 : 0.18;
+  };
+
   return (
     <div
       className={ready ? "nova-core is-ready" : "nova-core"}
       data-view={view}
+      data-loading={loading ? "true" : "false"}
     >
       <div className="nova-core-halo" />
 
@@ -107,7 +170,7 @@ function Core({
           cy="100"
           r="44"
           fill="url(#nova-nucleus)"
-          opacity="0.28"
+          opacity={loading ? 0.4 : 0.28}
         />
 
         <circle
@@ -120,7 +183,11 @@ function Core({
           strokeWidth="0.8"
         />
 
-        {/* L'anneau orbitaire, incline : il coupe le disque */}
+        {/*
+         * L'anneau orbitaire. Il tourne avec la couronne pendant
+         * le chargement : c'est lui qui donne la lecture d'un
+         * noyau en rotation, sans autre artifice.
+         */}
         <ellipse
           cx="100"
           cy="100"
@@ -129,16 +196,16 @@ function Core({
           fill="none"
           stroke="url(#nova-orbit)"
           strokeWidth="1.6"
-          transform="rotate(-24 100 100)"
+          transform={`rotate(${-24 + turn * 0.4} 100 100)`}
         />
 
         {/* La couronne de graduations */}
-        <g>
+        <g transform={`rotate(${turn} 100 100)`}>
           {Array.from({ length: GRADUATIONS }).map(
             (_, index) => {
               const angle = (index / GRADUATIONS) * 360 - 90;
 
-              const on = index < lit;
+              const vivid = opacity(index);
 
               return (
                 <line
@@ -146,10 +213,10 @@ function Core({
                   x1="100"
                   y1="66"
                   x2="100"
-                  y2={on ? 57 : 60}
+                  y2={vivid > 0.5 ? 57 : 60}
                   stroke="#38e0ff"
-                  strokeOpacity={on ? 0.85 : 0.18}
-                  strokeWidth={on ? 1.2 : 0.8}
+                  strokeOpacity={vivid}
+                  strokeWidth={vivid > 0.5 ? 1.2 : 0.8}
                   transform={`rotate(${angle} 100 100)`}
                 />
               );
@@ -158,21 +225,23 @@ function Core({
         </g>
 
         {/* Deux arcs fins, pour fermer la composition */}
-        <path
-          d="M 28 118 A 76 76 0 0 0 172 118"
-          fill="none"
-          stroke="#38e0ff"
-          strokeOpacity="0.22"
-          strokeWidth="0.9"
-        />
+        <g transform={`rotate(${turn * -0.25} 100 100)`}>
+          <path
+            d="M 28 118 A 76 76 0 0 0 172 118"
+            fill="none"
+            stroke="#38e0ff"
+            strokeOpacity="0.22"
+            strokeWidth="0.9"
+          />
 
-        <path
-          d="M 46 84 A 66 66 0 0 1 154 84"
-          fill="none"
-          stroke="#38e0ff"
-          strokeOpacity="0.14"
-          strokeWidth="0.7"
-        />
+          <path
+            d="M 46 84 A 66 66 0 0 1 154 84"
+            fill="none"
+            stroke="#38e0ff"
+            strokeOpacity="0.14"
+            strokeWidth="0.7"
+          />
+        </g>
 
         {/* Les quatre reperes cardinaux */}
         {CARDINALS.map((angle) => (
@@ -182,7 +251,8 @@ function Core({
             cy="12"
             r="2.4"
             fill="#38e0ff"
-            transform={`rotate(${angle} 100 100)`}
+            transform={`rotate(${angle + turn * 0.15} 100 100)`}
+            opacity={loading ? 0.75 : 1}
           />
         ))}
       </svg>
@@ -190,7 +260,9 @@ function Core({
       <div className="nova-core-name">
         <span className="nova-core-name-main">NOVA</span>
 
-        <span className="nova-core-name-sub">Brain</span>
+        <span className="nova-core-name-sub">
+          {loading ? "Lecture..." : "Brain"}
+        </span>
       </div>
     </div>
   );
