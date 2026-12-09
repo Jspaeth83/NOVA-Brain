@@ -3,21 +3,28 @@
  *
  * CE QU'ELLE MONTRE : les produits des catalogues fournisseurs,
  * groupes par univers — Bieres, Vins, Spiritueux, Sans alcool,
- * Soft — puis par fournisseur, puis par famille ("ENERGY DRINK",
- * un rayon, une region), puis par type.
+ * Soft — puis par fournisseur, puis par famille, puis par type.
  *
  * CHAQUE PRODUIT EST CLIQUABLE : le clic ouvre LE TARIF D'OU IL
- * VIENT, via /open. On retombe donc toujours sur le bon document,
- * celui qui porte ce produit.
+ * VIENT, via /open.
  *
- * UN CHAMP MANQUANT VAUT "n/c" : la forme de chaque ligne est
- * identique, qu'il y ait un gencode ou non.
+ * ET SURTOUT : CHAQUE PRODUIT SE CORRIGE. Un bouton ouvre un
+ * menu ou l'on choisit l'univers et le fournisseur. La correction
+ * est enregistree dans NOVA et s'appliquera aux analyses
+ * suivantes — y compris apres un reimport du meme tarif.
+ *
+ * CORRIGER NE TOUCHE AUCUN CHIFFRE : cela deplace un classement,
+ * jamais un prix.
+ *
+ * UN CHAMP MANQUANT VAUT "n/c".
  */
 
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  classer,
   getTarifs,
+  oublier,
   type TarifCatalog,
   type TarifProduct,
 } from "../services/tarifsService";
@@ -26,7 +33,7 @@ import { openPath } from "../services/filesService";
 
 function formatePrice(value: number | string): string {
   if (typeof value === "number") {
-    return `${value.toFixed(2).replace(".", ",")} Ð`;
+    return `${value.toFixed(2).replace(".", ",")} €`;
   }
 
   return String(value);
@@ -41,6 +48,17 @@ function TarifsView() {
 
   const [message, setMessage] = useState<string>("");
 
+  /*
+   * Le produit dont le menu de correction est ouvert.
+   */
+  const [editing, setEditing] = useState<string>("");
+
+  const [choiceUnivers, setChoiceUnivers] =
+    useState<string>("");
+
+  const [choiceSupplier, setChoiceSupplier] =
+    useState<string>("");
+
   const load = useCallback(() => {
     setLoading(true);
 
@@ -51,17 +69,6 @@ function TarifsView() {
       })
       .catch(() => {
         setCatalog(null);
-
-        /*
-         * LE MESSAGE DOIT DIRE LE VRAI DIAGNOSTIC.
-         *
-         * Quand un ancien backend tourne encore sur le port,
-         * le serveur repond, mais sans la route /tarifs : il
-         * faut alors ARRETER l'ancien processus et relancer,
-         * pas demarrer un backend qui tourne deja. Et tant que
-         * le sidecar n'est pas reconstruit, l'application
-         * parle a l'ancien binaire.
-         */
         setError(
           "Les tarifs ne repondent pas. Le backend " +
             "embarque est peut-etre encore l'ancien : " +
@@ -88,6 +95,44 @@ function TarifsView() {
     openPath(path).then((result) =>
       setMessage(result.message),
     );
+  }
+
+  function beginEdit(product: TarifProduct) {
+    const key = `${product.document_path}-${product.name}`;
+
+    if (editing === key) {
+      setEditing("");
+
+      return;
+    }
+
+    setEditing(key);
+    setChoiceUnivers(product.univers || "");
+    setChoiceSupplier(product.supplier || "");
+  }
+
+  async function save(product: TarifProduct) {
+    const result = await classer({
+      document: product.document,
+      name: product.name,
+      univers: choiceUnivers,
+      supplier: choiceSupplier,
+    });
+
+    setMessage(result.message);
+    setEditing("");
+    load();
+  }
+
+  async function restore(product: TarifProduct) {
+    const result = await oublier({
+      document: product.document,
+      name: product.name,
+    });
+
+    setMessage(result.message);
+    setEditing("");
+    load();
   }
 
   if (loading) {
@@ -144,6 +189,10 @@ function TarifsView() {
     );
   }
 
+  const universes = catalog.choices?.universes || [];
+
+  const suppliers = catalog.choices?.suppliers || [];
+
   return (
     <section className="nova-tarifs">
       <header className="nova-tarifs-head">
@@ -153,6 +202,9 @@ function TarifsView() {
           {catalog.products} produit(s) dans{" "}
           {catalog.universes.length} univers,
           depuis {catalog.documents.length} document(s).
+          {catalog.corrections?.corrections > 0 &&
+            ` ${catalog.corrections.corrections} correction(s) ` +
+              "enregistree(s)."}
         </p>
 
         <button
@@ -206,38 +258,135 @@ function TarifsView() {
                       <h6>{type.color}</h6>
 
                       <ul className="nova-tarifs-wines">
-                        {type.products.map((product) => (
-                          <li
-                            key={`${product.document_path}-${product.name}`}
-                          >
-                            <button
-                              className="nova-tarifs-wine"
-                              onClick={() => openProduct(product)}
-                              title={`Ouvrir ${product.document}`}
-                            >
-                              <span className="nova-tarifs-wine-name">
-                                {product.name}
-                              </span>
+                        {type.products.map((product) => {
+                          const key =
+                            `${product.document_path}-${product.name}`;
 
-                              <span className="nova-tarifs-wine-meta">
-                                {product.reference}
-                              </span>
+                          const isEditing = editing === key;
 
-                              <span className="nova-tarifs-wine-price">
-                                {formatePrice(product.price)}
-                              </span>
+                          return (
+                            <li key={key}>
+                              <button
+                                className="nova-tarifs-wine"
+                                onClick={() =>
+                                  openProduct(product)
+                                }
+                                title={`Ouvrir ${product.document}`}
+                              >
+                                <span className="nova-tarifs-wine-name">
+                                  {product.name}
+                                </span>
 
-                              <span className="nova-tarifs-wine-detail">
-                                {product.contenance} · {product.gencode} ·{" "}
-                                {product.packaging} · {product.degree}
-                              </span>
+                                <span className="nova-tarifs-wine-meta">
+                                  {product.reference}
+                                </span>
 
-                              <span className="nova-tarifs-wine-source">
-                                {product.document}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
+                                <span className="nova-tarifs-wine-price">
+                                  {formatePrice(product.price)}
+                                </span>
+
+                                <span className="nova-tarifs-wine-detail">
+                                  {product.contenance} ·{" "}
+                                  {product.gencode} ·{" "}
+                                  {product.packaging} ·{" "}
+                                  {product.degree}
+                                </span>
+
+                                <span className="nova-tarifs-wine-source">
+                                  {product.document}
+                                  {product.corrected
+                                    ? " · corrige"
+                                    : ""}
+                                </span>
+                              </button>
+
+                              <button
+                                className="nova-tarifs-edit"
+                                onClick={() =>
+                                  beginEdit(product)
+                                }
+                                title="Changer l'univers ou le fournisseur"
+                              >
+                                Deplacer
+                              </button>
+
+                              {isEditing && (
+                                <div className="nova-tarifs-editor">
+                                  <label>
+                                    Univers
+                                    <select
+                                      value={choiceUnivers}
+                                      onChange={(event) =>
+                                        setChoiceUnivers(
+                                          event.target.value,
+                                        )
+                                      }
+                                    >
+                                      <option value="">
+                                        inchange
+                                      </option>
+
+                                      {universes.map((item) => (
+                                        <option
+                                          key={item}
+                                          value={item}
+                                        >
+                                          {item}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+
+                                  <label>
+                                    Fournisseur
+                                    <select
+                                      value={choiceSupplier}
+                                      onChange={(event) =>
+                                        setChoiceSupplier(
+                                          event.target.value,
+                                        )
+                                      }
+                                    >
+                                      <option value="">
+                                        inchange
+                                      </option>
+
+                                      {suppliers.map((item) => (
+                                        <option
+                                          key={item}
+                                          value={item}
+                                        >
+                                          {item}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+
+                                  <button
+                                    className="nova-primary"
+                                    onClick={() => save(product)}
+                                  >
+                                    Enregistrer
+                                  </button>
+
+                                  <button
+                                    className="nova-ghost"
+                                    onClick={() => restore(product)}
+                                  >
+                                    Retablir
+                                  </button>
+
+                                  <p className="nova-tarifs-editor-note">
+                                    Cette correction deplace le
+                                    classement. Elle ne modifie ni
+                                    le prix, ni les droits, ni la
+                                    TVA.
+                                  </p>
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   ))}
