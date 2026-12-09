@@ -28,28 +28,29 @@ L'ORDRE DES COLONNES DE PRIX DECIDE, ET C'EST LA CORRECTION :
 "hthd", "ht hors droits", "htt droits" passent AVANT "ht di",
 "pu htt", "prix public". Sur le classeur des bieres, prendre
 "HT E DI" comme prix principal donnait 1,61 au lieu de 1,45 : le
-prix droits inclus au lieu du prix paye au fournisseur. C'est la
-meme erreur qui a fait lire les paliers de Ducrot et le prix
-public d'Ethic Drinks comme des tarifs.
+prix droits inclus au lieu du prix paye au fournisseur.
 
 L'UNIVERS SE DEDUIT DES PRODUITS, PAS DU NOM DU FICHIER :
 
 un tarif de vins ne dit pas toujours "vin" — celui de Horcher
-n'annonce que des cepages (Gewurztraminer, Pinot Gris, Riesling,
-Cremant). L'univers se lit donc dans les NOMS DES PRODUITS du
-document, et de facon majoritaire. Chercher un mot dans le nom du
-fichier avait classe un tarif de biere en "Sans alcool", et un
-tarif de vins en "Spiritueux", parce qu'un seul mot passager
-("sans alcool" dans un rayon, "rhum" dans un nom de vin)
-decidait de tout un document.
+n'annonce que des cepages. L'univers se lit donc dans les NOMS
+DES PRODUITS du document, et c'est le VOTE de ces produits qui
+tranche.
+
+L'ORDRE DES UNIVERS DECIDE, ET C'EST LA SECONDE CORRECTION :
+
+"Vins" et "Bières" passent AVANT "Sans alcool". Une biere sans
+alcool reste une biere : avec l'ordre inverse, le rayon "SANS
+ALCOOL" d'un classeur de bieres scindait le document en deux
+univers, 64 produits d'un cote et 55 de l'autre.
 
 CE QUI N'EST PAS UN PRODUIT :
 
-une contenance seule ("75CL"), une provenance seule
-("BELGIQUE"), une mention de service ("jusqu'a epuisement du
-stock", "produits disponibles en box"), un intitule de colonne
-egare. Sans ces garde-fous, un classeur dont la colonne de prix
-est vide produit des dizaines de faux produits.
+une contenance seule ("75CL"), une mention de service ("jusqu'a
+epuisement du stock", "produits disponibles en box"), un
+intitule de colonne egare. Sans ces garde-fous, un classeur dont
+la colonne de prix est vide produit des dizaines de faux
+produits.
 
 REGLE DE JUSTESSE :
 
@@ -79,10 +80,6 @@ PDF = (".pdf",)
 
 SUPPORTED = EXCEL + CSV + WORD + PDF
 
-#
-# Les univers du logiciel, dans l'ordre ou ils s'affichent.
-#
-
 UNIVERS = (
     "Bières",
     "Vins",
@@ -94,23 +91,12 @@ UNIVERS = (
 #
 # Ce qui, dans un NOM DE PRODUIT, dit l'univers.
 #
-# L'ordre compte : "Sans alcool" avant "Bières", parce qu'une
-# biere sans alcool est d'abord sans alcool. Un vin avant un
-# spiritueux, parce qu'un vin peut porter un nom de spiritueux
-# dans sa description.
+# L'ORDRE COMPTE : "Vins" et "Bières" avant "Sans alcool". Une
+# biere sans alcool est d'abord une biere ; un vin d'abord un vin.
+# L'ordre inverse scindait un classeur de bieres en deux univers.
 #
 
 UNIVERS_MARKERS = (
-    (
-        "Sans alcool",
-        (
-            "sans alcool",
-            "0.0",
-            "sansalcool",
-            "desalcoolise",
-            "désalcoolisé",
-        ),
-    ),
     (
         "Vins",
         (
@@ -142,22 +128,31 @@ UNIVERS_MARKERS = (
             "cremant",
             "vin de france",
             "vin de pays",
-            "brut",
         ),
     ),
     (
-        "Soft",
+        "Bières",
         (
-            "energy drink",
-            "soda",
-            "cola",
-            "monster",
-            "red bull",
-            "redbull",
-            "limonade",
-            "tonic",
-            "sirop",
-            "jus de",
+            "biere",
+            "bière",
+            "blonde",
+            "ambree",
+            "ambrée",
+            "triple",
+            "ipa",
+            "neipa",
+            "pils",
+            "stout",
+            "brune",
+            "rousse",
+            "blanche",
+            "wheat",
+            "saison",
+            "lager",
+            "brasserie",
+            "kriek",
+            "dubbel",
+            "lambic",
         ),
     ),
     (
@@ -186,28 +181,28 @@ UNIVERS_MARKERS = (
         ),
     ),
     (
-        "Bières",
+        "Soft",
         (
-            "biere",
-            "bière",
-            "blonde",
-            "ambree",
-            "ambrée",
-            "triple",
-            "ipa",
-            "neipa",
-            "pils",
-            "stout",
-            "brune",
-            "rousse",
-            "blanche",
-            "wheat",
-            "saison",
-            "lager",
-            "brasserie",
-            "kriek",
-            "dubbel",
-            "lambic",
+            "energy drink",
+            "soda",
+            "cola",
+            "monster",
+            "red bull",
+            "redbull",
+            "limonade",
+            "tonic",
+            "sirop",
+            "jus de",
+        ),
+    ),
+    (
+        "Sans alcool",
+        (
+            "sans alcool",
+            "0.0",
+            "sansalcool",
+            "desalcoolise",
+            "désalcoolisé",
         ),
     ),
 )
@@ -458,14 +453,6 @@ def cell_text(value: Any) -> str:
 
 def to_price(value: Any) -> Optional[float]:
 
-    """
-    Un prix, ou None s'il est illisible.
-
-    Accepte un nombre, ou un texte tel que "5,50 €", "5.50 EUR".
-    Refuse un pourcentage et tout le reste plutot que de deviner
-    un chiffre.
-    """
-
     if value is None:
 
         return None
@@ -514,11 +501,6 @@ def to_price(value: Any) -> Optional[float]:
 
 def column_kind(header: str) -> Optional[str]:
 
-    """
-    La nature d'une colonne, d'apres son intitule. Le nom exact
-    d'abord : "Tarif_HT" vaut mieux que "Tarif".
-    """
-
     low = fold(header)
 
     if not low:
@@ -545,11 +527,6 @@ def column_kind(header: str) -> Optional[str]:
 
 
 def detect_columns(header_row) -> Dict[str, int]:
-
-    """
-    Le role de chaque colonne. Un role n'est pris qu'une fois :
-    la premiere colonne qui le reclame le garde.
-    """
 
     found: Dict[str, int] = {}
 
@@ -578,17 +555,6 @@ def is_section(text: str) -> bool:
 
 
 def is_not_a_product(name: str) -> bool:
-
-    """
-    Vrai quand le texte n'est pas un nom de produit :
-
-      - une mention de disponibilite ou de service ;
-      - une contenance seule ("75CL") ;
-      - un intitule de colonne egare ("Reference").
-
-    Sans ces garde-fous, un classeur dont la colonne de prix est
-    vide produit des dizaines de faux produits.
-    """
 
     text = str(name or "").strip()
 
@@ -624,11 +590,6 @@ def is_not_a_product(name: str) -> bool:
 
 
 def looks_like_supplier(text: str) -> bool:
-
-    """
-    Un nom de fournisseur plausible : pas une adresse, pas un
-    intitule de colonne, pas un mot isole trop court.
-    """
 
     value = str(text or "").strip()
 
@@ -667,15 +628,6 @@ def looks_like_supplier(text: str) -> bool:
 
 def supplier_from_rows(rows, header_index: int) -> str:
 
-    """
-    Le fournisseur, lu dans l'EN-TETE du document : les premieres
-    lignes, avant celle des colonnes.
-
-    Les tarifs portent le nom de la maison qui les emet. Le
-    chercher dans le chemin du dossier donnait "Bieres" ou
-    "Tarifs", qui sont des rayons, pas des fournisseurs.
-    """
-
     for row in rows[:header_index]:
 
         for cell in (row or []):
@@ -690,12 +642,6 @@ def supplier_from_rows(rows, header_index: int) -> str:
 
 
 def univers_from_texts(*texts) -> str:
-
-    """
-    L'univers, d'apres des textes : un nom de produit, une
-    categorie, un titre. Le premier univers dont un marqueur
-    apparait gagne.
-    """
 
     joined = " | ".join(
         fold(text) for text in texts if text
@@ -720,12 +666,8 @@ def univers_from_products(names) -> str:
 
     """
     L'univers D'UN DOCUMENT : l'univers majoritaire parmi ses
-    noms de produits.
-
-    C'est la correction : chercher un mot dans le nom du fichier
-    classait un tarif de biere en "Sans alcool" et un tarif de
-    vins en "Spiritueux", parce qu'un seul mot passager decidait
-    de tout. Ici, c'est le vote des produits qui tranche.
+    noms de produits. C'est le vote des produits qui tranche,
+    pas un mot trouve dans le nom du fichier.
     """
 
     scores: Dict[str, int] = {}
@@ -749,12 +691,6 @@ def univers_from_products(names) -> str:
 
 
 def looks_like_conditions(row) -> bool:
-
-    """
-    Une ligne qui n'a qu'une seule cellule remplie, tres longue,
-    dans un tableau a plusieurs colonnes : c'est du texte libre,
-    pas une ligne de produit.
-    """
 
     filled = [
         cell_text(cell)
@@ -876,12 +812,6 @@ def _csv_rows(path: str):
 
 def word_tables(path: str):
 
-    """
-    Les tableaux d'un document Word, avec leurs vraies lignes et
-    colonnes. Word range deja la structure : il n'y a rien a
-    reconstruire.
-    """
-
     import docx
 
     document = docx.Document(path)
@@ -913,12 +843,8 @@ def products_from_rows(rows):
     Une feuille ou un tableau -> des produits, et le fournisseur
     lu dans l'en-tete.
 
-    La ligne d'en-tete est celle qui porte le plus de colonnes
-    reconnues. Le tableau s'arrete a la premiere section de
-    conditions generales.
-
-    UNE LIGNE SANS PRIX N'EST PAS UN PRODUIT : c'est la regle
-    qui supprime les contenances, les provenances et les
+    Une ligne sans prix n'est pas un produit. C'est la regle qui
+    supprime les contenances, les mentions de service et les
     fragments de conditions generales.
     """
 
@@ -936,11 +862,6 @@ def products_from_rows(rows):
 
             best_columns = columns
 
-    #
-    # Deux colonnes reconnues au minimum : une seule ne fait pas
-    # un tableau.
-    #
-
     if best_index is None or len(best_columns) < 2:
 
         return [], ""
@@ -948,11 +869,6 @@ def products_from_rows(rows):
     if "name" not in best_columns and "reference" not in best_columns:
 
         return [], ""
-
-    #
-    # Sans colonne de prix, le document n'est pas un tarif :
-    # c'est un catalogue, et ses lignes ne portent pas de prix.
-    #
 
     if "price" not in best_columns:
 
@@ -991,7 +907,7 @@ def products_from_rows(rows):
         #
         # Un bandeau de section : une seule cellule courte. Il
         # porte le rayon ou la provenance, jamais l'univers —
-        # sinon "SANS ALCOOL" range tout le document.
+        # sinon "SANS ALCOOL" rangerait tout le document.
         #
 
         if len(filled) == 1 and len(filled[0]) < 45:
@@ -1029,10 +945,6 @@ def products_from_rows(rows):
             continue
 
         price = to_price(row[best_columns["price"]])
-
-        #
-        # LA REGLE : pas de prix, pas de produit.
-        #
 
         if price is None:
 
@@ -1075,11 +987,6 @@ def products_from_rows(rows):
             }
         )
 
-    #
-    # L'univers du document : le vote de ses produits, puis la
-    # famille ecrite ("ENERGY DRINK") si elle est plus explicite.
-    #
-
     univers = univers_from_products(
         [product["name"] for product in products]
     )
@@ -1098,11 +1005,6 @@ def products_from_rows(rows):
 
 
 def products_from_spreadsheet(path: str):
-
-    """
-    Tous les produits d'un classeur, toutes feuilles confondues,
-    avec le fournisseur lu dans l'en-tete.
-    """
 
     collected: List[Dict[str, Any]] = []
 
@@ -1136,10 +1038,6 @@ def products_from_spreadsheet(path: str):
 
 
 def products_from_word(path: str):
-
-    """
-    Tous les produits des tableaux d'un document Word.
-    """
 
     collected: List[Dict[str, Any]] = []
 
@@ -1180,12 +1078,8 @@ def read_catalog(path: str):
     """
     Les produits d'un document, et le fournisseur de son en-tete.
 
-    Rend (produits, fournisseur). Un format non reconnu, ou un
-    fichier illisible, rend une liste vide — jamais des donnees
-    douteuses.
-
-    Le PDF n'est PAS lu par cette fonction : la route /tarifs
-    les liste sans les lire.
+    Rend (produits, fournisseur). Le PDF n'est PAS lu : la route
+    /tarifs les liste sans les lire.
     """
 
     suffix = Path(path).suffix.lower()
