@@ -4,12 +4,33 @@ Routes de diagnostic et de rechargement.
 /diagnostic repond a : "pourquoi NOVA ne voit rien ?"
 /refresh force une nouvelle analyse et rend compte de ce qu'il a lu.
 /state dit ce que le cache contient, et depuis quand.
+
+CE QUI A CHANGE SUR /refresh :
+
+la route forcait MemoryCache.memory(force=True), qui jetait
+l'empreinte et relancait tout. Avec le cache par document, cela
+n'a plus de sens : "relancer l'analyse" veut dire recalculer la
+memoire et rendre les rapports, pas relire 329 fichiers qui
+n'ont pas bouge.
+
+Le bouton "Relancer l'analyse" du Centre de decision relance
+donc l'assemblage, et les documents inchanges sont servis par
+leur contribution memorisee.
+
+Une purge complete reste possible, et elle est explicite :
+POST /refresh avec {"purge": true} vide le cache par document
+avant de recalculer. C'est le geste a utiliser quand on doute
+du cache — apres une correction du lecteur, par exemple.
 """
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from backend.core.memory.memory_cache import (
     MemoryCache,
+)
+from backend.core.memory.document_cache import (
+    DocumentCache,
 )
 from backend.core.memory.excel_memory_builder import (
     ExcelMemoryBuilder,
@@ -30,6 +51,11 @@ SUPPORTED = (
 )
 
 
+class RefreshRequest(BaseModel):
+
+    purge: bool = False
+
+
 @router.get("/diagnostic")
 def get_diagnostic():
 
@@ -42,6 +68,9 @@ def get_diagnostic():
             "vault_exists": False,
             "documents": 0,
             "cache": MemoryCache.state(),
+            "document_cache": (
+                DocumentCache.state()
+            ),
             "message": (
                 "Aucun document. Importez vos "
                 "fichiers via l'onglet Import."
@@ -97,6 +126,7 @@ def get_diagnostic():
         "documents_supportes": files,
         "fichiers_de_ventes": sales_files,
         "cache": MemoryCache.state(),
+        "document_cache": DocumentCache.state(),
         "message": (
             "Aucun document. Importez vos "
             "fichiers via l'onglet Import."
@@ -113,11 +143,38 @@ def get_diagnostic():
 @router.get("/state")
 def get_state():
 
-    return MemoryCache.state()
+    return {
+        "cache": MemoryCache.state(),
+        "document_cache": DocumentCache.state(),
+    }
 
 
 @router.post("/refresh")
-def post_refresh():
+def post_refresh(
+    payload: RefreshRequest | None = None,
+):
+
+    """
+    Recalcule la memoire et rend compte.
+
+    purge = false (defaut) : les documents inchanges sont servis
+    par le cache par document. Seuls les nouveaux et les modifies
+    passent par le lecteur.
+
+    purge = true : le cache par document est vide avant l'analyse.
+    Tout est relu. C'est le recalcul de reference, celui qui sert
+    a verifier que le cache ne deroge a aucun chiffre.
+    """
+
+    purge = bool(
+        getattr(payload, "purge", False)
+    )
+
+    before = DocumentCache.state()
+
+    if purge:
+
+        DocumentCache.clear()
 
     memory = MemoryCache.memory(force=True)
 
@@ -125,8 +182,11 @@ def post_refresh():
 
     reader = getattr(builder, "reader", None)
 
+    inner = getattr(reader, "reader", reader)
+
     return {
         "success": True,
+        "purged": purge,
         "vault_path": getattr(
             builder, "vault_path", ""
         ),
@@ -148,11 +208,11 @@ def post_refresh():
         "documents_read": getattr(
             builder, "documents_read", []
         ),
-        "origins": getattr(reader, "origins", []),
+        "origins": getattr(inner, "origins", []),
         "unreadable": getattr(
-            reader, "unreadable", []
+            inner, "unreadable", []
         ),
-        "merged": getattr(reader, "merges", []),
+        "merged": getattr(inner, "merges", []),
         "pending_merges": getattr(
             builder, "pending_merges", []
         ),
@@ -163,4 +223,8 @@ def post_refresh():
             builder, "referential_errors", []
         ),
         "cache": MemoryCache.state(),
+        "document_cache": {
+            "before": before,
+            "after": DocumentCache.state(),
+        },
     }
