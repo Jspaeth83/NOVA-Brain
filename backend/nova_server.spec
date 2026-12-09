@@ -265,6 +265,44 @@ if missing_vital:
 # modules sont charges par chemin de fichier plutot que par
 # import.
 #
+# CE QUI EST EXCLU, ET C'EST VOULU :
+#
+# un dossier au nom impossible vivait dans backend/core/memory/ :
+# un dossier nomme avec le texte d'une reponse de chat ("Plain
+# Text OK ou ERREUR..."). Ce n'est pas du code, il n'a jamais ete
+# importe par personne, et il partait pourtant dans le binaire a
+# chaque build. Il est retire ici pour que les binaires deja
+# construits n'en portent plus la trace, et le dossier lui-meme a
+# ete supprime du depot.
+#
+# De meme, les fichiers de test ne sont pas du code de production.
+#
+
+def _keep_source(path):
+
+    """Vrai quand un fichier source doit partir dans le binaire."""
+
+    parts = str(path).replace("\\", "/").split("/")
+
+    if not parts:
+
+        return True
+
+    for part in parts:
+
+        lowered = part.lower()
+
+        if lowered.startswith("plain text"):
+
+            return False
+
+        if lowered.startswith("test_"):
+
+            return False
+
+    return True
+
+
 datas += [
     (
         os.path.join(PROJECT_ROOT, "backend"),
@@ -286,10 +324,12 @@ datas += [
 # La fonction ci-dessous le retire du RESULTAT, une fois l'analyse
 # terminee : le graphe est complet, et les fichiers ne partent pas.
 #
+# C'est aussi ici que le dossier fantome est ecarte du binaire.
+#
 
-def _drop_matplotlib(analysis):
+def _drop_unwanted(analysis):
 
-    """Retire matplotlib du gel sans casser la chaine d'import."""
+    """Retire du gel les fichiers hors sujet, sans casser le graphe."""
 
     removed = 0
 
@@ -306,6 +346,14 @@ def _drop_matplotlib(analysis):
                 analysis.datas.remove(entry)
 
                 removed += 1
+
+    for entry in list(analysis.datas):
+
+        if not _keep_source(entry[0]):
+
+            analysis.datas.remove(entry)
+
+            removed += 1
 
     print(
         f"[SPEC] {removed} fichier(s) hors sujet retire(s) du gel"
@@ -337,13 +385,13 @@ a = Analysis(
     # facon conditionnelle : l'exclure faisait disparaitre pandas.
     #
     # Le retrait se fait maintenant APRES l'analyse, par
-    # _drop_matplotlib ci-dessus.
+    # _drop_unwanted ci-dessus.
     #
     excludes=[],
     noarchive=False,
 )
 
-_drop_matplotlib(a)
+_drop_unwanted(a)
 
 pyz = PYZ(a.pure)
 

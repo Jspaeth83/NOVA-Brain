@@ -1,7 +1,3 @@
-import { useEffect, useState } from "react";
-
-import type { NavigationView } from "../types/navigation";
-
 /*
  * Le noyau — l'identite de NOVA.
  *
@@ -17,11 +13,23 @@ import type { NavigationView } from "../types/navigation";
  *
  * LE MOUVEMENT DIT L'ETAT, ET RIEN D'AUTRE :
  *
- *   - PENDANT LE CHARGEMENT, la couronne tourne : c'est un
+ *   - PENDANT LA LECTURE, la couronne tourne : c'est un
  *     instrument qui cherche. Le tour est rapide au debut, puis
  *     ralentit, pour ne pas paraitre fige quand l'attente dure.
- *   - A L'ARRIVEE DES DONNEES, elle s'arrete net. Le silence du
- *     mouvement est le signal : il n'y a plus rien a attendre.
+ *   - QUAND LA MEMOIRE EST PRETE, elle s'arrete net. Le silence
+ *     du mouvement est le signal : il n'y a plus rien a attendre.
+ *
+ * CE QUI A ETE CORRIGE, ET POURQUOI :
+ *
+ * la couronne suivait la prop `ready` d'App.tsx, qui passe a vrai
+ * des que /workspace repond. Or /workspace repond en premier, bien
+ * avant que la memoire soit construite : la couronne s'arretait
+ * donc avant que le Centre soit rempli, et l'instrument mentait —
+ * il disait "fini" pendant que NOVA lisait encore.
+ *
+ * Elle suit desormais `reading`, l'etat de LECTURE reelle, que la
+ * vue du Centre fait remonter pendant et apres son chargement.
+ * Tant que la lecture dure, la couronne tourne.
  *
  * Aucune animation ne tourne pour rien, et aucune ne s'arrete
  * sans raison : chaque etat a le comportement qu'il merite.
@@ -30,6 +38,10 @@ import type { NavigationView } from "../types/navigation";
  * variable --nova-core-shift, fixee a 1 cm, au debut de la
  * feuille de style. Une seule valeur a changer pour deplacer.
  */
+
+import { useEffect, useState } from "react";
+
+import type { NavigationView } from "../types/navigation";
 
 const GRADUATIONS = 72;
 
@@ -48,28 +60,28 @@ const TURN_SLOW = 5200;
 function Core({
   view,
   documents,
-  ready,
+  reading,
 }: {
   view: NavigationView;
   documents: number;
-  ready: boolean;
+  reading: boolean;
 }) {
   const [turn, setTurn] = useState(0);
 
   const [slow, setSlow] = useState(false);
 
   /*
-   * La couronne ne tourne QUE pendant le chargement. Sans cette
-   * condition, elle continuerait indefiniment, et le mouvement
-   * ne voudrait plus rien dire.
+   * La couronne tourne TANT QUE LA LECTURE DURE. `reading` vient
+   * du Centre : il est vrai pendant que la memoire se construit,
+   * et faux une fois qu'elle est servie.
    */
-  const loading = !ready;
+  const loading = reading;
 
   useEffect(() => {
     if (!loading) {
       /*
-       * On arrete, et on remet l'angle a zero : l'arrivee des
-       * donnees laisse le logo dans une position stable et
+       * On arrete, et on remet l'angle a zero : la fin de la
+       * lecture laisse le logo dans une position stable et
        * reproductible, pas dans un angle aleatoire.
        */
       setTurn(0);
@@ -117,7 +129,7 @@ function Core({
   );
 
   /*
-   * Pendant le chargement, toutes les graduations sont allumees
+   * Pendant la lecture, toutes les graduations sont allumees
    * faiblement : la couronne est complete, mais en attente. A
    * l'arrivee des donnees, seules les graduees lues restent
    * vives.
@@ -132,7 +144,7 @@ function Core({
 
   return (
     <div
-      className={ready ? "nova-core is-ready" : "nova-core"}
+      className={loading ? "nova-core" : "nova-core is-ready"}
       data-view={view}
       data-loading={loading ? "true" : "false"}
     >
@@ -185,7 +197,7 @@ function Core({
 
         {/*
          * L'anneau orbitaire. Il tourne avec la couronne pendant
-         * le chargement : c'est lui qui donne la lecture d'un
+         * la lecture : c'est lui qui donne la lecture d'un
          * noyau en rotation, sans autre artifice.
          */}
         <ellipse
