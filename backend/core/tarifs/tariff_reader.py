@@ -12,30 +12,30 @@ QUATRE FORMATS, TROIS CHEMINS, UNE SEULE FORME DE SORTIE :
   DOCUMENT WORD (.docx) : les tableaux sont lus par
   python-docx, avec leurs vraies lignes et colonnes.
 
-  PDF TABULAIRE (.pdf) : lu par geometrie, mais SEULEMENT
-  quand la page porte une ligne d'en-tete ET des colonnes de
-  prix regulieres, avec un vin par ligne. C'est le cas d'un
-  PDF fabrique depuis un tableur.
+  PDF : NON LU dans l'interface. La route /tarifs liste les
+  PDF sans les lire : leurs colonnes n'existent pas dans le
+  fichier, il faut les deduire de la position des mots, et
+  cinq approches ont attribue un prix au mauvais vin (un
+  palier de volume pris pour le tarif de base, un prix public
+  pris pour le tarif pro).
 
-CE QUE LE LECTEUR PDF REFUSE, ET POURQUOI :
+CE QUI FAIT UN VIN, ET C'EST LA CORRECTION DE FOND :
 
-un PDF mis en page par un graphiste n'a pas cette regularite :
-cellules sur plusieurs lignes, un vin a cinq paliers de prix,
-colonnes qui ne coincident pas d'une page a l'autre. Sur trois
-tels fichiers, cinq approches ont ete essayees, et toutes ont
-attribue des prix au mauvais vin : un palier de volume pris
-pour le prix, ou un prix public pris pour le tarif pro.
+une ligne de catalogue doit porter un PRIX. Sans cette regle,
+un classeur sans tarif rempli — celui des bieres, par exemple —
+produit des dizaines de "vins" qui sont des contenances
+("75CL"), des provenances ("BELGIQUE", "ALLEMAGNE"), des
+numeros de lot, et des fragments de conditions generales.
 
-Un prix faux se propage dans un chiffre d'affaires. Un "n/c"
-ne se propage pas. Le lecteur PDF n'accepte donc une page que
-si sa structure est celle d'un tableau, et rend une liste vide
-sinon — le document apparait alors dans "documents_non_lus",
-avec son lien.
+Une ligne sans prix lisible n'est donc pas un vin : elle est
+ignoree. Un catalogue sans prix rend une liste vide, et le
+document apparait dans "documents_non_lus" avec son lien.
 
 REGLE DE JUSTESSE :
 
 un champ absent vaut "n/c". Aucune valeur n'est inventee,
-jamais.
+jamais. Mais une ligne qui n'a pas de prix n'est pas un
+produit : elle n'est pas listee du tout.
 """
 
 import re
@@ -185,6 +185,22 @@ SECTION_MARKERS = (
     "capital social",
 )
 
+#
+# Mots qui trahissent une ligne de service, pas un produit :
+# une mention de disponibilite, un lot, une provenance seule.
+#
+
+NOT_A_PRODUCT = (
+    "jusqu'a epuisement",
+    "jusqu'à épuisement",
+    "epuisement du stock",
+    "nous nous reservons",
+    "nous nous réservons",
+    "nouveaute",
+    "nouveauté",
+    "ref nouveau",
+)
+
 NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?$")
 
 YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
@@ -201,6 +217,22 @@ PDF_HEADER_RE = re.compile(
 
 CONTENANCE_RE = re.compile(
     r"\b(\d+(?:[.,]\d+)?)\s*(cl|ml|l)\b",
+    re.IGNORECASE,
+)
+
+#
+# Un nom qui n'est QUE une contenance, une provenance ou un lot
+# n'est pas un nom de produit.
+#
+
+ONLY_CONTENANCE_RE = re.compile(
+    r"^\d+(?:[.,]\d+)?\s*(cl|ml|l)$",
+    re.IGNORECASE,
+)
+
+ONLY_COUNTRY_RE = re.compile(
+    r"^(france|belgique|allemagne|italie|espagne|portugal|angleterre"
+    r"|pays-bas|irlande|ecosse|autriche|suisse|etats-unis)$",
     re.IGNORECASE,
 )
 
@@ -380,6 +412,57 @@ def is_section(text: str) -> bool:
         if fold(marker) in low:
 
             return True
+
+    return False
+
+
+def is_not_a_product(name: str) -> bool:
+
+    """
+    Vrai quand le texte n'est pas un nom de produit :
+
+      - une mention de disponibilite ou de service ;
+      - une contenance seule ("75CL") ;
+      - une provenance seule ("BELGIQUE").
+
+    C'est ce qui supprime les vins fantomes d'un catalogue
+    sans prix rempli.
+    """
+
+    text = str(name or "").strip()
+
+    if len(text) < 3:
+
+        return True
+
+    low = fold(text)
+
+    if not low:
+
+        return True
+
+    for marker in NOT_A_PRODUCT:
+
+        if fold(marker) in low:
+
+            return True
+
+    if ONLY_CONTENANCE_RE.match(low):
+
+        return True
+
+    if ONLY_COUNTRY_RE.match(low):
+
+        return True
+
+    #
+    # Un nom qui ne contient plus que des chiffres et de la
+    # ponctuation n'en est pas un non plus.
+    #
+
+    if not re.search(r"[a-z]{3}", low):
+
+        return True
 
     return False
 
@@ -707,12 +790,7 @@ def _pdf_page_wines(rows, number: int):
             and pdf_price(word["text"]) is None
         ).strip()
 
-        #
-        # Trois caracteres au minimum : sans cela, une cellule
-        # vide ou un reste de filet devient un "vin".
-        #
-
-        if len(name) < 3:
+        if is_not_a_product(name):
 
             continue
 
@@ -892,6 +970,11 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
     La ligne d'en-tete est celle qui porte le plus de colonnes
     reconnues. Le tableau s'arrete a la premiere section de
     conditions generales.
+
+    UNE LIGNE SANS PRIX N'EST PAS UN VIN : c'est la correction
+    de fond. Sans cette regle, un classeur dont la colonne de
+    prix est vide produit des "vins" qui sont des contenances,
+    des provenances et des fragments de conditions generales.
     """
 
     best_index = None
@@ -919,6 +1002,16 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
         return []
 
     if "name" not in best_columns and "reference" not in best_columns:
+
+        return []
+
+    #
+    # Sans colonne de prix reconnue, le tableau n'est pas un
+    # tarif : c'est un catalogue, et ses lignes ne sont pas des
+    # vins de tarif.
+    #
+
+    if "price" not in best_columns:
 
         return []
 
@@ -958,18 +1051,21 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
 
         name = value("name") or value("reference")
 
-        if not name:
+        if is_not_a_product(name):
 
             continue
 
-        raw_price = (
-            row[best_columns["price"]]
-            if "price" in best_columns
-            and best_columns["price"] < len(row)
-            else None
-        )
+        raw_price = row[best_columns["price"]]
 
         price = to_price(raw_price)
+
+        #
+        # LA REGLE : pas de prix, pas de vin.
+        #
+
+        if price is None:
+
+            continue
 
         wines.append(
             {
@@ -990,9 +1086,7 @@ def wines_from_rows(rows) -> List[Dict[str, Any]]:
                     value("contenance") or NA
                 ),
                 "gencode": value("gencode") or NA,
-                "price": (
-                    price if price is not None else NA
-                ),
+                "price": price,
                 "page": 1,
             }
         )
@@ -1069,6 +1163,9 @@ def read_catalog(path: str) -> List[Dict[str, Any]]:
 
     Un format non reconnu, ou un fichier illisible, rend une
     liste vide — jamais des donnees douteuses.
+
+    Le PDF n'est PAS lu : voir la route /tarifs, qui les liste
+    sans les lire.
     """
 
     suffix = Path(path).suffix.lower()
@@ -1080,9 +1177,5 @@ def read_catalog(path: str) -> List[Dict[str, Any]]:
     if suffix in WORD:
 
         return wines_from_word(path)
-
-    if suffix in PDF:
-
-        return wines_from_pdf(path)
 
     return []
