@@ -3,9 +3,10 @@ import type { NavigationView } from "../types/navigation";
 /*
  * Rail de navigation.
  *
- * CE QU'IL PORTE MAINTENANT : sept vues, chacune ouvrant un
- * geste distinct — commander, suivre la veille, choisir ses
- * rayons, ouvrir un dossier fournisseur, importer, connecter.
+ * CE QU'IL PORTE MAINTENANT : huit vues, chacune ouvrant un
+ * geste distinct — commander, consulter ses tarifs, suivre la
+ * veille, choisir ses rayons, ouvrir un dossier fournisseur,
+ * importer, connecter.
  *
  * CE QU'IL NE PORTE PLUS :
  *
@@ -14,7 +15,10 @@ import type { NavigationView } from "../types/navigation";
  *   - Actions, dont le plan est dans le Centre ;
  *   - Analyse, dont les chiffres sont dans le Centre et dont le
  *     recalcul est un bouton du Centre ;
- *   - Offres, qui reprenait les tarifs du catalogue.
+ *   - Offres, qui reprenait les tarifs. La vue Tarifs la
+ *     remplace, mais avec une autre promesse : elle ne vend pas,
+ *     elle montre ce que les fournisseurs ont envoye, et ouvre
+ *     le document d'origine d'un clic.
  */
 
 const ITEMS: Array<{
@@ -24,6 +28,7 @@ const ITEMS: Array<{
 }> = [
   { key: "dashboard", label: "Centre", sigil: "◉" },
   { key: "orders", label: "Commandes", sigil: "▤" },
+  { key: "tarifs", label: "Tarifs", sigil: "◈" },
   { key: "watch", label: "Veille", sigil: "◍" },
   { key: "sectors", label: "Marches", sigil: "⬡" },
   { key: "suppliers", label: "Fournisseurs", sigil: "⬢" },

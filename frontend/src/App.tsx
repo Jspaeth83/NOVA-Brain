@@ -16,6 +16,7 @@ import SectorsView from "./views/SectorsView";
 import OrdersView from "./views/OrdersView";
 import ImportView from "./views/ImportView";
 import SuppliersView from "./views/SuppliersView";
+import TarifsView from "./views/TarifsView";
 
 /*
  * Coquille de l'application.
@@ -85,6 +86,8 @@ function App() {
           )}
 
           {view === "orders" && <OrdersView />}
+
+          {view === "tarifs" && <TarifsView />}
 
           {view === "watch" && <WatchView />}
 
