@@ -3,38 +3,48 @@ Route /tarifs : les catalogues fournisseurs.
 
 CE QU'ELLE SERT :
 
-une liste de PRODUITS — vins, bieres, spiritueux, epicerie —
-chaque produit rattache a son fournisseur, puis a son marche,
-puis a sa famille, puis a son type. Chaque produit porte le
-DOCUMENT D'OU IL VIENT, avec son chemin, pour que l'interface
-ouvre le bon tarif d'un clic via /open.
+une liste de PRODUITS — bieres, vins, spiritueux, sans alcool,
+soft — chaque produit rattache a son univers, puis a son
+fournisseur, puis a sa famille, puis a son type. Chaque produit
+porte le DOCUMENT D'OU IL VIENT, avec son chemin, pour que
+l'interface ouvre le bon tarif d'un clic via /open.
+
+L'ORDRE DE GROUPEMENT EST CELUI DEMANDE :
+
+  univers (Bieres, Vins, Spiritueux, Sans alcool, Soft)
+    -> fournisseur (lu dans l'en-tete du tarif)
+      -> famille ("ENERGY DRINK", "CRAFT", une region...)
+        -> type (couleur, marque)
+
+L'univers vient du LECTEUR, qui le deduit des noms de produits
+du document — un tarif de vins ne dit pas toujours "vin", mais
+ses produits disent Gewurztraminer ou Riesling. Un document dont
+l'univers ne se lit pas est range sous "Univers non precise" :
+l'utilisateur le corrigera par le menu, plutot que de lire un
+classement invente.
 
 LE FOURNISSEUR VIENT DE L'EN-TETE DU DOCUMENT.
 
-Les tarifs portent le nom de la maison qui les emet. Le
-chercher dans le chemin du dossier donnait "Bieres" ou
-"Tarifs" : des rayons, pas des fournisseurs.
-
-Un document dont l'en-tete ne se lit pas (logo en image) n'a
-pas de fournisseur lisible : il est alors regroupe sous
-"Fournisseur non identifie", avec son document, plutot que
-sous un nom invente.
+Les tarifs portent le nom de la maison qui les emet. Le chercher
+dans le chemin du dossier donnait "Bieres" ou "Tarifs" : des
+rayons, pas des fournisseurs. Un document dont l'en-tete ne se
+lit pas (logo en image) est marque "Fournisseur non identifie",
+jamais sous un nom invente.
 
 POURQUOI LES PDF NE SONT PAS LUS, ET C'EST DELIBERE :
 
 le lecteur ne lit que les documents dont la structure existe
-vraiment dans le fichier : classeurs Excel, CSV, tableaux
-Word. Un PDF ne range rien : ses colonnes doivent etre
-deduites de la position des mots. Sur des PDF mis en page, un
-prix se lit alors au mauvais sens — un palier de volume pris
-pour le tarif de base, ou un prix public pris pour le tarif
-professionnel. C'est ce qui s'est produit sur Brotte, Ducrot
-et Ethic Drinks.
+vraiment dans le fichier : classeurs Excel, CSV, tableaux Word.
+Un PDF ne range rien : ses colonnes doivent etre deduites de la
+position des mots. Sur des PDF mis en page, un prix se lit alors
+au mauvais sens — un palier de volume pris pour le tarif de
+base, ou un prix public pris pour le tarif professionnel. C'est
+ce qui s'est produit sur Brotte, Ducrot et Ethic Drinks.
 
-Un prix faux se propage dans un chiffre d'affaires. Un "n/c"
-ne se propage pas. Les PDF sont donc listes dans
-"documents_non_lus", avec leur chemin : l'utilisateur les
-ouvre d'un clic et lit le tarif lui-meme.
+Un prix faux se propage dans un chiffre d'affaires. Un "n/c" ne
+se propage pas. Les PDF sont donc listes dans
+"documents_non_lus", avec leur chemin : l'utilisateur les ouvre
+d'un clic et lit le tarif lui-meme.
 
 CE QUE LA ROUTE NE FAIT PAS :
 
@@ -54,10 +64,6 @@ from backend.core.storage.workspace import (
 
 router = APIRouter()
 
-#
-# Ce que la route tente de LIRE. Le PDF en est absent : il est
-# liste, pas lu.
-#
 READABLE = (
     ".xlsx",
     ".xlsm",
@@ -65,9 +71,6 @@ READABLE = (
     ".docx",
 )
 
-#
-# Ce que la route LISTE sans le lire : l'utilisateur l'ouvre.
-#
 LISTED = (
     ".pdf",
 )
@@ -78,11 +81,6 @@ NA = "n/c"
 
 UNKNOWN_SUPPLIER = "Fournisseur non identifie"
 
-#
-# Ce qui n'est jamais un fournisseur : un nom de dossier de
-# classement. Sert de repli quand aucun en-tete n'est lisible,
-# pour ne pas afficher "Bieres" ou "Tarifs" comme une maison.
-#
 GENERIC_FOLDERS = {
     "documents",
     "document",
@@ -126,15 +124,12 @@ def _documents() -> List[Path]:
     return found
 
 
-def _folder_supplier(path: Path) -> str:
+def _folder_hint(path: Path) -> str:
 
     """
-    Repli : le dossier parent, quand l'en-tete du document ne se
-    lit pas. Un dossier de classement generique est saute.
-
-    Ce nom n'est qu'une indication de rangement : la route le
-    signale comme non identifie plutot que de le presenter comme
-    un fournisseur sur.
+    Le dossier parent, quand l'en-tete du document ne se lit pas.
+    Un dossier de classement generique est saute : il ne nomme
+    pas une maison.
     """
 
     root = Workspace.current().documents()
@@ -162,12 +157,13 @@ def _folder_supplier(path: Path) -> str:
 def get_tarifs():
 
     """
-    Tous les produits des catalogues, groupes par fournisseur,
-    puis par marche, puis par type.
+    Tous les produits des catalogues, groupes par univers, puis
+    par fournisseur, puis par famille, puis par type.
     """
 
     from backend.core.tarifs.tariff_reader import (
         read_catalog,
+        UNKNOWN_UNIVERS,
     )
 
     documents = _documents()
@@ -182,11 +178,7 @@ def get_tarifs():
 
         extension = path.suffix.lower()
 
-        folder = _folder_supplier(path)
-
-        #
-        # Un PDF n'est pas lu : il est liste, avec son lien.
-        #
+        folder = _folder_hint(path)
 
         if extension in LISTED:
 
@@ -217,8 +209,6 @@ def get_tarifs():
             )
 
         except Exception as error:
-
-            found = []
 
             unread_documents.append(
                 {
@@ -279,63 +269,59 @@ def get_tarifs():
 
             products.append(item)
 
-    #
-    # Groupement : fournisseur, puis marche (le document, ou le
-    # bandeau de section), puis type. C'est l'ordre demande.
-    #
-
     grouped: Dict[str, Any] = {}
 
     for product in products:
 
-        supplier = product.get("supplier") or NA
-
-        market = (
-            product.get("market")
-            or product.get("document")
-            or NA
+        univers = (
+            product.get("univers")
+            or UNKNOWN_UNIVERS
         )
+
+        supplier = product.get("supplier") or NA
 
         family = product.get("family") or NA
 
         color = product.get("color") or NA
 
-        node = grouped.setdefault(
+        univers_node = grouped.setdefault(
+            univers,
+            {
+                "univers": univers,
+                "count": 0,
+                "suppliers": {},
+            },
+        )
+
+        univers_node["count"] += 1
+
+        supplier_node = univers_node[
+            "suppliers"
+        ].setdefault(
             supplier,
             {
                 "supplier": supplier,
                 "count": 0,
                 "documents": [],
-                "markets": {},
+                "families": {},
             },
         )
 
-        node["count"] += 1
+        supplier_node["count"] += 1
 
         if product["document"] not in [
             entry["name"]
-            for entry in node["documents"]
+            for entry in supplier_node["documents"]
         ]:
 
-            node["documents"].append(
+            supplier_node["documents"].append(
                 {
                     "name": product["document"],
                     "path": product["document_path"],
                 }
             )
 
-        market_node = node["markets"].setdefault(
-            market,
-            {
-                "market": market,
-                "count": 0,
-                "families": {},
-            },
-        )
-
-        market_node["count"] += 1
-
-        family_node = market_node[
+        family_node = supplier_node[
             "families"
         ].setdefault(
             family,
@@ -365,65 +351,64 @@ def get_tarifs():
 
         return sorted(
             node.values(),
-            key=lambda item: item.get(key, "").lower(),
+            key=lambda item: str(
+                item.get(key, "")
+            ).lower(),
         )
 
-    suppliers = []
+    universes = []
 
-    for node in sorted(
-        grouped.values(),
-        key=lambda item: item["supplier"].lower(),
+    for univers_node in sorted_values(
+        grouped, "univers"
     ):
 
-        markets = []
+        suppliers = []
 
-        for market in sorted_values(
-            node["markets"], "market"
+        for supplier_node in sorted_values(
+            univers_node["suppliers"], "supplier"
         ):
 
             families = []
 
-            for family in sorted_values(
-                market["families"], "family"
+            for family_node in sorted_values(
+                supplier_node["families"], "family"
             ):
 
                 types = []
 
-                for kind in sorted_values(
-                    family["types"], "color"
+                for type_node in sorted_values(
+                    family_node["types"], "color"
                 ):
 
-                    kind["products"].sort(
-                        key=lambda item: (
-                            str(
-                                item.get("name", "")
-                            ).lower()
-                        )
+                    type_node["products"].sort(
+                        key=lambda item: str(
+                            item.get("name", "")
+                        ).lower()
                     )
 
-                    types.append(kind)
+                    types.append(type_node)
 
-                family["types"] = types
+                family_node["types"] = types
 
-                families.append(family)
+                families.append(family_node)
 
-            market["families"] = families
+            supplier_node["families"] = families
 
-            markets.append(market)
+            suppliers.append(supplier_node)
 
-        node["markets"] = markets
+        univers_node["suppliers"] = suppliers
 
-        suppliers.append(node)
+        universes.append(univers_node)
 
     return {
-        "suppliers": suppliers,
+        "universes": universes,
         "products": len(products),
         "documents": read_documents,
         "documents_non_lus": unread_documents,
         "note": (
-            "Un champ absent vaut 'n/c'. Le fournisseur est "
-            "lu dans l'en-tete du tarif ; a defaut, il est "
-            "marque 'Fournisseur non identifie' plutot que "
-            "d'inventer un nom."
+            "Un champ absent vaut 'n/c'. L'univers est "
+            "deduit des produits du document ; le "
+            "fournisseur est lu dans son en-tete. A defaut, "
+            "ils sont marques plutot qu'inventes."
         ),
     }
