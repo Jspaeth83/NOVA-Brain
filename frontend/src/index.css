@@ -82,12 +82,19 @@ body {
 
 /* --------------------------------------------------
  * Noyau central
+ *
+ * CENTRAGE : le noyau est pose sur l'AXE DU RAIL, c'est-a-dire
+ * a la moitie de sa largeur. La version precedente ajoutait
+ * 40 px a cette moitie, ce qui decalait le logo vers la droite
+ * et le faisait mordre sur la marge du contenu. Le reglage est
+ * desormais exact, et l'ecart avec le texte vient du padding du
+ * volet, pas d'un deplacement du noyau.
  */
 
 .nova-core {
   position: absolute;
   top: 50%;
-  left: calc(var(--nova-rail) / 2 + 40px);
+  left: calc(var(--nova-rail) / 2);
   transform: translate(-50%, -50%);
   width: var(--nova-core);
   height: var(--nova-core);
@@ -148,24 +155,32 @@ body {
       rgba(56, 224, 255, 0.12)
     );
   box-shadow:
-    0 0 20px rgba(56, 224, 255, 0.5),
-    0 0 60px rgba(56, 224, 255, 0.18);
+    0 0 24px rgba(56, 224, 255, 0.55),
+    0 0 70px rgba(56, 224, 255, 0.22);
   animation: nova-pulse 4s ease-in-out infinite;
 }
 
+/*
+ * Le mot-marque est pose AU CENTRE du noyau : il participe au
+ * meme axe que les anneaux, donc au meme centrage.
+ */
 .nova-core-mark {
-  position: relative;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 58%;
   gap: 2px;
+  text-align: center;
 }
 
 .nova-core-mark-name {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.34em;
+  text-indent: 0.34em;
   color: var(--nova-white);
   text-shadow: 0 0 18px rgba(56, 224, 255, 0.5);
 }
@@ -173,6 +188,7 @@ body {
 .nova-core-mark-sub {
   font-size: 8.5px;
   letter-spacing: 0.3em;
+  text-indent: 0.3em;
   text-transform: uppercase;
   color: var(--nova-mist);
 }
@@ -259,6 +275,7 @@ body {
 .nova-wordmark {
   font-size: 11px;
   letter-spacing: 0.32em;
+  text-indent: 0.32em;
   font-weight: 600;
   color: var(--nova-white);
 }
@@ -345,6 +362,10 @@ body {
   gap: 24px;
   padding: 26px 34px 18px;
   border-bottom: 1px solid var(--nova-line);
+}
+
+.nova-command-head {
+  min-width: 0;
 }
 
 .nova-command-title {
@@ -500,21 +521,16 @@ body {
 }
 
 /*
- * BLOC "CE QUE NOVA SAIT", ET C'EST UNE CORRECTION :
+ * Bloc "Ce que NOVA sait" et bloc "Vos reperes".
  *
- * DashboardView genere six cartes portant les classes
- * nova-know-card, nova-know-label, nova-know-value et
- * nova-know-hint. Aucune de ces regles n'existait ici : sans
- * grille, les <span> s'empilaient en ligne et les valeurs
- * collaient a leurs libelles — "Fournisseurs17", "Clients38" —
- * avec les descriptions perdues au milieu du texte.
- *
- * Le bloc a ete refondu dans le Centre sans que le style suive.
- * Voici le style, ecrit dans la charte existante.
+ * Les compteurs sont des cartes, comme partout ailleurs dans
+ * NOVA, et chaque chiffre porte sous lui ce qu'il designe : un
+ * nombre seul ne dit rien a qui ne connait pas la donnee par
+ * coeur.
  */
 
 .nova-know {
-  margin-bottom: 34px;
+  margin-bottom: 30px;
 }
 
 .nova-know-head {
@@ -522,78 +538,78 @@ body {
   align-items: baseline;
   justify-content: space-between;
   gap: 18px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--nova-line);
+  margin-bottom: 14px;
 }
 
 .nova-know-title {
-  margin: 0;
   font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--nova-mist);
+  margin: 0;
 }
 
 .nova-know-note {
-  font-family: var(--nova-mono);
-  font-size: 11px;
-  color: var(--nova-ice);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--nova-mist);
+  opacity: 0.75;
 }
 
 .nova-know-grid {
   display: grid;
   grid-template-columns:
-    repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
+    repeat(auto-fit, minmax(178px, 1fr));
+  gap: 8px;
 }
 
 .nova-know-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px 18px;
+  padding: 15px 17px;
   border: 1px solid var(--nova-line);
   border-radius: 3px;
-  background: rgba(11, 20, 36, 0.55);
+  background: rgba(11, 20, 36, 0.5);
   transition:
     border-color 200ms ease,
     background 200ms ease;
 }
 
 .nova-know-card:hover {
-  border-color: rgba(56, 224, 255, 0.35);
-  background: rgba(56, 224, 255, 0.04);
+  border-color: rgba(56, 224, 255, 0.4);
+  background: rgba(56, 224, 255, 0.05);
 }
 
 .nova-know-label {
   font-size: 9.5px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--nova-mist);
 }
 
 .nova-know-value {
   font-family: var(--nova-mono);
-  font-size: 24px;
-  font-weight: 300;
+  font-size: 19px;
   line-height: 1.1;
   color: var(--nova-white);
 }
 
 .nova-know-unit {
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  letter-spacing: 0.12em;
   color: var(--nova-cyan);
 }
 
 .nova-know-hint {
-  font-size: 10.5px;
-  line-height: 1.5;
+  font-size: 10px;
   color: var(--nova-mist);
   opacity: 0.8;
+}
+
+.nova-know-card.is-alert .nova-know-value {
+  color: var(--nova-amber);
 }
 
 .nova-verdict {
@@ -621,6 +637,28 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.nova-open-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 16px 20px;
+  border-left: 2px solid var(--nova-green);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(70, 224, 160, 0.08),
+      transparent 75%
+    );
+}
+
+.nova-open-path {
+  font-family: var(--nova-mono);
+  font-size: 11px;
+  color: var(--nova-ice);
+  word-break: break-all;
 }
 
 /* --------------------------------------------------
@@ -1152,11 +1190,7 @@ body {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--nova-mist);
-  margin: 0 0 6px;
-}
-
-.nova-watch-group .nova-mode-help {
-  margin: 0 0 14px;
+  margin: 0;
 }
 
 .nova-signal {
@@ -1184,6 +1218,23 @@ body {
   font-size: 10.5px;
   letter-spacing: 0.08em;
   color: var(--nova-mist);
+}
+
+/*
+ * Le rang d'une action, dans le Centre. Un numero rond, sobre :
+ * il sert a designer une action a l'oral, pas a decorer.
+ */
+.nova-signal-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--nova-cyan);
+  color: var(--nova-cyan);
+  font-family: var(--nova-mono);
+  font-size: 11px;
 }
 
 .nova-signal-source {
@@ -1290,36 +1341,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-/*
- * Les anciennes vues utilisent les classes Tailwind de la
- * version precedente. Ce socle les remet dans la charte sans
- * les reecrire : le contenu reste, l'habillage suit.
- */
-
-.nova-panel .bg-white,
-.nova-panel .bg-zinc-100 {
-  background: rgba(11, 20, 36, 0.55) !important;
-  border: 1px solid var(--nova-line);
-  color: var(--nova-ice);
-}
-
-.nova-panel .text-zinc-900,
-.nova-panel .text-zinc-800,
-.nova-panel .text-zinc-700 {
-  color: var(--nova-white) !important;
-}
-
-.nova-panel .text-zinc-600,
-.nova-panel .text-zinc-500,
-.nova-panel .text-zinc-400 {
-  color: var(--nova-mist) !important;
-}
-
-.nova-panel .border-zinc-200,
-.nova-panel .border-zinc-300 {
-  border-color: var(--nova-line) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
