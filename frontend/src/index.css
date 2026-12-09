@@ -1310,6 +1310,402 @@ body {
   gap: 6px;
 }
 
+/* --------------------------------------------------
+ * Tarifs
+ *
+ * L'onglet s'affichait SANS AUCUN STYLE : les classes
+ * existaient dans la vue, pas dans cette feuille. D'ou un
+ * empilement de texte ou les valeurs se collaient aux noms
+ * ("AMBREE DU COLOMBIER 33cln/c1,45 EUR").
+ *
+ * la hierarchie suit l'ordre de groupement : univers,
+ * fournisseur, famille, type. Chaque niveau est plus discret
+ * que le precedent, et la ligne du produit est la seule a
+ * porter un cadre : on balaie du titre vers le produit.
+ */
+
+.nova-tarifs {
+  max-width: 1080px;
+}
+
+.nova-tarifs-state {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--nova-mist);
+  max-width: 74ch;
+}
+
+.nova-tarifs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.nova-tarifs-summary {
+  margin: 0;
+  flex: 1;
+  min-width: 240px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--nova-mist);
+}
+
+.nova-tarifs-refresh {
+  border: 1px solid var(--nova-line);
+  background: transparent;
+  color: var(--nova-ice);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 9px 16px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    color 200ms ease;
+}
+
+.nova-tarifs-refresh:hover {
+  border-color: var(--nova-cyan);
+  color: var(--nova-cyan);
+}
+
+.nova-tarifs-message {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  color: var(--nova-green);
+}
+
+/*
+ * NIVEAU 1 — l'univers. La seule tete vraiment lisible :
+ * traits majuscules, filet cyan sous le titre.
+ */
+.nova-tarifs-univers {
+  margin: 30px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--nova-line);
+}
+
+.nova-tarifs-univers-name {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--nova-white);
+}
+
+.nova-tarifs-univers-name::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--nova-cyan),
+      transparent
+    );
+  opacity: 0.35;
+}
+
+/*
+ * NIVEAU 2 — le fournisseur. Un bloc encadre, avec sa propre
+ * respiration : on voit ou commence et ou finit chaque maison.
+ */
+.nova-tarifs-supplier {
+  margin: 0 0 22px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--nova-line);
+  border-radius: 3px;
+  background: rgba(11, 20, 36, 0.45);
+}
+
+.nova-tarifs-supplier-name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--nova-line);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--nova-white);
+}
+
+/*
+ * NIVEAU 3 — la famille ("ENERGY DRINK", un rayon, une
+ * region). Discrete, mais reperable : une barre a gauche.
+ */
+.nova-tarifs-family {
+  margin: 0 0 14px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(56, 224, 255, 0.28);
+}
+
+.nova-tarifs-family h5 {
+  margin: 0 0 8px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--nova-cyan);
+}
+
+/*
+ * NIVEAU 4 — le type. Le plus discret : c'est un sous-titre
+ * de la famille, pas un titre.
+ */
+.nova-tarifs-color {
+  margin: 0 0 10px;
+}
+
+.nova-tarifs-color h6 {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: var(--nova-mist);
+}
+
+.nova-tarifs-count {
+  font-family: var(--nova-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--nova-mist);
+  white-space: nowrap;
+}
+
+.nova-tarifs-wines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nova-tarifs-wines > li {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+/*
+ * LA LIGNE DU PRODUIT : un seul cadre pour tout le bloc, et
+ * deux boutons dedans. Le bouton de gauche est le produit
+ * lui-meme, celui de droite corrige le classement.
+ */
+.nova-tarifs-wine {
+  flex: 1;
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 2.4fr) minmax(70px, 0.7fr) 96px minmax(120px, 1.4fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(4, 7, 13, 0.5);
+  color: var(--nova-ice);
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease;
+}
+
+.nova-tarifs-wine:hover {
+  border-color: var(--nova-cyan);
+  background: rgba(56, 224, 255, 0.06);
+}
+
+.nova-tarifs-wine-name {
+  font-size: 12.5px;
+  color: var(--nova-white);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nova-tarifs-wine-meta {
+  font-family: var(--nova-mono);
+  font-size: 10px;
+  color: var(--nova-mist);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nova-tarifs-wine-price {
+  font-family: var(--nova-mono);
+  font-size: 12px;
+  color: var(--nova-cyan);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.nova-tarifs-wine-detail {
+  font-family: var(--nova-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--nova-mist);
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nova-tarifs-wine-source {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+/*
+ * LE BOUTON DE CORRECTION. Il reste discret tant qu'on ne le
+ * cherche pas, et ne prend jamais toute la hauteur de la ligne.
+ */
+.nova-tarifs-edit {
+  flex-shrink: 0;
+  align-self: center;
+  border: 1px solid var(--nova-line);
+  background: transparent;
+  color: var(--nova-mist);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 8px 12px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 200ms ease,
+    color 200ms ease;
+}
+
+.nova-tarifs-edit:hover {
+  border-color: var(--nova-cyan);
+  color: var(--nova-cyan);
+}
+
+/*
+ * LE MENU DE CORRECTION : deux listes deroulantes, deux
+ * boutons, une phrase qui rappelle que rien de chiffre ne
+ * bouge.
+ */
+.nova-tarifs-editor {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 6px 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--nova-line);
+  border-left: 2px solid var(--nova-cyan);
+  border-radius: 2px;
+  background: rgba(56, 224, 255, 0.04);
+}
+
+.nova-tarifs-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+}
+
+.nova-tarifs-editor select {
+  min-width: 200px;
+  padding: 9px 12px;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(4, 7, 13, 0.85);
+  color: var(--nova-ice);
+  font-family: var(--nova-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.nova-tarifs-editor select:focus {
+  outline: none;
+  border-color: var(--nova-cyan);
+}
+
+.nova-tarifs-editor-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--nova-mist);
+  opacity: 0.85;
+}
+
+/*
+ * LES DOCUMENTS NON LUS : encadres a part, sous la liste, pour
+ * qu'on ne les confonde pas avec des produits.
+ */
+.nova-tarifs-unread {
+  margin-top: 34px;
+  padding: 18px 20px;
+  border: 1px solid var(--nova-line);
+  border-radius: 3px;
+  background: rgba(11, 20, 36, 0.4);
+}
+
+.nova-tarifs-unread h3 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nova-mist);
+}
+
+.nova-tarifs-unread-note {
+  margin: 0 0 14px;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--nova-mist);
+  max-width: 76ch;
+}
+
+.nova-tarifs-link {
+  display: block;
+  width: 100%;
+  margin-bottom: 5px;
+  padding: 10px 14px;
+  text-align: left;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  background: rgba(4, 7, 13, 0.5);
+  color: var(--nova-ice);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease;
+}
+
+.nova-tarifs-link:hover {
+  border-color: var(--nova-cyan);
+  background: rgba(56, 224, 255, 0.06);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
