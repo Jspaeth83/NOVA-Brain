@@ -15,12 +15,13 @@ def _blank_pdf(path: Path) -> None:
         writer.write(stream)
 
 
-def test_blank_pdf_does_not_invent_business_facts(tmp_path):
+def test_blank_pdf_is_reported_unreadable_not_invented(tmp_path):
     path = tmp_path / "empty.pdf"
     _blank_pdf(path)
     record = SimpleNamespace(path=str(path), extension=".pdf")
     with patch("backend.storage.extractors.pdf_extractor.extract_page", return_value={"text": "", "method": "none"}):
-        assert PdfExtractor().extract(record) == ""
+        with pytest.raises(ValueError, match="sans texte lisible"):
+            PdfExtractor().extract(record)
 
 
 def test_missing_pdf_is_error(tmp_path):
