@@ -13,29 +13,43 @@ const ITEMS = [
   { key: "accounts", label: "Comptes", icon: Users },
 ] as const;
 
-function Rail({ view, onSelect }: { view: NavigationView; onSelect: (next: NavigationView) => void }) {
+type Props = {
+  view: NavigationView;
+  onSelect: (next: NavigationView) => void;
+  busy?: boolean;
+  connected?: boolean;
+  message?: string;
+};
+
+export default function Rail({ view, onSelect, busy = false, connected = false, message }: Props) {
   return (
     <nav className="nova-rail" aria-label="Navigation principale">
-      <div className="nova-rail-brand" aria-label="NOVA Brain">
-        <span className="nova-brand-emblem" aria-hidden="true"><span>N</span><span className="nova-brand-accent" /></span>
-        <span className="nova-wordmark">NOVA</span>
-        <span className="nova-brand-caption">BRAIN</span>
+      <div className="nova-rail-brand">
+        <button type="button" className="nova-brand-button" onClick={() => onSelect("dashboard")}
+          aria-label="Retour au centre de décision" title="Centre de décision">
+          <span className={`nova-brand-emblem${busy ? " is-busy" : ""}`} aria-hidden="true">
+            <span>N</span><span className="nova-brand-accent" />
+          </span>
+          <span className="nova-wordmark">NOVA</span>
+          <span className="nova-brand-caption">BRAIN</span>
+        </button>
+        <span className={`nova-brand-state${busy ? " is-busy" : connected ? " is-connected" : ""}`}
+          role="status" aria-live="polite" title={message || (busy ? "Traitement en cours" : connected ? "Connecté" : "Connexion indisponible")}>
+          <span className="nova-brand-state-dot" />
+          <span>{busy ? "Chargement" : connected ? "Connecté" : "Hors ligne"}</span>
+        </span>
       </div>
       <div className="nova-rail-items">
         {ITEMS.map(({ key, label, icon: Icon }) => {
           const active = view === key || (key === "dashboard" && (view === "actions" || view === "analysis"));
-          return (
-            <button type="button" key={key} onClick={() => onSelect(key)}
-              className={`nova-rail-item${active ? " is-active" : ""}`}
-              title={label} aria-label={label} aria-current={active ? "page" : undefined}>
-              <span className="nova-sigil" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
-              <span className="nova-rail-label">{label}</span>
-            </button>
-          );
+          return <button type="button" key={key} onClick={() => onSelect(key)}
+            className={`nova-rail-item${active ? " is-active" : ""}`}
+            title={label} aria-label={label} aria-current={active ? "page" : undefined}>
+            <span className="nova-sigil" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
+            <span className="nova-rail-label">{label}</span>
+          </button>;
         })}
       </div>
     </nav>
   );
 }
-
-export default Rail;

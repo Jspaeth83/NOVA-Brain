@@ -1,53 +1,17 @@
-.nova-rail-brand {
-  gap: 5px;
-  margin-bottom: 28px;
-  user-select: none;
-}
-.nova-brand-emblem {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  margin-bottom: 5px;
-  border: 1px solid rgba(164, 190, 216, .42);
-  border-radius: 13px;
-  background: linear-gradient(145deg, #263e57 0%, #101d31 55%, #091322 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 9px 25px rgba(0,0,0,.32);
-  transform: rotate(-4deg);
-}
-.nova-brand-emblem > span:first-child {
-  font-family: var(--nova-sans);
-  font-size: 27px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: -.09em;
-  color: #e9f5ff;
-  transform: rotate(4deg);
-}
-.nova-brand-accent {
-  position: absolute;
-  right: 5px;
-  bottom: 6px;
-  width: 11px;
-  height: 3px;
-  border-radius: 4px;
-  background: #49c4ed;
-  box-shadow: 0 0 8px rgba(73,196,237,.65);
-}
-.nova-rail-brand .nova-wordmark {
-  font-size: 12px;
-  letter-spacing: .24em;
-  font-weight: 750;
-  padding-left: .24em;
-}
-.nova-brand-caption {
-  color: #88a4be;
-  font-size: 8px;
-  letter-spacing: .27em;
-  padding-left: .27em;
-}
-.nova-rail-item:focus-visible {
-  outline: 2px solid var(--nova-cyan);
-  outline-offset: -3px;
-}
+.nova-rail-brand{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:20px;user-select:none}
+.nova-brand-button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;background:transparent;border:0;color:inherit;cursor:pointer}
+.nova-brand-button:focus-visible{outline:2px solid var(--nova-cyan);outline-offset:5px;border-radius:8px}
+.nova-brand-emblem{position:relative;display:grid;place-items:center;width:46px;height:46px;margin-bottom:4px;border:1px solid rgba(164,190,216,.42);border-radius:13px;background:linear-gradient(145deg,#263e57,#101d31 55%,#091322);box-shadow:inset 0 1px rgba(255,255,255,.18),0 9px 25px rgba(0,0,0,.32)}
+.nova-brand-emblem>span:first-child{font-family:var(--nova-sans);font-size:27px;line-height:1;font-weight:800;letter-spacing:-.09em;color:#e9f5ff;transform:translateX(-1px)}
+.nova-brand-accent{position:absolute;right:5px;bottom:6px;width:11px;height:3px;border-radius:4px;background:#49c4ed;box-shadow:0 0 8px rgba(73,196,237,.65)}
+.nova-brand-emblem.is-busy:after{content:"";position:absolute;inset:-6px;border:2px solid transparent;border-top-color:#38e0ff;border-right-color:#38e0ff66;border-radius:17px;animation:nova-rail-spin 1s linear infinite}
+@keyframes nova-rail-spin{to{transform:rotate(360deg)}}
+.nova-rail-brand .nova-wordmark{font-size:12px;letter-spacing:.24em;font-weight:750;padding-left:.24em;color:#f4f9ff}
+.nova-brand-caption{color:#88a4be;font-size:8px;letter-spacing:.27em;padding-left:.27em}
+.nova-brand-state{display:flex;align-items:center;justify-content:center;gap:5px;font-size:8px;letter-spacing:.03em;color:#9bb1c9;max-width:80px}
+.nova-brand-state-dot{width:5px;height:5px;flex-shrink:0;border-radius:50%;background:#8c9cb2}
+.nova-brand-state.is-connected .nova-brand-state-dot{background:#46e0a0;box-shadow:0 0 7px #46e0a077}
+.nova-brand-state.is-busy .nova-brand-state-dot{background:#38e0ff;animation:nova-rail-blink .9s ease-in-out infinite}
+@keyframes nova-rail-blink{50%{opacity:.25}}
+.nova-rail-item:focus-visible{outline:2px solid var(--nova-cyan);outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.nova-brand-emblem.is-busy:after,.nova-brand-state.is-busy .nova-brand-state-dot{animation:none}}

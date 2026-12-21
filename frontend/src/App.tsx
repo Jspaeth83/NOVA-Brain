@@ -3,7 +3,6 @@ import type { WorkspaceStatus } from "./types/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getWorkspace } from "./services/workspaceService";
 import { getLoadingSnapshot, subscribeLoading } from "./services/loadingTracker";
-import Core from "./shell/Core";
 import Rail from "./shell/Rail";
 import CommandBar from "./shell/CommandBar";
 import DocumentBrowser from "./shell/DocumentBrowser";
@@ -30,7 +29,6 @@ function App() {
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
   const [workspacePending, setWorkspacePending] = useState(true);
   const loading = useSyncExternalStore(subscribeLoading, getLoadingSnapshot);
-
   useEffect(() => {
     let active = true;
     getWorkspace().then((value) => { if (active) setStorage(value); })
@@ -38,26 +36,16 @@ function App() {
       .finally(() => { if (active) setWorkspacePending(false); });
     return () => { active = false; };
   }, [reloadKey]);
-
   function reloadViews() { setWorkspacePending(true); setReloadKey((value) => value + 1); }
   const isCenter = CENTER_VIEWS.some((item) => item.key === view);
-  const documentCount = storage?.storage?.documents_count ?? 0;
-
   return (
     <div className="nova-root">
-      <Core view={view} documents={documentCount} ready={!workspacePending}
-        busy={loading.count > 0} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
       <main className="nova-stage">
         <CommandBar view={view} storage={storage} onRefresh={reloadViews} />
-        {isCenter && (
-          <nav aria-label="Sections du centre de décision" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 20px" }}>
-            {CENTER_VIEWS.map(({ key, label }) => (
-              <button key={key} type="button" onClick={() => setView(key)}
-                aria-current={view === key ? "page" : undefined}
-                className={view === key ? "nova-primary" : "nova-ghost"}>{label}</button>
-            ))}
-          </nav>
-        )}
+        {isCenter && <nav aria-label="Sections du centre de décision" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 20px" }}>
+          {CENTER_VIEWS.map(({ key, label }) => <button key={key} type="button" onClick={() => setView(key)}
+            aria-current={view === key ? "page" : undefined} className={view === key ? "nova-primary" : "nova-ghost"}>{label}</button>)}
+        </nav>}
         <div className="nova-panel" key={`${view}-${reloadKey}`}>
           {view === "dashboard" && <DashboardView onRefresh={reloadViews} />}
           {view === "orders" && <OrdersView />}
@@ -75,7 +63,8 @@ function App() {
           </details>
         </div>
       </main>
-      <Rail view={view} onSelect={setView} />
+      <Rail view={view} onSelect={setView} busy={workspacePending || loading.count > 0}
+        connected={storage !== null} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
     </div>
   );
 }
