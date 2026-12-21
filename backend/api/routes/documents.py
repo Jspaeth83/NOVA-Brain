@@ -1,8 +1,9 @@
-"""Shared read-only PDF API for NOVA modules, restricted to the workspace."""
+"""Read-only PDF API for NOVA modules, restricted to the active workspace."""
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from backend.core.storage.workspace import Workspace
+from backend.core.memory.pdf_page_engine import extract_page
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 MAX_PDF_BYTES = 80 * 1024 * 1024
@@ -57,23 +58,18 @@ def view_pdf(path: str = Query(...)):
 
 
 @router.get("/pdf/text")
-def read_pdf_text(path: str = Query(...), page: int = Query(1, ge=1)):
+def read_pdf_text(path: str = Query(...), page: int = Query(1, ge=1), ocr: bool = True):
     target = _resolve_pdf(path)
     try:
-        from pypdf import PdfReader
-        reader = PdfReader(str(target), strict=False)
-        if reader.is_encrypted:
-            raise HTTPException(422, "PDF protégé par mot de passe")
-        count = len(reader.pages)
-        if count > MAX_PAGES:
+        result = extract_page(target, page, ocr=ocr)
+        if result["pages"] > MAX_PAGES:
             raise HTTPException(413, "PDF dépassant la limite de pages")
-        if page > count:
-            raise HTTPException(404, "Page inexistante")
-        text = reader.pages[page - 1].extract_text() or ""
+        return result
     except HTTPException:
         raise
+    except IndexError:
+        raise HTTPException(404, "Page inexistante") from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     except Exception:
         raise HTTPException(422, "Lecture PDF impossible") from None
-    return {"document": target.name, "page": page, "pages": count,
-            "text": text[:100000], "has_text": bool(text.strip()),
-            "needs_ocr": not bool(text.strip()), "source_path": str(target)}
