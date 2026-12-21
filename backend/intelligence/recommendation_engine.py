@@ -1,5 +1,9 @@
-class RecommendationEngine:
+"""Recommendations must be supported by observed commercial evidence."""
 
+import math
+
+
+class RecommendationEngine:
     def generate(
         self,
         clients_risque,
@@ -9,80 +13,28 @@ class RecommendationEngine:
         weather_signals,
         competitive_signals,
     ):
-
         recommendations = []
 
-        for client in clients_risque:
-
-            client_name = client.get(
-                "client"
-            )
-
-            if not client_name:
+        for client in clients_risque or []:
+            if not isinstance(client, dict):
                 continue
-
-            days_since = client.get(
-                "days_since",
-                0,
-            )
-
-            recommendations.append(
-                {
-                    "priority": 1,
-                    "title": (
-                        f"Relancer {client_name}"
-                    ),
-                    "reason": (
-                        f"{days_since} jours sans commande"
-                    ),
-                    "confidence": client.get(
-                        "score",
-                        0,
-                    ),
-                    "impact": client.get(
-                        "revenue",
-                        0,
-                    ),
-                }
-            )
-
-        for client in clients_potentiel:
-
-            client_name = client.get(
-                "client"
-            )
-
-            if not client_name:
+            name = client.get("client")
+            days = client.get("days_since")
+            if not name or isinstance(days, bool) or not isinstance(days, (int, float)) or not math.isfinite(days) or days < 0:
                 continue
+            evidence = client.get("source") or client.get("document_id") or client.get("evidence")
+            if not evidence:
+                continue
+            recommendations.append({
+                "priority": 1,
+                "title": f"Relancer {name}",
+                "reason": f"{int(days)} jours sans commande selon les données disponibles",
+                "confidence": None,
+                "impact": None,
+                "source": evidence,
+            })
 
-            recommendations.append(
-                {
-                    "priority": 2,
-                    "title": (
-                        f"Développer {client_name}"
-                    ),
-                    "reason": (
-                        "Potentiel commercial identifié"
-                    ),
-                    "confidence": client.get(
-                        "score",
-                        0,
-                    ),
-                    "impact": client.get(
-                        "revenue",
-                        0,
-                    ),
-                }
-            )
-
-        recommendations.sort(
-            key=lambda x: (
-                x.get(
-                    "impact",
-                    0,
-                )
-            ),
-            reverse=True,
-        )
-
+        # A potential score alone does not prove an actionable opportunity.
+        # External signals are not used until they are explicitly linked to
+        # a client and to a verifiable source by the intelligence pipeline.
         return recommendations[:15]
