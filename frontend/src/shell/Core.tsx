@@ -1,102 +1,30 @@
-import { useEffect, useState } from "react";
-
 import type { NavigationView } from "../types/navigation";
 
-const RING_COUNT = 3;
-
-/*
- * Le noyau.
- *
- * Il ne porte plus de compteur : le nombre de documents est deja
- * affiche en haut, le repeter ici n'apprenait rien et occupait
- * l'endroit le plus regarde de l'ecran.
- *
- * A la place, le mot-marque NOVA. C'est l'identite du logiciel au
- * centre de son propre instrument — et l'emplacement reste libre
- * pour ce qui viendra : indice de concentration, etat de la
- * veille, ou tout autre signal choisi plus tard.
- *
- * Les anneaux tournent lentement et sans a-coup. Une animation ne
- * doit jamais attirer l'oeil sur autre chose que l'information.
- */
-
-function Core({
-  view,
-  documents,
-  ready,
-}: {
+type Props = {
   view: NavigationView;
   documents: number;
   ready: boolean;
-}) {
-  const [pulse, setPulse] = useState(0);
+  busy?: boolean;
+  message?: string;
+};
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setPulse((value) => (value + 1) % 360);
-    }, 4000);
-
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  const activity =
-    documents > 0 ? Math.min(documents, 60) : 6;
+/** Compact status instrument: motion only when an operation is pending. */
+export default function Core({ documents, ready, busy = false, message }: Props) {
+  const loading = busy || !ready;
+  const label = message || (loading ? "Chargement des données" : "NOVA prêt");
 
   return (
-    <div
-      className={
-        ready ? "nova-core is-ready" : "nova-core"
-      }
-      data-view={view}
-    >
-      <div className="nova-core-glow" />
-
-      {Array.from({ length: RING_COUNT }).map(
-        (_, index) => (
-          <span
-            key={index}
-            className="nova-core-ring"
-            style={{
-              transform: `rotate(${
-                pulse * (index % 2 === 0 ? 0.12 : -0.09)
-              }deg)`,
-              opacity: 0.16 + index * 0.14,
-            }}
-          />
-        ),
-      )}
-
-      <span className="nova-core-nucleus" />
-
-      <div className="nova-core-mark">
-        <span className="nova-core-mark-name">
-          NOVA
-        </span>
-
-        <span className="nova-core-mark-sub">
-          Brain
-        </span>
+    <aside className={`nova-core nova-core-v2${loading ? " is-loading" : " is-idle"}`} aria-label="État de NOVA Brain">
+      <div className="nova-core-v2-symbol" aria-hidden="true">
+        <span className="nova-core-v2-ring" />
+        <span className="nova-core-v2-letter">N</span>
       </div>
-
-      <div className="nova-core-bars">
-        {Array.from({ length: activity }).map(
-          (_, index) => (
-            <span
-              key={index}
-              className="nova-core-bar"
-              style={{
-                height: `${
-                  8 + ((index * 7) % 26)
-                }%`,
-              }}
-            />
-          ),
-        )}
+      <div className="nova-core-v2-name">NOVA <span>BRAIN</span></div>
+      <div className="nova-core-v2-status" role="status" aria-live="polite">
+        <span className="nova-core-v2-dot" />{label}
       </div>
-    </div>
+      {ready && !loading && <div className="nova-core-v2-detail">{documents.toLocaleString("fr-FR")} documents indexés</div>}
+      {loading && <div className="nova-core-v2-progress" aria-hidden="true"><span /></div>}
+    </aside>
   );
 }
-
-export default Core;
