@@ -5,6 +5,7 @@ import { getWorkspace } from "./services/workspaceService";
 import Core from "./shell/Core";
 import Rail from "./shell/Rail";
 import CommandBar from "./shell/CommandBar";
+import DocumentBrowser from "./shell/DocumentBrowser";
 import DashboardView from "./views/DashboardView";
 import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
@@ -26,18 +27,15 @@ function App() {
   const [view, setView] = useState<NavigationView>("dashboard");
   const [reloadKey, setReloadKey] = useState(0);
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
-
   useEffect(() => {
     let active = true;
     getWorkspace().then((value) => { if (active) setStorage(value); })
       .catch(() => { if (active) setStorage(null); });
     return () => { active = false; };
   }, [reloadKey]);
-
   function reloadViews() { setReloadKey((value) => value + 1); }
   const isCenter = CENTER_VIEWS.some((item) => item.key === view);
   const documentCount = storage?.storage?.documents_count ?? 0;
-
   return (
     <div className="nova-root">
       <Core view={view} documents={documentCount} ready={Boolean(storage)} />
@@ -48,9 +46,7 @@ function App() {
             {CENTER_VIEWS.map(({ key, label }) => (
               <button key={key} type="button" onClick={() => setView(key)}
                 aria-current={view === key ? "page" : undefined}
-                className={view === key ? "nova-primary" : "nova-ghost"}>
-                {label}
-              </button>
+                className={view === key ? "nova-primary" : "nova-ghost"}>{label}</button>
             ))}
           </nav>
         )}
@@ -65,11 +61,14 @@ function App() {
           {view === "imports" && <ImportView onImported={reloadViews} />}
           {view === "suppliers" && <SuppliersView />}
           {view === "accounts" && <AccountsView />}
+          <details style={{ marginTop: 24, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Consulter et analyser un PDF</summary>
+            <DocumentBrowser key={reloadKey} />
+          </details>
         </div>
       </main>
       <Rail view={view} onSelect={setView} />
     </div>
   );
 }
-
 export default App;
