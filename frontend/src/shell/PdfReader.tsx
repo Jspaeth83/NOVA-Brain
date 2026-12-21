@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../services/apiClient";
+import { beginLoading } from "../services/loadingTracker";
 
 type PageResult = { document: string; page: number; pages: number; text: string; has_text: boolean; needs_ocr: boolean; method: string; ocr_status: string; tables: string[][][] };
 
-/** Shared reader: pass a workspace-relative or workspace-absolute PDF path. */
 export default function PdfReader({ path, onClose }: { path: string; onClose?: () => void }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PageResult | null>(null);
@@ -16,13 +16,14 @@ export default function PdfReader({ path, onClose }: { path: string; onClose?: (
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
+    const finish = beginLoading("Analyse du PDF, page " + page);
     setLoading(true); setError(""); setResult(null);
     fetch(`${API_URL}/documents/pdf/text?path=${encoded}&page=${page}`, { signal: controller.signal })
       .then(async (response) => { if (!response.ok) throw new Error(`Lecture impossible (${response.status})`); return response.json() as Promise<PageResult>; })
       .then((data) => { if (!controller.signal.aborted) setResult(data); })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Lecture impossible"); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+      .finally(() => { finish(); if (!controller.signal.aborted) setLoading(false); });
+    return () => { controller.abort(); finish(); };
   }, [encoded, page, path]);
 
   if (!path) return <p className="nova-empty">Sélectionnez un document PDF.</p>;
