@@ -1,6 +1,7 @@
 export type NavigationView =
   | "dashboard"
   | "orders"
+  | "tariffs"
   | "actions"
   | "watch"
   | "sectors"
