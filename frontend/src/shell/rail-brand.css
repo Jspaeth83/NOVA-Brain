@@ -1,0 +1,53 @@
+.nova-rail-brand {
+  gap: 5px;
+  margin-bottom: 28px;
+  user-select: none;
+}
+.nova-brand-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 5px;
+  border: 1px solid rgba(164, 190, 216, .42);
+  border-radius: 13px;
+  background: linear-gradient(145deg, #263e57 0%, #101d31 55%, #091322 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 9px 25px rgba(0,0,0,.32);
+  transform: rotate(-4deg);
+}
+.nova-brand-emblem > span:first-child {
+  font-family: var(--nova-sans);
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -.09em;
+  color: #e9f5ff;
+  transform: rotate(4deg);
+}
+.nova-brand-accent {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  width: 11px;
+  height: 3px;
+  border-radius: 4px;
+  background: #49c4ed;
+  box-shadow: 0 0 8px rgba(73,196,237,.65);
+}
+.nova-rail-brand .nova-wordmark {
+  font-size: 12px;
+  letter-spacing: .24em;
+  font-weight: 750;
+  padding-left: .24em;
+}
+.nova-brand-caption {
+  color: #88a4be;
+  font-size: 8px;
+  letter-spacing: .27em;
+  padding-left: .27em;
+}
+.nova-rail-item:focus-visible {
+  outline: 2px solid var(--nova-cyan);
+  outline-offset: -3px;
+}
