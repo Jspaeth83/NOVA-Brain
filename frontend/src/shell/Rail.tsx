@@ -1,67 +1,38 @@
 import type { NavigationView } from "../types/navigation";
+import { BarChart3, Building2, ClipboardList, Compass, FileUp, LayoutDashboard, Radar, Target, Users } from "lucide-react";
 
-/*
- * Rail de navigation.
- *
- * Le Briefing a ete retire : il est fondu dans le Centre de
- * decision. Les Offres ont ete retirees : elles reprenaient les
- * tarifs du catalogue, et deux endroits qui affichent un prix
- * finissent par se contredire. Le Savoir a ete retire : ses
- * compteurs sont desormais dans le Centre, ou ils eclairent
- * l'action au lieu de vivre a part.
- *
- * Le rail ne garde que ce qui ouvre un geste distinct.
- */
+const ITEMS = [
+  { key: "dashboard", label: "Centre", icon: LayoutDashboard },
+  { key: "orders", label: "Commandes", icon: ClipboardList },
+  { key: "actions", label: "Actions", icon: Target },
+  { key: "watch", label: "Veille", icon: Radar },
+  { key: "sectors", label: "Marchés", icon: Compass },
+  { key: "analysis", label: "Analyse", icon: BarChart3 },
+  { key: "suppliers", label: "Fournisseurs", icon: Building2 },
+  { key: "imports", label: "Import", icon: FileUp },
+  { key: "accounts", label: "Comptes", icon: Users },
+] as const;
 
-const ITEMS: Array<{
-  key: NavigationView;
-  label: string;
-  sigil: string;
-}> = [
-  { key: "dashboard", label: "Centre", sigil: "◉" },
-  { key: "orders", label: "Commandes", sigil: "▤" },
-  { key: "actions", label: "Actions", sigil: "▶" },
-  { key: "watch", label: "Veille", sigil: "◍" },
-  { key: "sectors", label: "Marches", sigil: "⬡" },
-  { key: "analysis", label: "Analyse", sigil: "◫" },
-  { key: "suppliers", label: "Fournisseurs", sigil: "⬢" },
-  { key: "imports", label: "Import", sigil: "⊕" },
-  { key: "accounts", label: "Comptes", sigil: "⊞" },
-];
-
-function Rail({
-  view,
-  onSelect,
-}: {
-  view: NavigationView;
-  onSelect: (next: NavigationView) => void;
-}) {
+function Rail({ view, onSelect }: { view: NavigationView; onSelect: (next: NavigationView) => void }) {
   return (
-    <nav className="nova-rail">
-      <div className="nova-rail-brand">
-        <span className="nova-mark" />
+    <nav className="nova-rail" aria-label="Navigation principale">
+      <div className="nova-rail-brand" aria-label="NOVA Brain">
+        <span className="nova-mark" aria-hidden="true" />
         <span className="nova-wordmark">NOVA</span>
       </div>
-
       <div className="nova-rail-items">
-        {ITEMS.map((item) => (
+        {ITEMS.map(({ key, label, icon: Icon }) => (
           <button
-            key={item.key}
-            onClick={() => onSelect(item.key)}
-            className={
-              view === item.key
-                ? "nova-rail-item is-active"
-                : "nova-rail-item"
-            }
-            title={item.label}
+            type="button"
+            key={key}
+            onClick={() => onSelect(key)}
+            className={`nova-rail-item${view === key ? " is-active" : ""}`}
+            title={label}
+            aria-label={label}
+            aria-current={view === key ? "page" : undefined}
           >
-            <span className="nova-sigil">
-              {item.sigil}
-            </span>
-
-            <span className="nova-rail-label">
-              {item.label}
-            </span>
+            <span className="nova-sigil" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
+            <span className="nova-rail-label">{label}</span>
           </button>
         ))}
       </div>
