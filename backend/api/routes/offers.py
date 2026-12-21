@@ -1,64 +1,32 @@
+"""Tariff catalog based on the same workspace memory as the rest of NOVA."""
+import math
 from fastapi import APIRouter
-
-from backend.core.memory.universal_memory_builder_v3 import (
-    UniversalMemoryBuilderV3,
-)
+from backend.core.memory.memory_cache import MemoryCache
 
 router = APIRouter()
-
-VAULT_PATH = "vault"
 
 
 @router.get("/offers")
 def get_offers():
-
-    memory = (
-        UniversalMemoryBuilderV3(
-            VAULT_PATH
-        ).build()
-    )
-
+    memory = MemoryCache.memory()
     offers = []
-
     for product in memory.products:
-
         name = product.get("name")
-
         if not name:
             continue
-
         try:
-
-            price = float(
-                product.get("price")
-            )
-
+            price = float(product.get("price"))
         except (TypeError, ValueError):
-
             continue
-
-        if price <= 0:
+        if not math.isfinite(price) or price <= 0:
             continue
-
-        offers.append(
-            {
-                "supplier": product.get(
-                    "supplier",
-                    "",
-                ),
-                "product": name,
-                "ean13": product.get(
-                    "ean",
-                    "",
-                ),
-                "price": round(price, 2),
-                "currency": "EUR",
-                "status": "detectee",
-            }
-        )
-
-    offers.sort(
-        key=lambda item: item["price"]
-    )
-
+        offers.append({
+            "supplier": product.get("supplier") or "",
+            "product": name,
+            "ean13": product.get("ean") or "",
+            "price": round(price, 2),
+            "currency": "EUR",
+            "status": "detectee",
+        })
+    offers.sort(key=lambda item: (str(item["supplier"]).casefold(), str(item["product"]).casefold()))
     return offers
