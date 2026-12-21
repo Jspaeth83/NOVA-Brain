@@ -1,7 +1,8 @@
 import type { NavigationView } from "./types/navigation";
 import type { WorkspaceStatus } from "./types/workspace";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getWorkspace } from "./services/workspaceService";
+import { getLoadingSnapshot, subscribeLoading } from "./services/loadingTracker";
 import Core from "./shell/Core";
 import Rail from "./shell/Rail";
 import CommandBar from "./shell/CommandBar";
@@ -27,18 +28,25 @@ function App() {
   const [view, setView] = useState<NavigationView>("dashboard");
   const [reloadKey, setReloadKey] = useState(0);
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
+  const [workspacePending, setWorkspacePending] = useState(true);
+  const loading = useSyncExternalStore(subscribeLoading, getLoadingSnapshot);
+
   useEffect(() => {
     let active = true;
     getWorkspace().then((value) => { if (active) setStorage(value); })
-      .catch(() => { if (active) setStorage(null); });
+      .catch(() => { if (active) setStorage(null); })
+      .finally(() => { if (active) setWorkspacePending(false); });
     return () => { active = false; };
   }, [reloadKey]);
-  function reloadViews() { setReloadKey((value) => value + 1); }
+
+  function reloadViews() { setWorkspacePending(true); setReloadKey((value) => value + 1); }
   const isCenter = CENTER_VIEWS.some((item) => item.key === view);
   const documentCount = storage?.storage?.documents_count ?? 0;
+
   return (
     <div className="nova-root">
-      <Core view={view} documents={documentCount} ready={Boolean(storage)} />
+      <Core view={view} documents={documentCount} ready={!workspacePending}
+        busy={loading.count > 0} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
       <main className="nova-stage">
         <CommandBar view={view} storage={storage} onRefresh={reloadViews} />
         {isCenter && (
