@@ -3,17 +3,10 @@ import type { WorkspaceStatus } from "../types/workspace";
 import TranslateBadge from "./TranslateBadge";
 
 const TITLES: Record<NavigationView, string> = {
-  dashboard: "Centre de décision",
-  orders: "Commandes",
-  tariffs: "Tarifs",
-  actions: "Plan d'action",
-  watch: "Veille",
-  sectors: "Marchés",
-  analysis: "Analyse",
-  suppliers: "Fournisseurs",
-  knowledge: "Connaissances",
-  imports: "Import",
-  accounts: "Comptes",
+  dashboard: "Centre de décision", orders: "Commandes", tariffs: "Tarifs",
+  actions: "Plan d'action", watch: "Veille", sectors: "Marchés",
+  analysis: "Analyse", suppliers: "Fournisseurs", knowledge: "Connaissances",
+  imports: "Import", accounts: "Comptes",
 };
 
 const SUBTITLES: Record<NavigationView, string> = {
@@ -31,7 +24,6 @@ const SUBTITLES: Record<NavigationView, string> = {
 };
 
 function CommandBar({ view, storage, onRefresh }: { view: NavigationView; storage: WorkspaceStatus | null; onRefresh: () => void }) {
-  const migration = storage?.storage?.migration ?? "";
   const count = storage?.storage?.documents_count ?? 0;
   return (
     <header className="nova-command">
@@ -41,15 +33,13 @@ function CommandBar({ view, storage, onRefresh }: { view: NavigationView; storag
       </div>
       <div className="nova-command-meta">
         <span className={count > 0 ? "nova-state is-live" : "nova-state"}>
-          <span className="nova-state-dot" />
+          <span className="nova-state-dot" aria-hidden="true" />
           {count > 0 ? `${count} document${count > 1 ? "s" : ""} lu${count > 1 ? "s" : ""}` : "aucun document"}
         </span>
         <TranslateBadge />
-        {migration && <span className="nova-command-note">{migration}</span>}
         <button type="button" className="nova-ghost" onClick={onRefresh}>Rafraîchir</button>
       </div>
     </header>
   );
 }
-
 export default CommandBar;
