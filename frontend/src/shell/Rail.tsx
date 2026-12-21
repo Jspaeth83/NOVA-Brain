@@ -1,5 +1,6 @@
 import type { NavigationView } from "../types/navigation";
 import { Building2, ClipboardList, Compass, FileUp, LayoutDashboard, Radar, Tags, Users } from "lucide-react";
+import "./rail-brand.css";
 
 const ITEMS = [
   { key: "dashboard", label: "Centre de décision", icon: LayoutDashboard },
@@ -16,8 +17,9 @@ function Rail({ view, onSelect }: { view: NavigationView; onSelect: (next: Navig
   return (
     <nav className="nova-rail" aria-label="Navigation principale">
       <div className="nova-rail-brand" aria-label="NOVA Brain">
-        <span className="nova-mark" aria-hidden="true" />
+        <span className="nova-brand-emblem" aria-hidden="true"><span>N</span><span className="nova-brand-accent" /></span>
         <span className="nova-wordmark">NOVA</span>
+        <span className="nova-brand-caption">BRAIN</span>
       </div>
       <div className="nova-rail-items">
         {ITEMS.map(({ key, label, icon: Icon }) => {
