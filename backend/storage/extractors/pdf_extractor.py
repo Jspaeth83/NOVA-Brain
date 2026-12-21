@@ -1,8 +1,7 @@
-"""PDF extractor used by the document ingestion pipeline.
+"""PDF extraction for the ingestion pipeline with page provenance.
 
-Text is extracted page by page with source markers. Scanned pages
-use OCR when Tesseract is available. Extraction failures are raised
-rather than stored as fictitious document content.
+Native text is read in one pass. OCR is attempted only on empty pages.
+Errors are propagated instead of becoming fictitious document content.
 """
 from pathlib import Path
 from pypdf import PdfReader
@@ -28,8 +27,13 @@ class PdfExtractor(BaseExtractor):
         if count > MAX_PAGES:
             raise ValueError("PDF dépassant la limite de pages")
         parts: list[str] = []
-        for number in range(1, count + 1):
-            result = extract_page(file_path, number)
-            if result["has_text"]:
-                parts.append(f"[Document: {file_path.name} | page: {number} | méthode: {result['method']}]\n{result['text']}")
+        for number, page in enumerate(reader.pages, 1):
+            text = (page.extract_text() or "").strip()
+            method = "text"
+            if not text:
+                result = extract_page(file_path, number)
+                text = result["text"]
+                method = result["method"]
+            if text:
+                parts.append(f"[Document: {file_path.name} | page: {number} | méthode: {method}]\n{text}")
         return "\n\n".join(parts)
