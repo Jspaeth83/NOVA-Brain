@@ -14,6 +14,7 @@ import SectorsView from "./views/SectorsView";
 import OrdersView from "./views/OrdersView";
 import ImportView from "./views/ImportView";
 import SuppliersView from "./views/SuppliersView";
+import TariffsView from "./views/TariffsView";
 
 const CENTER_VIEWS: Array<{ key: NavigationView; label: string }> = [
   { key: "dashboard", label: "Synthèse" },
@@ -56,6 +57,7 @@ function App() {
         <div className="nova-panel" key={`${view}-${reloadKey}`}>
           {view === "dashboard" && <DashboardView onRefresh={reloadViews} />}
           {view === "orders" && <OrdersView />}
+          {view === "tariffs" && <TariffsView />}
           {view === "actions" && <ActionsView />}
           {view === "watch" && <WatchView />}
           {view === "sectors" && <SectorsView />}
