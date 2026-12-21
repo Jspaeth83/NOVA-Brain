@@ -1,85 +1,22 @@
+"""Market intelligence facade.
+
+A count of products or suppliers is not market evidence. Until a
+source-backed market analysis is available, return no signals or
+risk score rather than manufacturing a conclusion.
+"""
+
+
 class MarketIntelligence:
-
-    def get_market_signals(
-        self,
-    ):
+    def get_market_signals(self):
         return []
 
-    def get_opportunities(
-        self,
-    ):
+    def get_opportunities(self):
         return []
 
-    def analyze(
-        self,
-        memory,
-    ) -> dict:
-
-        opportunities = (
-            memory.opportunities
-        )
-
-        suppliers = (
-            memory.suppliers
-        )
-
-        products = (
-            memory.products
-        )
-
-        risks = []
-
-        signals = []
-
-        if len(products) < 10:
-
-            risks.append(
-                {
-                    "type": (
-                        "portfolio_depth"
-                    ),
-                    "severity": "medium",
-                    "message": (
-                        "Catalogue produit limité"
-                    ),
-                }
-            )
-
-        if len(suppliers) < 3:
-
-            risks.append(
-                {
-                    "type": (
-                        "supplier_dependency"
-                    ),
-                    "severity": "high",
-                    "message": (
-                        "Forte dépendance fournisseurs"
-                    ),
-                }
-            )
-
-        if len(opportunities) > 0:
-
-            signals.append(
-                {
-                    "type": (
-                        "commercial_activity"
-                    ),
-                    "strength": "high",
-                    "message": (
-                        "Opportunités commerciales détectées"
-                    ),
-                }
-            )
-
+    def analyze(self, memory) -> dict:
         return {
-            "signals": signals,
-            "risks": risks,
-            "market_score": (
-                len(signals) * 10
-            )
-            - (
-                len(risks) * 5
-            ),
+            "signals": [],
+            "risks": [],
+            "market_score": None,
+            "status": "insufficient_evidence",
         }
