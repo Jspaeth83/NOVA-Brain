@@ -1,13 +1,16 @@
-"""Page-level PDF extraction with explicit provenance and OCR status.
+"""Extract PDF pages with provenance, tables and optional Tesseract OCR.
 
-No commercial totals are inferred from extracted text. OCR requires
-Tesseract installed on the host and pypdfium2 (already a backend dependency).
+This module never creates or modifies commercial figures.
 """
 from __future__ import annotations
 
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
+
+MAX_PAGES = 300
 
 
 def extract_page(path: Path, page: int, *, ocr: bool = True) -> dict[str, Any]:
@@ -16,6 +19,8 @@ def extract_page(path: Path, page: int, *, ocr: bool = True) -> dict[str, Any]:
     if reader.is_encrypted:
         raise ValueError("PDF protégé par mot de passe")
     count = len(reader.pages)
+    if count > MAX_PAGES:
+        raise ValueError("PDF dépassant la limite de 300 pages")
     if not 1 <= page <= count:
         raise IndexError("Page inexistante")
     text = (reader.pages[page - 1].extract_text() or "").strip()
@@ -25,8 +30,6 @@ def extract_page(path: Path, page: int, *, ocr: bool = True) -> dict[str, Any]:
         executable = shutil.which("tesseract")
         if executable:
             try:
-                import subprocess
-                import tempfile
                 import pypdfium2 as pdfium
                 document = pdfium.PdfDocument(str(path))
                 image = document[page - 1].render(scale=2).to_pil()
