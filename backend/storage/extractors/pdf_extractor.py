@@ -1,8 +1,4 @@
-"""PDF extraction for the ingestion pipeline with page provenance.
-
-Native text is read in one pass. OCR is attempted only on empty pages.
-Errors are propagated instead of becoming fictitious document content.
-"""
+"""PDF extraction for ingestion with page provenance and explicit failures."""
 from pathlib import Path
 from pypdf import PdfReader
 from backend.core.memory.pdf_page_engine import extract_page, MAX_PAGES
@@ -36,4 +32,6 @@ class PdfExtractor(BaseExtractor):
                 method = result["method"]
             if text:
                 parts.append(f"[Document: {file_path.name} | page: {number} | méthode: {method}]\n{text}")
+        if not parts:
+            raise ValueError("PDF sans texte lisible : OCR indisponible ou extraction échouée")
         return "\n\n".join(parts)
