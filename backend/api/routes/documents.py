@@ -1,9 +1,4 @@
-"""Shared read-only PDF API for all NOVA modules.
-
-Only files stored inside the active NOVA workspace are accessible.
-This API does not infer commercial facts or silently apply OCR.
-"""
-
+"""Shared read-only PDF API for NOVA modules, restricted to the workspace."""
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -14,10 +9,14 @@ MAX_PDF_BYTES = 80 * 1024 * 1024
 MAX_PAGES = 300
 
 
+def _root() -> Path:
+    return Path(Workspace.current().documents()).resolve()
+
+
 def _resolve_pdf(path: str) -> Path:
     if not path or "\x00" in path:
         raise HTTPException(400, "Chemin de document invalide")
-    root = Path(Workspace.current().documents()).resolve()
+    root = _root()
     candidate = Path(path).expanduser()
     if not candidate.is_absolute():
         candidate = root / candidate
@@ -29,6 +28,25 @@ def _resolve_pdf(path: str) -> Path:
     if candidate.stat().st_size > MAX_PDF_BYTES:
         raise HTTPException(413, "PDF trop volumineux")
     return candidate
+
+
+@router.get("/pdf/list")
+def list_pdfs():
+    root = _root()
+    if not root.is_dir():
+        return {"documents": []}
+    documents = []
+    for path in root.rglob("*"):
+        if len(documents) >= 500:
+            break
+        if not path.is_file() or path.suffix.lower() != ".pdf":
+            continue
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            continue
+        documents.append({"name": path.name, "path": str(resolved.relative_to(root)), "bytes": path.stat().st_size})
+    documents.sort(key=lambda item: item["name"].casefold())
+    return {"documents": documents}
 
 
 @router.get("/pdf/view")
