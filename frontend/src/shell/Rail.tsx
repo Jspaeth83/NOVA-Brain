@@ -1,9 +1,10 @@
 import type { NavigationView } from "../types/navigation";
-import { Building2, ClipboardList, Compass, FileUp, LayoutDashboard, Radar, Users } from "lucide-react";
+import { Building2, ClipboardList, Compass, FileUp, LayoutDashboard, Radar, Tags, Users } from "lucide-react";
 
 const ITEMS = [
   { key: "dashboard", label: "Centre de décision", icon: LayoutDashboard },
   { key: "orders", label: "Commandes", icon: ClipboardList },
+  { key: "tariffs", label: "Tarifs", icon: Tags },
   { key: "watch", label: "Veille", icon: Radar },
   { key: "sectors", label: "Marchés", icon: Compass },
   { key: "suppliers", label: "Fournisseurs", icon: Building2 },
