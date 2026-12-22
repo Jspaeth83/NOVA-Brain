@@ -1,5 +1,0 @@
-/* The former floating core is removed. The status animation lives inside the navigation logo. */
-.nova-stage{padding-left:0;min-width:0}
-.nova-core,.nova-core.nova-core-v2{display:none}
-.nova-panel{min-width:0}
-@media(max-width:1050px){.nova-stage{padding-left:0}}

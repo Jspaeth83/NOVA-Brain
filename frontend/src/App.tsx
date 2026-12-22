@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { getWorkspace } from "./services/workspaceService";
 import { getLoadingSnapshot, subscribeLoading } from "./services/loadingTracker";
 import Rail from "./shell/Rail";
+import LoadingIndicator from "./shell/LoadingIndicator";
 import CommandBar from "./shell/CommandBar";
 import DocumentBrowser from "./shell/DocumentBrowser";
 import DashboardView from "./views/DashboardView";
@@ -63,6 +64,7 @@ function App() {
           </details>
         </div>
       </main>
+      <LoadingIndicator />
       <Rail view={view} onSelect={setView} busy={workspacePending || loading.count > 0}
         connected={storage !== null} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
     </div>
