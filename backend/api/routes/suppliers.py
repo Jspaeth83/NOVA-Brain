@@ -1,14 +1,10 @@
-"""Supplier facts come from business memory; folders are independent documents.
-
-Only a unique exact normalized directory name is automatically linked.
-Ambiguous and nested directories remain accessible through /documents/tree.
-"""
+"""Supplier facts from memory, with explicit document associations preferred."""
 import re
 import unicodedata
-from pathlib import Path
 from fastapi import APIRouter
 from backend.core.memory.memory_cache import MemoryCache
 from backend.core.storage.workspace import Workspace
+from backend.api.routes.supplier_links import _read, _folder, _lock
 
 router = APIRouter()
 
@@ -24,18 +20,14 @@ def _folder_index():
     index = {}
     if not root.is_dir():
         return index
-    try:
-        folders = root.rglob("*")
-        for folder in folders:
-            try:
-                if folder.is_dir() and not folder.is_symlink():
-                    key = plain(folder.name)
-                    if key:
-                        index.setdefault(key, []).append(str(folder.resolve()))
-            except (OSError, PermissionError):
-                continue
-    except (OSError, PermissionError):
-        pass
+    for folder in root.rglob("*"):
+        try:
+            if folder.is_dir() and not folder.is_symlink():
+                key = plain(folder.name)
+                if key:
+                    index.setdefault(key, []).append(str(folder.resolve()))
+        except (OSError, PermissionError):
+            continue
     return index
 
 
@@ -45,6 +37,8 @@ def get_suppliers():
     sales = getattr(memory, "sales", []) or []
     names = sorted({str(item.get("name", "")).strip() for item in (memory.suppliers or []) if item.get("name")})
     index = _folder_index()
+    with _lock:
+        manual = _read()
     total = memory.total_revenue or 0.0
     result = []
     for name in names:
@@ -53,9 +47,16 @@ def get_suppliers():
         commission = sum(sale.commission for sale in supplier_sales)
         clients = {sale.client for sale in supplier_sales if sale.client}
         products = sum(1 for item in (memory.products or []) if (item.get("supplier") or "") == name)
-        matches = index.get(plain(name), [])
-        # Never guess between duplicate folder names or fuzzy matches.
-        folder = matches[0] if len(matches) == 1 else ""
+        folders = []
+        for relative in manual.get(name, []):
+            try:
+                folders.append(str(_folder(relative)))
+            except Exception:
+                continue
+        if not folders:
+            matches = index.get(plain(name), [])
+            if len(matches) == 1:
+                folders = matches
         result.append({
             "name": name,
             "revenue": round(revenue, 2),
@@ -63,8 +64,9 @@ def get_suppliers():
             "share": round(revenue / total * 100, 2) if total > 0 else 0.0,
             "clients": len(clients),
             "products": products,
-            "folder": folder,
-            "folder_confidence": 100 if folder else 0,
+            "folder": folders[0] if folders else "",
+            "folders": folders,
+            "folder_confidence": 100 if folders else 0,
             "known": True,
         })
     return sorted(result, key=lambda item: (-item["revenue"], item["name"].casefold()))
