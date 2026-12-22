@@ -8,6 +8,7 @@ from backend.api.routes.briefing import router as briefing_router
 from backend.api.routes.commissions import router as commissions_router
 from backend.api.routes.diagnostics import router as diagnostics_router
 from backend.api.routes.documents import router as documents_router
+from backend.api.routes.document_tree import router as document_tree_router
 from backend.api.routes.import_routes import router as import_router
 from backend.api.routes.knowledge import router as knowledge_router
 from backend.api.routes.offers import router as offers_router
@@ -25,8 +26,8 @@ app = FastAPI(title="NOVA Brain", version="2.28.0", description="Directeur comme
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>",
-        "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>",
+        "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>",
+        "http://<scrubbed-url-domain>", "http://<scrubbed-url-domain>",
         "tauri://localhost", "http://<scrubbed-url-domain>", "https://<scrubbed-url-domain>",
     ],
     allow_credentials=True,
@@ -36,7 +37,7 @@ app.add_middleware(
 
 for router in (
     accounts_router, actions_router, brain_router, briefing_router,
-    commissions_router, diagnostics_router, documents_router, import_router,
+    commissions_router, diagnostics_router, documents_router, document_tree_router, import_router,
     knowledge_router, offers_router, open_router, orders_router, sales_router,
     suppliers_router, translate_router, watch_router, workspace_router,
 ):
