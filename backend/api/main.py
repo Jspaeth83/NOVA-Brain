@@ -5,6 +5,7 @@ from backend.api.routes.accounts import router as accounts_router
 from backend.api.routes.connected_profiles import router as connected_profiles_router
 from backend.api.routes.account_connections import router as account_connections_router
 from backend.api.routes.communication_briefing import router as communication_briefing_router
+from backend.api.routes.mail_upload import router as mail_upload_router
 from backend.api.routes.actions import router as actions_router
 from backend.api.routes.brain import router as brain_router
 from backend.api.routes.briefing import router as briefing_router
@@ -40,7 +41,7 @@ app.add_middleware(
 )
 
 for router in (
-    accounts_router, connected_profiles_router, account_connections_router, communication_briefing_router, actions_router, brain_router, briefing_router,
+    accounts_router, connected_profiles_router, account_connections_router, communication_briefing_router, mail_upload_router, actions_router, brain_router, briefing_router,
     commissions_router, diagnostics_router, documents_router, document_tree_router, import_router,
     knowledge_router, offers_router, open_router, orders_router, sales_router,
     suppliers_router, supplier_links_router, translate_router, watch_router, workspace_router,
