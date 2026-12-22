@@ -7,6 +7,7 @@ import Rail from "./shell/Rail";
 import LoadingIndicator from "./shell/LoadingIndicator";
 import CommandBar from "./shell/CommandBar";
 import DocumentBrowser from "./shell/DocumentBrowser";
+import DocumentTree from "./shell/DocumentTree";
 import DashboardView from "./views/DashboardView";
 import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
@@ -59,6 +60,10 @@ function App() {
           {view === "suppliers" && <SuppliersView />}
           {view === "accounts" && <AccountsView />}
           <details style={{ marginTop: 24, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Explorer les dossiers et sous-dossiers</summary>
+            <DocumentTree />
+          </details>
+          <details style={{ marginTop: 16, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600 }}>Consulter et analyser un PDF</summary>
             <DocumentBrowser key={reloadKey} />
           </details>
