@@ -1,7 +1,4 @@
-"""Read-only hierarchical document browsing for all NOVA modules.
-
-Folders are never inferred to be suppliers and are never moved.
-"""
+"""Read-only hierarchical document browsing for NOVA modules."""
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from backend.core.storage.workspace import Workspace
@@ -25,7 +22,6 @@ def _safe_path(relative: str) -> Path:
 
 @router.get("/documents/tree")
 def document_tree(path: str = Query(default="", max_length=4096)):
-    """List one directory level; clients may recursively navigate subfolders."""
     root = _root()
     target = _safe_path(path)
     entries = []
@@ -40,6 +36,7 @@ def document_tree(path: str = Query(default="", max_length=4096)):
                 entries.append({
                     "name": child.name,
                     "path": resolved.relative_to(root).as_posix(),
+                    "absolute_path": str(resolved),
                     "type": "folder" if resolved.is_dir() else "file",
                 })
             except (OSError, ValueError, PermissionError):
