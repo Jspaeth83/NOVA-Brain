@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiGet } from "../services/apiClient";
 import { openPath } from "../services/filesService";
 
-type Entry = { name: string; path: string; type: "folder" | "file" };
+type Entry = { name: string; path: string; absolute_path: string; type: "folder" | "file" };
 type Listing = { path: string; entries: Entry[] };
 
 export default function DocumentTree() {
@@ -39,7 +39,7 @@ export default function DocumentTree() {
               onClick={async () => {
                 if (item.type === "folder") { setPath(item.path); return; }
                 try {
-                  const result = await openPath(item.path);
+                  const result = await openPath(item.absolute_path);
                   if (!result.success) setError(result.message || "Ouverture impossible");
                 } catch (e) { setError(e instanceof Error ? e.message : "Ouverture impossible"); }
               }}>
