@@ -9,6 +9,7 @@ import CommandBar from "./shell/CommandBar";
 import DocumentBrowser from "./shell/DocumentBrowser";
 import DocumentTree from "./shell/DocumentTree";
 import ConnectedProfiles from "./shell/ConnectedProfiles";
+import CommunicationBriefing from "./shell/CommunicationBriefing";
 import DashboardView from "./views/DashboardView";
 import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
@@ -59,7 +60,7 @@ function App() {
           {view === "analysis" && <AnalysisView />}
           {view === "imports" && <ImportView onImported={reloadViews} />}
           {view === "suppliers" && <SuppliersView />}
-          {view === "accounts" && <><ConnectedProfiles /><AccountsView /></>}
+          {view === "accounts" && <><CommunicationBriefing /><ConnectedProfiles /><AccountsView /></>}
           <details style={{ marginTop: 24, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
             <summary style={{ cursor: "pointer", fontWeight: 600 }}>Explorer les dossiers et sous-dossiers</summary>
             <DocumentTree />
