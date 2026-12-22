@@ -16,6 +16,7 @@ from backend.api.routes.open import router as open_router
 from backend.api.routes.orders import router as orders_router
 from backend.api.routes.sales import router as sales_router
 from backend.api.routes.suppliers import router as suppliers_router
+from backend.api.routes.supplier_links import router as supplier_links_router
 from backend.api.routes.translate import router as translate_router
 from backend.api.routes.watch import router as watch_router
 from backend.api.routes.workspace import router as workspace_router
@@ -39,7 +40,7 @@ for router in (
     accounts_router, actions_router, brain_router, briefing_router,
     commissions_router, diagnostics_router, documents_router, document_tree_router, import_router,
     knowledge_router, offers_router, open_router, orders_router, sales_router,
-    suppliers_router, translate_router, watch_router, workspace_router,
+    suppliers_router, supplier_links_router, translate_router, watch_router, workspace_router,
 ):
     app.include_router(router)
 
