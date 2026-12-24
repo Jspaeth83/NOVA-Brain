@@ -7,8 +7,9 @@ import os
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.api.cloud_auth import Principal, authenticated_user
+from backend.api.cloud_pdf_routes import router as cloud_pdf_router
 
-app = FastAPI(title="NOVA Brain Cloud Gateway", version="0.2.0")
+app = FastAPI(title="NOVA Brain Cloud Gateway", version="0.3.0")
 origins = [origin.strip() for origin in os.getenv("NOVA_CLOUD_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -17,6 +18,7 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["Authorization", "Content-Type"],
 )
+app.include_router(cloud_pdf_router)
 
 @app.get("/health")
 def health():
