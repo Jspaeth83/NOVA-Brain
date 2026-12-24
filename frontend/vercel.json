@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/compte-securise", "destination": "/index.html" }
+  ]
+}
