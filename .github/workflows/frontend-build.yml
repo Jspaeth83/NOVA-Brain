@@ -14,9 +14,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install dependencies including platform bindings
+      - name: Install Linux optional dependencies
         run: npm install --include=optional --no-audit --no-fund
-      - name: Verify Rolldown Linux binding
-        run: node -e "require.resolve('@rolldown/binding-linux-x64-gnu', {paths: ['./frontend']})"
+      - name: Verify native bindings
+        run: |
+          node -e "require.resolve('@rolldown/binding-linux-x64-gnu', {paths: ['./frontend']})"
+          node -e "require.resolve('lightningcss-linux-x64-gnu', {paths: ['./frontend']})"
       - name: Build frontend
         run: npm run build
