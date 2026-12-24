@@ -1,287 +1,115 @@
+"""Classification of imported mail using user rules and evidence-based business signals.
+
+The classifier never claims an order is unprocessed merely because it was mentioned.
 """
-Tri des messages : professionnel ou prive, urgent ou non.
-
-Le moteur N'INVENTE PAS le statut d'un mail : il applique les
-regles que l'utilisateur a declarees dans l'interface, rangees
-dans la configuration de son espace de travail.
-
-    domains_pro   : gsa88.fr, drink-eat.fr, ...
-    domains_perso : gmail.com, orange.fr, ...
-    known_pro     : adresses completes toujours professionnelles
-    known_perso   : adresses completes toujours privees
-    urgent_words  : mots qui rendent un mail urgent
-
-Sans regle, le moteur se tait : il ne classe rien plutot que de se
-tromper. Un mail non classe porte la valeur "inconnu".
-"""
-
 import re
 import unicodedata
-from typing import Any
-from typing import Dict
-from typing import List
-
-from backend.core.storage.workspace import (
-    Workspace,
-)
+from email.utils import parseaddr
+from typing import Any, Dict, List
+from backend.core.storage.workspace import Workspace
 
 
 class MailClassifier:
-
     CONFIG_NAME = "mail.json"
-
     DEFAULT_URGENT = (
-        "urgent",
-        "urgence",
-        "des maintenant",
-        "au plus vite",
-        "avant ce soir",
-        "relance",
-        "impaye",
-        "echeance",
-        "deadline",
-        "rupture",
-        "penurie",
-        "erreur",
-        "probleme",
-        "annulation",
-        "annule",
-        "report",
-        "confirmer",
-        "validation",
-        "signature",
-        "facture",
+        "urgent", "urgence", "des maintenant", "au plus vite", "avant ce soir",
+        "relance", "impaye", "echeance", "deadline", "rupture", "penurie",
+        "erreur", "probleme", "annulation", "annule", "report", "confirmer",
+        "validation", "signature", "facture",
     )
+    ORDER = re.compile(r"\b(?:commande|bon de commande|purchase order|nouvelle commande)\b")
+    CONFIRMED = re.compile(r"\b(?:confirmation de commande|commande confirmee|commande validee|commande traitee|commande expediee|commande livree|order confirmed|order shipped)\b")
+    CLAIM = re.compile(r"\b(?:reclamation|litige|livraison en retard|colis perdu|produit endommage|non livre|rupture de stock)\b")
+    REQUEST = re.compile(r"\b(?:demande de devis|demande de tarif|demande de prix|quotation request|price request)\b")
 
     def __init__(self):
-
-        self.workspace = (
-            Workspace.current()
-        )
-
+        self.workspace = Workspace.current()
         self.config = self._load()
 
     def _load(self) -> Dict[str, Any]:
-
         default = {
-            "domains_pro": [],
-            "domains_perso": [],
-            "known_pro": [],
-            "known_perso": [],
-            "urgent_words": list(
-                self.DEFAULT_URGENT
-            ),
+            "domains_pro": [], "domains_perso": [], "known_pro": [],
+            "known_perso": [], "urgent_words": list(self.DEFAULT_URGENT),
         }
-
-        stored = self.workspace.read_config(
-            self.CONFIG_NAME,
-            default={},
-        )
-
+        stored = self.workspace.read_config(self.CONFIG_NAME, default={}) or {}
         for key in default:
-
-            if isinstance(
-                stored.get(key),
-                list,
-            ):
-
-                default[key] = [
-                    str(value).strip().lower()
-                    for value in stored[key]
-                    if str(value).strip()
-                ]
-
+            if isinstance(stored.get(key), list):
+                default[key] = [str(v).strip().lower() for v in stored[key] if str(v).strip()]
         return default
 
-    def save(
-        self,
-        payload: Dict[str, Any],
-    ) -> bool:
-
-        saved = self.workspace.write_config(
-            self.CONFIG_NAME,
-            {
-                key: payload.get(key, [])
-                for key in (
-                    "domains_pro",
-                    "domains_perso",
-                    "known_pro",
-                    "known_perso",
-                    "urgent_words",
-                )
-            },
-        )
-
+    def save(self, payload: Dict[str, Any]) -> bool:
+        saved = self.workspace.write_config(self.CONFIG_NAME, {
+            key: payload.get(key, []) for key in (
+                "domains_pro", "domains_perso", "known_pro", "known_perso", "urgent_words"
+            )
+        })
         if saved:
-
             self.config = self._load()
-
         return saved
 
-    #
-    # --------------------------------------------------
-    # Normalisation
+    def _normalize(self, text: Any) -> str:
+        value = unicodedata.normalize("NFKD", str(text or "").casefold())
+        return "".join(c for c in value if not unicodedata.combining(c))
 
-    def _normalize(
-        self,
-        text: Any,
-    ) -> str:
+    def _domain(self, address: str) -> str:
+        mail = parseaddr(str(address or ""))[1].lower()
+        return mail.rsplit("@", 1)[-1] if "@" in mail else ""
 
-        value = str(text or "").lower()
-
-        value = unicodedata.normalize(
-            "NFKD",
-            value,
-        )
-
-        return "".join(
-            c for c in value
-            if not unicodedata.combining(c)
-        )
-
-    def _domain(
-        self,
-        address: str,
-    ) -> str:
-
-        match = re.search(
-            r"@([\w.\-]+)",
-            str(address or ""),
-        )
-
-        if not match:
-            return ""
-
-        return match.group(1).lower().strip(".")
-
-    #
-    # --------------------------------------------------
-    # Classification
-
-    def classify(
-        self,
-        address: str,
-    ) -> str:
-
-        mail = str(address or "").strip().lower()
-
+    def classify(self, address: str) -> str:
+        mail = parseaddr(str(address or ""))[1].lower()
         if not mail:
-
             return "inconnu"
-
-        for token in (
-            self.config.get("known_pro")
-            or []
-        ):
-
-            if token and token in mail:
-
-                return "pro"
-
-        for token in (
-            self.config.get("known_perso")
-            or []
-        ):
-
-            if token and token in mail:
-
-                return "perso"
-
+        pro = set(self.config.get("known_pro", []))
+        perso = set(self.config.get("known_perso", []))
+        if mail in pro and mail in perso:
+            return "inconnu"
+        if mail in pro:
+            return "pro"
+        if mail in perso:
+            return "perso"
         domain = self._domain(mail)
-
-        if not domain:
-
+        def matches(key: str) -> bool:
+            return any(domain == candidate or domain.endswith("." + candidate)
+                       for candidate in self.config.get(key, []) if candidate)
+        is_pro, is_perso = matches("domains_pro"), matches("domains_perso")
+        if is_pro == is_perso:
             return "inconnu"
+        return "pro" if is_pro else "perso"
 
-        for candidate in (
-            self.config.get("domains_pro")
-            or []
-        ):
+    def is_urgent(self, subject: str, body: str = "") -> bool:
+        text = self._normalize(f"{subject or ''} {body or ''}")
+        return any(re.search(r"(?<!\w)" + re.escape(self._normalize(word)) + r"(?!\w)", text)
+                   for word in self.config.get("urgent_words", []) if word)
 
-            if (
-                domain == candidate
-                or domain.endswith(
-                    "." + candidate
-                )
-            ):
+    def business_signal(self, subject: str, body: str = "") -> Dict[str, str]:
+        title = self._normalize(subject)
+        text = self._normalize(f"{subject or ''} {body or ''}")
+        if self.CLAIM.search(text):
+            return {"category": "reclamation", "priority": "urgente", "suggested_action": "Examiner la reclamation"}
+        if self.CONFIRMED.search(title):
+            return {"category": "commande_confirmee", "priority": "suivi", "suggested_action": "Verifier le statut de la commande"}
+        if self.ORDER.search(text):
+            if self.CONFIRMED.search(text):
+                return {"category": "commande_confirmee", "priority": "suivi", "suggested_action": "Verifier le statut de la commande"}
+            return {"category": "commande_a_verifier", "priority": "haute", "suggested_action": "Verifier et traiter la commande"}
+        if self.REQUEST.search(text):
+            return {"category": "demande_commerciale", "priority": "haute", "suggested_action": "Preparer une reponse commerciale"}
+        return {"category": "information", "priority": "normale", "suggested_action": "Consulter si necessaire"}
 
-                return "pro"
-
-        for candidate in (
-            self.config.get("domains_perso")
-            or []
-        ):
-
-            if (
-                domain == candidate
-                or domain.endswith(
-                    "." + candidate
-                )
-            ):
-
-                return "perso"
-
-        return "inconnu"
-
-    def is_urgent(
-        self,
-        subject: str,
-        body: str = "",
-    ) -> bool:
-
-        haystack = self._normalize(
-            f"{subject or ''} {body or ''}"
-        )
-
-        if not haystack.strip():
-
-            return False
-
-        for word in (
-            self.config.get("urgent_words")
-            or []
-        ):
-
-            if word and word in haystack:
-
-                return True
-
-        return False
-
-    def classify_many(
-        self,
-        messages: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-
+    def classify_many(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         result = []
-
         for message in messages or []:
-
             enriched = dict(message)
-
-            enriched["scope"] = self.classify(
-                message.get("from", "")
+            scope = self.classify(message.get("from", ""))
+            subject, body = message.get("subject", ""), message.get("body", "")
+            signal = self.business_signal(subject, body)
+            enriched["scope"] = scope
+            enriched.update(signal)
+            enriched["urgent"] = scope != "perso" and (
+                signal["priority"] in ("urgente", "haute") or self.is_urgent(subject, body)
             )
-
-            enriched["urgent"] = self.is_urgent(
-                message.get("subject", ""),
-                message.get("body", ""),
-            )
-
             result.append(enriched)
-
         return result
 
-    def urgent_only(
-        self,
-        messages: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-
-        return [
-            message
-            for message in self.classify_many(
-                messages
-            )
-            if message["urgent"]
-            and message["scope"] != "perso"
-        ]
+    def urgent_only(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        return [m for m in self.classify_many(messages) if m["urgent"] and m["scope"] != "perso"]
