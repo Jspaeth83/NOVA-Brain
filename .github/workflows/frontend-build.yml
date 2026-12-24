@@ -1,0 +1,22 @@
+name: Frontend build (Linux)
+on:
+  push:
+    branches: [audit-complet]
+  pull_request:
+    branches: [audit-complet]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies including platform bindings
+        run: npm install --include=optional --no-audit --no-fund
+      - name: Verify Rolldown Linux binding
+        run: node -e "require.resolve('@rolldown/binding-linux-x64-gnu', {paths: ['./frontend']})"
+      - name: Build frontend
+        run: npm run build
