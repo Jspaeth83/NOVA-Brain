@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/compte-securise", "destination": "/index.html" }
+    { "source": "/compte-securise", "destination": "/index.html" },
+    { "source": "/documents-cloud", "destination": "/index.html" }
   ]
 }
