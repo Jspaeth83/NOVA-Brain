@@ -1,0 +1,12 @@
+/* The commercial cockpit locks body scrolling; standalone cloud pages must scroll. */
+body:has(.nova-cloud-documents) {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+body:has(.nova-cloud-documents) #root {
+  height: auto;
+  min-height: 100vh;
+}
+.nova-cloud-documents {
+  margin-bottom: 3rem;
+}
