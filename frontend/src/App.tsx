@@ -28,19 +28,28 @@ const CENTER_VIEWS: Array<{ key: NavigationView; label: string }> = [
   { key: "analysis", label: "Analyses" },
   { key: "actions", label: "Actions" },
 ];
+const cloudApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
 
 function App() {
   const [view, setView] = useState<NavigationView>(() => new URLSearchParams(window.location.search).get('view') === 'imports' ? 'imports' : 'dashboard');
   const [reloadKey, setReloadKey] = useState(0);
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
+  const [cloudOnline, setCloudOnline] = useState(false);
   const [workspacePending, setWorkspacePending] = useState(true);
   const loading = useSyncExternalStore(subscribeLoading, getLoadingSnapshot);
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    if (cloudApi) {
+      fetch(`${cloudApi}/health`, { signal: controller.signal })
+        .then(response => { if (active) setCloudOnline(response.ok); })
+        .catch(() => { if (active) setCloudOnline(false); });
+    }
     getWorkspace().then((value) => { if (active) setStorage(value); })
       .catch(() => { if (active) setStorage(null); })
       .finally(() => { if (active) setWorkspacePending(false); });
-    return () => { active = false; };
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [reloadKey]);
   function reloadViews() { setWorkspacePending(true); setReloadKey((value) => value + 1); }
   const isCenter = CENTER_VIEWS.some((item) => item.key === view);
@@ -79,7 +88,8 @@ function App() {
       </main>
       <LoadingIndicator />
       <Rail view={view} onSelect={setView} busy={workspacePending || loading.count > 0}
-        connected={storage !== null} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
+        connected={storage !== null} cloudOnline={cloudOnline}
+        message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
     </div>
   );
 }
