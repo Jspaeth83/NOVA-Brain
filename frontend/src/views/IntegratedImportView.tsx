@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import ImportView from './ImportView'
 import CloudDocuments from '../documents/CloudDocuments'
+import CloudFolderUpload from '../documents/CloudFolderUpload'
 import AuthWorkspace from '../auth/AuthWorkspace'
 import { auth, configured } from '../auth/supabase'
 
 const cloudApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
 const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-/** Single in-app entry point; do not send browser uploads to unprotected local-only routes. */
+/** Single in-app entry point; browser documents remain tenant-isolated. */
 export default function IntegratedImportView({ onImported }: { onImported?: () => void }) {
   const [sessionKey, setSessionKey] = useState(0)
   const [accountOpen, setAccountOpen] = useState(!auth.session)
@@ -31,15 +32,16 @@ export default function IntegratedImportView({ onImported }: { onImported?: () =
       <strong>Import intelligent NOVA Brain</strong>
       <span>{auth.session?.user.email || 'Non connecté au cloud'}</span>
       <button type="button" className="nova-ghost" onClick={() => setAccountOpen(open => !open)}>{accountOpen ? 'Masquer mon espace' : 'Mon espace sécurisé'}</button>
-      <button type="button" className="nova-ghost" onClick={() => { setSessionKey(key => key + 1); setAccountOpen(false) }}>Actualiser ma session</button>
+      <button type="button" className="nova-ghost" onClick={() => { setSessionKey(k => k + 1); setAccountOpen(false) }}>Actualiser ma session</button>
       <span role="status">Passerelle cloud : {backend === 'checking' ? 'vérification…' : backend === 'online' ? 'en ligne' : 'indisponible'}</span>
     </header>
     {accountOpen && <div style={{ padding: 16 }}><AuthWorkspace key={sessionKey} /></div>}
-    {isDesktop ? <ImportView onImported={onImported} /> : <p style={{ padding: '8px 16px' }}>Import navigateur : utilise le stockage privé ci-dessous. L'import de dossiers via le moteur local reste disponible dans l'application de bureau ; son équivalent cloud nécessite encore un traitement sécurisé.</p>}
+    {isDesktop && <ImportView onImported={onImported} />}
     {configured && <section style={{ marginTop: 20, padding: 12 }}>
       <h2>Documents privés et classement commercial</h2>
-      <p>Les documents cloud sont associés aux onglets après validation. Le stockage reste privé par entreprise.</p>
-      <CloudDocuments key={sessionKey} />
+      <p>Les documents sont conservés par entreprise. L'analyse et le classement doivent être validés avant intégration commerciale.</p>
+      {!isDesktop && <CloudFolderUpload key={`folder-${sessionKey}`} onComplete={() => setSessionKey(k => k + 1)} />}
+      <CloudDocuments key={`documents-${sessionKey}`} />
     </section>}
   </div>
 }
