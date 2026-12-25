@@ -30,7 +30,7 @@ const CENTER_VIEWS: Array<{ key: NavigationView; label: string }> = [
 ];
 
 function App() {
-  const [view, setView] = useState<NavigationView>("dashboard");
+  const [view, setView] = useState<NavigationView>(() => new URLSearchParams(window.location.search).get('view') === 'imports' ? 'imports' : 'dashboard');
   const [reloadKey, setReloadKey] = useState(0);
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
   const [workspacePending, setWorkspacePending] = useState(true);
