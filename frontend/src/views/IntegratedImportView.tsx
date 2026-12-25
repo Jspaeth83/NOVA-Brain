@@ -4,29 +4,20 @@ import CloudDocuments from '../documents/CloudDocuments'
 import CloudFolderUpload from '../documents/CloudFolderUpload'
 import AuthWorkspace from '../auth/AuthWorkspace'
 import { auth, configured } from '../auth/supabase'
+import { checkCloudHealth, type CloudHealth } from '../services/cloudHealth'
 
-const cloudApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
 const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-/** Single in-app entry point; browser documents remain tenant-isolated. */
 export default function IntegratedImportView({ onImported }: { onImported?: () => void }) {
   const [sessionKey, setSessionKey] = useState(0)
   const [documentsKey, setDocumentsKey] = useState(0)
   const [accountOpen, setAccountOpen] = useState(!auth.session)
-  const [backend, setBackend] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [backend, setBackend] = useState<CloudHealth | null>(null)
   useEffect(() => {
     let active = true
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 12000)
-    async function check() {
-      if (!cloudApi) { if (active) setBackend('offline'); return }
-      try {
-        const response = await fetch(`${cloudApi}/health`, { signal: controller.signal })
-        if (active) setBackend(response.ok ? 'online' : 'offline')
-      } catch { if (active) setBackend('offline') }
-    }
-    void check()
-    return () => { active = false; clearTimeout(timeout); controller.abort() }
+    setBackend(null)
+    void checkCloudHealth().then(result => { if (active) setBackend(result) })
+    return () => { active = false }
   }, [sessionKey])
   return <div style={{ overflowY: 'auto', maxHeight: '100%', paddingBottom: 32 }}>
     <header style={{ padding: 16, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -34,8 +25,9 @@ export default function IntegratedImportView({ onImported }: { onImported?: () =
       <span>{auth.session?.user.email || 'Non connecté au cloud'}</span>
       <button type="button" className="nova-ghost" onClick={() => setAccountOpen(open => !open)}>{accountOpen ? 'Masquer mon espace' : 'Mon espace sécurisé'}</button>
       <button type="button" className="nova-ghost" onClick={() => { setSessionKey(k => k + 1); setDocumentsKey(k => k + 1); setAccountOpen(false) }}>Actualiser ma session</button>
-      <span role="status">Passerelle cloud : {backend === 'checking' ? 'vérification…' : backend === 'online' ? 'en ligne' : 'indisponible'}</span>
+      <span role="status">Passerelle cloud : {backend === null ? 'vérification…' : backend.state === 'online' ? 'en ligne' : backend.state === 'unconfigured' ? 'non configurée' : 'indisponible'}</span>
     </header>
+    {backend && backend.state !== 'online' && <p role="alert" style={{ padding: '0 16px', color: '#b45309' }}>{backend.detail}</p>}
     {accountOpen && <div style={{ padding: 16 }}><AuthWorkspace key={sessionKey} /></div>}
     {isDesktop && <ImportView onImported={onImported} />}
     {configured && <section style={{ marginTop: 20, padding: 12 }}>
