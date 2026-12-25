@@ -29,37 +29,42 @@ const CENTER_VIEWS: Array<{ key: NavigationView; label: string }> = [
   { key: "actions", label: "Actions" },
 ];
 const cloudApi = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '');
+const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 function App() {
   const [view, setView] = useState<NavigationView>(() => new URLSearchParams(window.location.search).get('view') === 'imports' ? 'imports' : 'dashboard');
   const [reloadKey, setReloadKey] = useState(0);
   const [storage, setStorage] = useState<WorkspaceStatus | null>(null);
   const [cloudOnline, setCloudOnline] = useState(false);
-  const [workspacePending, setWorkspacePending] = useState(true);
+  const [workspacePending, setWorkspacePending] = useState(isDesktop);
   const loading = useSyncExternalStore(subscribeLoading, getLoadingSnapshot);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), 30000);
     if (cloudApi) {
       fetch(`${cloudApi}/health`, { signal: controller.signal })
         .then(response => { if (active) setCloudOnline(response.ok); })
         .catch(() => { if (active) setCloudOnline(false); });
     }
-    getWorkspace().then((value) => { if (active) setStorage(value); })
-      .catch(() => { if (active) setStorage(null); })
-      .finally(() => { if (active) setWorkspacePending(false); });
+    if (isDesktop) {
+      getWorkspace().then(value => { if (active) setStorage(value); })
+        .catch(() => { if (active) setStorage(null); })
+        .finally(() => { if (active) setWorkspacePending(false); });
+    } else {
+      setStorage(null);
+      setWorkspacePending(false);
+    }
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [reloadKey]);
-  function reloadViews() { setWorkspacePending(true); setReloadKey((value) => value + 1); }
-  const isCenter = CENTER_VIEWS.some((item) => item.key === view);
+  function reloadViews() { setWorkspacePending(isDesktop); setReloadKey(value => value + 1); }
+  const isCenter = CENTER_VIEWS.some(item => item.key === view);
   return (
     <div className="nova-root">
       <main className="nova-stage">
         <CommandBar view={view} storage={storage} onRefresh={reloadViews} />
         {isCenter && <nav aria-label="Sections du centre de décision" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 20px" }}>
-          {CENTER_VIEWS.map(({ key, label }) => <button key={key} type="button" onClick={() => setView(key)}
-            aria-current={view === key ? "page" : undefined} className={view === key ? "nova-primary" : "nova-ghost"}>{label}</button>)}
+          {CENTER_VIEWS.map(({ key, label }) => <button key={key} type="button" onClick={() => setView(key)} aria-current={view === key ? "page" : undefined} className={view === key ? "nova-primary" : "nova-ghost"}>{label}</button>)}
         </nav>}
         <div className="nova-panel" key={`${view}-${reloadKey}`}>
           {view === "dashboard" && <DashboardView onRefresh={reloadViews} />}
@@ -76,20 +81,12 @@ function App() {
           {view === "suppliers" && <LinkedDocuments tab="fournisseurs" />}
           {view === "orders" && <LinkedDocuments tab="commandes" />}
           {isCenter && <LinkedDocuments tab="centre-de-decision" />}
-          <details style={{ marginTop: 24, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
-            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Explorer les dossiers et sous-dossiers</summary>
-            <DocumentTree />
-          </details>
-          <details style={{ marginTop: 16, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}>
-            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Consulter et analyser un PDF</summary>
-            <DocumentBrowser key={reloadKey} />
-          </details>
+          <details style={{ marginTop: 24, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}><summary style={{ cursor: "pointer", fontWeight: 600 }}>Explorer les dossiers et sous-dossiers</summary><DocumentTree /></details>
+          <details style={{ marginTop: 16, padding: 16, border: "1px solid #94a3b855", borderRadius: 12 }}><summary style={{ cursor: "pointer", fontWeight: 600 }}>Consulter et analyser un PDF</summary><DocumentBrowser key={reloadKey} /></details>
         </div>
       </main>
       <LoadingIndicator />
-      <Rail view={view} onSelect={setView} busy={workspacePending || loading.count > 0}
-        connected={storage !== null} cloudOnline={cloudOnline}
-        message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
+      <Rail view={view} onSelect={setView} busy={workspacePending || loading.count > 0} connected={storage !== null} cloudOnline={cloudOnline} message={loading.message || (workspacePending ? "Connexion aux données" : undefined)} />
     </div>
   );
 }
