@@ -1,12 +1,19 @@
-/* The commercial cockpit locks body scrolling; standalone cloud pages must scroll. */
-body:has(.nova-cloud-documents) {
-  overflow-x: hidden;
-  overflow-y: auto;
+/* The cockpit uses fixed viewport dimensions; cloud documents need an independent scroll area. */
+html:has(body.nova-cloud-documents),
+body.nova-cloud-documents {
+  height: 100%;
+  overflow: hidden !important;
 }
-body:has(.nova-cloud-documents) #root {
-  height: auto;
-  min-height: 100vh;
+body.nova-cloud-documents #root {
+  height: 100vh !important;
+  min-height: 0 !important;
+  overflow-y: scroll !important;
+  overflow-x: hidden !important;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: #64748b #e2e8f0;
 }
-.nova-cloud-documents {
-  margin-bottom: 3rem;
-}
+body.nova-cloud-documents #root::-webkit-scrollbar { width: 18px; }
+body.nova-cloud-documents #root::-webkit-scrollbar-track { background: #e2e8f0; }
+body.nova-cloud-documents #root::-webkit-scrollbar-thumb { background: #64748b; border: 3px solid #e2e8f0; border-radius: 10px; }
+body.nova-cloud-documents main { margin-bottom: 3rem; }
