@@ -18,7 +18,7 @@ import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
 import SectorsView from "./views/SectorsView";
 import OrdersView from "./views/OrdersView";
-import ImportView from "./views/ImportView";
+import IntegratedImportView from "./views/IntegratedImportView";
 import SuppliersView from "./views/SuppliersView";
 import TariffsView from "./views/TariffsView";
 import LinkedDocuments from "./documents/LinkedDocuments";
@@ -60,7 +60,7 @@ function App() {
           {view === "watch" && <WatchView />}
           {view === "sectors" && <SectorsView />}
           {view === "analysis" && <AnalysisView />}
-          {view === "imports" && <ImportView onImported={reloadViews} />}
+          {view === "imports" && <IntegratedImportView onImported={reloadViews} />}
           {view === "suppliers" && <SuppliersView />}
           {view === "accounts" && <><CommunicationBriefing key={reloadKey} /><ConnectedProfiles /><MailExportUpload onImported={reloadViews} /><AccountsView /></>}
           {view === "tariffs" && <LinkedDocuments tab="tarifs" />}
