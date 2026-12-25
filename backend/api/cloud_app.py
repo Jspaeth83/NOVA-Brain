@@ -1,8 +1,4 @@
-"""Minimal cloud gateway; never expose local business routes without tenant isolation.
-
-Environment: NOVA_OIDC_ISSUER, NOVA_OIDC_AUDIENCE, NOVA_OIDC_JWKS_URL,
-NOVA_CLOUD_ALLOWED_ORIGINS. No shared browser API keys.
-"""
+"""Minimal cloud gateway; tenant checks remain mandatory on document routes."""
 import os
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +10,7 @@ origins = [origin.strip() for origin in os.getenv("NOVA_CLOUD_ALLOWED_ORIGINS", 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=r"<scrubbed-url-domain>",
     allow_credentials=False,
     allow_methods=["GET"],
     allow_headers=["Authorization", "Content-Type"],
@@ -29,5 +26,5 @@ def ready(principal: Principal = Depends(authenticated_user)):
     return {
         "authenticated": True,
         "business_data_ready": False,
-        "note": "Tenant-isolated storage and business routes are not provisioned",
+        "note": "Tenant-isolated business routes are not provisioned",
     }
