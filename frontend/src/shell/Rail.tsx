@@ -18,10 +18,13 @@ type Props = {
   onSelect: (next: NavigationView) => void;
   busy?: boolean;
   connected?: boolean;
+  cloudOnline?: boolean;
   message?: string;
 };
 
-export default function Rail({ view, onSelect, busy = false, connected = false, message }: Props) {
+export default function Rail({ view, onSelect, busy = false, connected = false, cloudOnline = false, message }: Props) {
+  const label = busy ? "Chargement" : connected ? "Moteur actif" : cloudOnline ? "Cloud actif" : "Hors ligne";
+  const detail = connected ? "Moteur métier accessible" : cloudOnline ? "Passerelle cloud accessible ; moteur commercial non disponible" : "Connexion indisponible";
   return (
     <nav className="nova-rail" aria-label="Navigation principale">
       <div className="nova-rail-brand">
@@ -33,20 +36,20 @@ export default function Rail({ view, onSelect, busy = false, connected = false, 
           <span className="nova-wordmark">NOVA</span>
           <span className="nova-brand-caption">BRAIN</span>
         </button>
-        <span className={`nova-brand-state${busy ? " is-busy" : connected ? " is-connected" : ""}`}
-          role="status" aria-live="polite" title={message || (busy ? "Traitement en cours" : connected ? "Connecté" : "Connexion indisponible")}>
+        <span className={`nova-brand-state${busy ? " is-busy" : connected || cloudOnline ? " is-connected" : ""}`}
+          role="status" aria-live="polite" title={message || detail}>
           <span className="nova-brand-state-dot" />
-          <span>{busy ? "Chargement" : connected ? "Connecté" : "Hors ligne"}</span>
+          <span>{label}</span>
         </span>
       </div>
       <div className="nova-rail-items">
-        {ITEMS.map(({ key, label, icon: Icon }) => {
+        {ITEMS.map(({ key, label: itemLabel, icon: Icon }) => {
           const active = view === key || (key === "dashboard" && (view === "actions" || view === "analysis"));
           return <button type="button" key={key} onClick={() => onSelect(key)}
             className={`nova-rail-item${active ? " is-active" : ""}`}
-            title={label} aria-label={label} aria-current={active ? "page" : undefined}>
+            title={itemLabel} aria-label={itemLabel} aria-current={active ? "page" : undefined}>
             <span className="nova-sigil" aria-hidden="true"><Icon size={19} strokeWidth={1.8} /></span>
-            <span className="nova-rail-label">{label}</span>
+            <span className="nova-rail-label">{itemLabel}</span>
           </button>;
         })}
       </div>
