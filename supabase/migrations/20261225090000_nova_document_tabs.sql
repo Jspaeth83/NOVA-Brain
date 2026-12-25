@@ -1,4 +1,5 @@
--- A single private document can appear in multiple business tabs.
+-- Single private document, multiple validated business tabs.
+create unique index if not exists nova_documents_org_id_unique on public.nova_documents(organization_id,id);
 create table if not exists public.nova_document_tabs (
  organization_id uuid not null references public.nova_organizations(id) on delete cascade,
  document_id uuid not null references public.nova_documents(id) on delete cascade,
@@ -8,8 +9,6 @@ create table if not exists public.nova_document_tabs (
  primary key(document_id,tab),
  foreign key(organization_id,document_id) references public.nova_documents(organization_id,id)
 );
--- Required for tenant-safe composite reference.
-create unique index if not exists nova_documents_org_id_unique on public.nova_documents(organization_id,id);
 alter table public.nova_document_tabs enable row level security;
 revoke all on public.nova_document_tabs from anon;
 grant select,insert,delete on public.nova_document_tabs to authenticated;
