@@ -54,7 +54,7 @@ function lineTotal(line: OrderLinePayload): number {
   return Math.round(after * 100) / 100;
 }
 
-function compute(lines: OrderLinePayload[]) {
+function compute(lines: OrderLinePayload[], vatRate: number | null) {
   const ht = lines.reduce(
     (total, line) => total + lineTotal(line),
     0,
@@ -62,12 +62,16 @@ function compute(lines: OrderLinePayload[]) {
 
   const rounded = Math.round(ht * 100) / 100;
 
-  const vat = Math.round(rounded * 0.2 * 100) / 100;
+  const vat = vatRate === null
+    ? null
+    : Math.round(rounded * vatRate / 100 * 100) / 100;
 
   return {
     ht: rounded,
     vat,
-    ttc: Math.round((rounded + vat) * 100) / 100,
+    ttc: vat === null
+      ? null
+      : Math.round((rounded + vat) * 100) / 100,
   };
 }
 
@@ -101,8 +105,10 @@ function touched(line: OrderLinePayload): boolean {
 export default function OrderBuilder({
   onCancel,
   onSubmit,
+  vatRate,
 }: {
   onCancel: () => void;
+  vatRate: number | null;
   onSubmit: (payload: {
     supplier: string;
     client: string;
@@ -162,7 +168,7 @@ export default function OrderBuilder({
     [suppliers],
   );
 
-  const totals = compute(lines);
+  const totals = compute(lines, vatRate);
 
   /*
    * Les lignes que l'utilisateur a commence a remplir mais qui
@@ -350,10 +356,18 @@ export default function OrderBuilder({
 
         <div className="nova-order-totals">
           <span>Total HT : {totals.ht.toFixed(2)} EUR</span>
-          <span>TVA 20 % : {totals.vat.toFixed(2)} EUR</span>
-          <span className="nova-order-ttc">
-            Total TTC : {totals.ttc.toFixed(2)} EUR
-          </span>
+          {vatRate === null ? (
+            <span>Renseignez le taux de TVA dans les coordonnées.</span>
+          ) : (
+            <>
+              <span>
+                TVA {vatRate} % : {totals.vat?.toFixed(2)} EUR
+              </span>
+              <span className="nova-order-ttc">
+                Total TTC : {totals.ttc?.toFixed(2)} EUR
+              </span>
+            </>
+          )}
         </div>
 
         <label className="nova-field">
@@ -384,7 +398,7 @@ export default function OrderBuilder({
         <button
           className="nova-primary"
           onClick={submit}
-          disabled={busy || !supplier}
+          disabled={busy || !supplier || vatRate === null}
         >
           {busy ? "Creation..." : "Creer la commande"}
         </button>

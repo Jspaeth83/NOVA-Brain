@@ -312,7 +312,7 @@ class OrderDocument:
             ("Objet :", object_label),
             (
                 "Reglement :",
-                order.get("note", "") or "mode et delai",
+                order.get("note", ""),
             ),
         )
 
@@ -468,16 +468,24 @@ class OrderDocument:
             (
                 vat,
                 "Taux de T.V.A.",
-                order.get("vat_rate", OrderRegistry.TVA_DEFAULT)
-                / 100,
+                (
+                    order["vat_rate"] / 100
+                    if order.get("vat_rate") is not None
+                    else None
+                ),
                 False,
             ),
-            (vat + 1, "T.V.A.", f"=F{sub}*F{vat}", False),
+            (
+                vat + 1,
+                "T.V.A.",
+                f'=IF(F{vat}="","",F{sub}*F{vat})',
+                False,
+            ),
             (port, "Frais de port", 0, False),
             (
                 port + 1,
                 "Total",
-                f"=F{sub}+F{vat + 1}+F{port}",
+                f'=IF(F{vat}="","",F{sub}+F{vat + 1}+F{port})',
                 True,
             ),
         )
@@ -745,7 +753,7 @@ class OrderDocument:
             "total_ht": 0.0,
             "total_vat": 0.0,
             "total_ttc": 0.0,
-            "vat_rate": OrderRegistry.TVA_DEFAULT,
+            "vat_rate": OrderRegistry().company()["vat_rate"],
         }
 
         if is_proforma:

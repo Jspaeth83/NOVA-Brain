@@ -82,7 +82,7 @@ class BusinessFactExtractor:
             return registry
 
         #
-        # PDF / DOCX / TXT
+        # Documents textuels
         #
 
         self._extract_revenue_facts(
@@ -100,18 +100,6 @@ class BusinessFactExtractor:
         self._extract_objective_facts(
             registry,
             content,
-            source_document,
-        )
-
-        self._extract_clients(
-            registry,
-            upper_text,
-            source_document,
-        )
-
-        self._extract_suppliers(
-            registry,
-            upper_text,
             source_document,
         )
 
@@ -143,88 +131,6 @@ class BusinessFactExtractor:
                     source_document=source_document,
                 )
             )
-
-    def _extract_clients(
-        self,
-        registry,
-        text,
-        source_document,
-    ):
-
-        patterns = [
-            r"LECLERC\s+[A-Z\s\-]+",
-            r"INTERMARCHE\s+[A-Z\s\-]+",
-            r"INTERMARCHÉ\s+[A-Z\s\-]+",
-            r"HYPER\s+U\s+[A-Z\s\-]+",
-            r"SUPER\s+U\s+[A-Z\s\-]+",
-            r"CARREFOUR\s+[A-Z\s\-]+",
-            r"HOTEL\s+DE\s+LA\s+POSTE",
-            r"HÔTEL\s+DE\s+LA\s+POSTE",
-        ]
-
-        clients = set()
-
-        for pattern in patterns:
-
-            matches = re.findall(
-                pattern,
-                text,
-            )
-
-            for match in matches:
-
-                clients.add(
-                    match.strip()
-                )
-
-        for client in clients:
-
-            registry.add(
-                BusinessFact(
-                    fact_type=BusinessFactType.CLIENT.value,
-                    value=client,
-                    source_document=source_document,
-                )
-            )
-
-    def _extract_suppliers(
-        self,
-        registry,
-        text,
-        source_document,
-    ):
-
-        known_suppliers = [
-            "GSA",
-            "NOVA BY HORCHER",
-            "DRINK'EAT",
-            "LA GRANGE DES COPAINS",
-            "ST DISTRIBUTION",
-            "FRANÇOIS DUCROT",
-            "FRANCOIS DUCROT",
-            "TCH",
-            "TAKUMI SPIRIT",
-            "GRANGER",
-            "DOMAINE MARCOUX",
-            "ETHIC DRINKS",
-            "DOMAINE HAUT VENTENAC",
-            "SIR CHILL GIN",
-            "DRINKSAFE",
-            "OUCHE NANON",
-            "BDC",
-        ]
-
-        for supplier in known_suppliers:
-
-            if supplier in text:
-
-                registry.add(
-                    BusinessFact(
-                        fact_type=BusinessFactType.SUPPLIER.value,
-                        value=supplier,
-                        source_document=source_document,
-                    )
-                )
 
     def _extract_revenue_facts(
         self,

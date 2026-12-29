@@ -16,6 +16,7 @@ pour le HT, la TVA et le TTC.
 """
 
 from datetime import date
+import math
 from typing import Any
 from typing import Dict
 from typing import List
@@ -29,8 +30,6 @@ from backend.core.storage.workspace import (
 class OrderRegistry:
 
     CONFIG_NAME = "commandes.json"
-
-    TVA_DEFAULT = 20.0
 
     def __init__(self, *_ignored):
 
@@ -86,9 +85,18 @@ class OrderRegistry:
     # --------------------------------------------------
     # Coordonnees de l'entreprise
 
-    def company(self) -> Dict[str, str]:
+    def company(self) -> Dict[str, Any]:
 
         stored = self._load()["company"]
+        vat_rate = stored.get("vat_rate")
+        try:
+            vat_rate = float(vat_rate) if vat_rate is not None else None
+        except (TypeError, ValueError):
+            vat_rate = None
+        if vat_rate is not None and (
+            not math.isfinite(vat_rate) or not 0 <= vat_rate <= 100
+        ):
+            vat_rate = None
 
         return {
             "name": stored.get("name", ""),
@@ -99,9 +107,10 @@ class OrderRegistry:
             "phone": stored.get("phone", ""),
             "siret": stored.get("siret", ""),
             "vat": stored.get("vat", ""),
+            "vat_rate": vat_rate,
         }
 
-    def set_company(self, values: Dict[str, str]) -> bool:
+    def set_company(self, values: Dict[str, Any]) -> bool:
 
         payload = self._load()
 
@@ -111,9 +120,24 @@ class OrderRegistry:
 
             if key in values:
 
-                company[key] = str(
-                    values.get(key) or ""
-                ).strip()
+                if key == "vat_rate":
+                    raw_rate = values.get(key)
+                    if raw_rate is None or raw_rate == "":
+                        company[key] = None
+                    else:
+                        try:
+                            rate = float(raw_rate)
+                        except (TypeError, ValueError):
+                            self.last_error = "Taux de TVA invalide."
+                            return False
+                        if not math.isfinite(rate) or not 0 <= rate <= 100:
+                            self.last_error = "Le taux de TVA doit être compris entre 0 et 100."
+                            return False
+                        company[key] = rate
+                else:
+                    company[key] = str(
+                        values.get(key) or ""
+                    ).strip()
 
         payload["company"] = company
 
@@ -152,7 +176,10 @@ class OrderRegistry:
     # Calcul
 
     @staticmethod
-    def compute(lines: List[Dict[str, Any]]) -> Dict[str, float]:
+    def compute(
+        lines: List[Dict[str, Any]],
+        vat_rate: float,
+    ) -> Dict[str, float]:
 
         total_ht = 0.0
 
@@ -176,8 +203,11 @@ class OrderRegistry:
 
         total_ht = round(total_ht, 2)
 
+        if not math.isfinite(vat_rate) or not 0 <= vat_rate <= 100:
+            raise ValueError("Taux de TVA invalide.")
+
         total_vat = round(
-            total_ht * OrderRegistry.TVA_DEFAULT / 100,
+            total_ht * vat_rate / 100,
             2,
         )
 
@@ -187,7 +217,7 @@ class OrderRegistry:
             "total_ttc": round(
                 total_ht + total_vat, 2
             ),
-            "vat_rate": OrderRegistry.TVA_DEFAULT,
+            "vat_rate": vat_rate,
         }
 
     #
@@ -226,7 +256,13 @@ class OrderRegistry:
 
         lines = lines or []
 
-        totals = self.compute(lines)
+        vat_rate = self.company()["vat_rate"]
+        if vat_rate is None:
+            raise ValueError(
+                "Renseignez le taux de TVA dans les coordonnées "
+                "avant de créer une commande."
+            )
+        totals = self.compute(lines, vat_rate)
 
         order = {
             "number": self._number(payload, "CMD"),
@@ -243,7 +279,8 @@ class OrderRegistry:
 
         payload["orders"].append(order)
 
-        self._save(payload)
+        if not self._save(payload):
+            raise ValueError(self.last_error)
 
         return order
 
@@ -278,11 +315,19 @@ class OrderRegistry:
 
                 order["lines"] = changes["lines"] or []
 
+            vat_rate = order.get("vat_rate")
+            if vat_rate is None:
+                vat_rate = self.company()["vat_rate"]
+            if vat_rate is None:
+                raise ValueError(
+                    "Taux de TVA absent de la commande et des coordonnées."
+                )
             order.update(
-                self.compute(order.get("lines", []))
+                self.compute(order.get("lines", []), float(vat_rate))
             )
 
-            self._save(payload)
+            if not self._save(payload):
+                raise ValueError(self.last_error)
 
             return order
 

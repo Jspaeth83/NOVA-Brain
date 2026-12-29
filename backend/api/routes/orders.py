@@ -23,7 +23,9 @@ from typing import Dict
 from typing import List
 
 from fastapi import APIRouter
+from fastapi import HTTPException
 from pydantic import BaseModel
+from pydantic import Field
 
 from backend.core.orders.order_document import (
     OrderDocument,
@@ -31,6 +33,7 @@ from backend.core.orders.order_document import (
 from backend.core.orders.order_registry import (
     OrderRegistry,
 )
+from backend.core.memory.memory_cache import MemoryCache
 
 router = APIRouter()
 
@@ -94,6 +97,7 @@ class CompanyPayload(BaseModel):
     siret: str = ""
 
     vat: str = ""
+    vat_rate: float | None = Field(default=None, ge=0, le=100)
 
 
 def _lines(payload: OrderPayload) -> List[Dict[str, Any]]:
@@ -129,17 +133,32 @@ def get_orders():
     }
 
 
+@router.get("/orders/documents")
+def get_order_documents():
+    MemoryCache.memory()
+    builder = MemoryCache.last_builder()
+    documents = [
+        document
+        for document in getattr(builder, "classified_documents", [])
+        if document.get("kind") == "commande"
+    ]
+    return {"documents": documents, "count": len(documents)}
+
+
 @router.post("/orders")
 def post_order(payload: OrderPayload):
 
     registry = OrderRegistry()
 
-    order = registry.create(
-        payload.supplier,
-        payload.client,
-        _lines(payload),
-        payload.note,
-    )
+    try:
+        order = registry.create(
+            payload.supplier,
+            payload.client,
+            _lines(payload),
+            payload.note,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
     return {
         "success": True,
@@ -159,13 +178,17 @@ def get_company():
 @router.post("/orders/company")
 def post_company(payload: CompanyPayload):
 
-    saved = OrderRegistry().set_company(
-        payload.model_dump()
-    )
+    registry = OrderRegistry()
+    saved = registry.set_company(payload.model_dump())
+    if not saved:
+        raise HTTPException(
+            422,
+            registry.last_error or "Enregistrement impossible.",
+        )
 
     return {
         "success": saved,
-        "company": OrderRegistry().company(),
+        "company": registry.company(),
         "message": (
             "Coordonnees enregistrees."
             if saved
@@ -214,9 +237,12 @@ def post_update(
         "lines": _lines(payload),
     }
 
-    order = OrderRegistry().update(
-        number, changes
-    )
+    try:
+        order = OrderRegistry().update(
+            number, changes
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
     if order is None:
 

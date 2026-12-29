@@ -1,17 +1,13 @@
+import argparse
+
 from backend.core.brain.opportunity_engine import OpportunityEngine
 from backend.core.memory.excel_memory_builder import ExcelMemoryBuilder
 
 
-EXCEL_PATH = (
-    r"C:\Users\jerom\OneDrive\Desktop"
-    r"\Nova Distribution\Budget\budget final.xlsx"
-)
-
-
-def main():
+def main(source_path):
 
     memory = ExcelMemoryBuilder(
-        EXCEL_PATH
+        source_path
     ).build()
 
     engine = OpportunityEngine()
@@ -58,4 +54,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source_path")
+    main(parser.parse_args().source_path)

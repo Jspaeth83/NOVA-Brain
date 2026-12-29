@@ -5,14 +5,11 @@ Le chemin est la source de verite, et la correspondance passe par
 le REFERENTIEL de l'utilisateur, jamais par une liste codee en
 dur.
 
-Exemple reel :
+Exemple de structure :
 
-    OneDrive/Fournisseurs/GMS/Go\u00fbts et Saveurs d'Aujourd'hui/
-             Tarifs/Vins/Bourgogne/Burgondie 2026.pdf
+    <Documents>/<fournisseur>/Tarifs/<catalogue>.pdf
 
-L'utilisateur a declare dans son classeur :
-
-    GOUTS ET SAVEURS D'AUJOURD'HUI -> GSA
+Le nom canonique est fourni par le referentiel de l'utilisateur.
 
 Regle appliquee :
 

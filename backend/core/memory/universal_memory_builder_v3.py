@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from backend.core.memory.business_entity_pipeline import (
     BusinessEntityPipeline,
 )
@@ -122,6 +124,7 @@ class UniversalMemoryBuilderV3:
         self.pending_merges = []
 
         self.documents_read = []
+        self.classified_documents = []
 
         self.sheets_skipped = []
 
@@ -264,6 +267,9 @@ class UniversalMemoryBuilderV3:
         self.documents_read = list(
             self.reader.report
         )
+        self.classified_documents = list(
+            self.reader.classified_documents
+        )
 
         self.reference_sheet = (
             self.reader.reference_sheet
@@ -322,17 +328,31 @@ class UniversalMemoryBuilderV3:
             )
         )
 
-        self._load_referential(documents)
+        roots = [Path(self.vault_path)]
+        preclassified = {}
+        for document in documents:
+            path = Path(document.record.path)
+            preclassified[str(path.resolve())] = (
+                self.reader.kinds.classify(
+                    path,
+                    document.content or "",
+                    roots=roots,
+                )
+            )
+
+        source_documents = [
+            document
+            for document in documents
+            if not preclassified[
+                str(Path(document.record.path).resolve())
+            ]["tracked"]
+        ]
+
+        self._load_referential(source_documents)
 
         entity_registry = (
             self.entity_pipeline.process(
-                documents
-            )
-        )
-
-        product_registry = (
-            self.product_pipeline.process(
-                documents
+                source_documents
             )
         )
 
@@ -350,20 +370,50 @@ class UniversalMemoryBuilderV3:
             documents,
         )
 
+        classifications = {
+            entry["path"]: entry
+            for entry in self.classified_documents
+        }
+
+        def classification_for(document):
+            try:
+                path = str(
+                    Path(document.record.path).resolve()
+                )
+            except OSError:
+                return {}
+            return classifications.get(path, {})
+
+        sales_documents = [
+            document
+            for document in documents
+            if classification_for(document).get("commercial")
+        ]
+        tariff_documents = [
+            document
+            for document in documents
+            if classification_for(document).get("kind")
+            == "tarif"
+        ]
+
+        product_registry = self.product_pipeline.process(
+            tariff_documents
+        )
+
         self._rebuild_referentials(
             memory
         )
 
         memory = (
             self.business_fact_engine.process(
-                documents,
+                sales_documents,
                 memory,
             )
         )
 
         fact_registry = (
             self.business_fact_pipeline.process(
-                documents
+                sales_documents
             )
         )
 

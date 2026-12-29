@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 
-import { getSuppliers } from "../services/suppliersService";
+import {
+  getSupplierFolders,
+  getSuppliers,
+  linkSupplierFolder,
+} from "../services/suppliersService";
 import { openPath } from "../services/filesService";
 
 import type { SupplierRecord } from "../types/supplierRecord";
+import type { SupplierFolderOption } from "../services/suppliersService";
 
 /*
  * Fournisseurs.
@@ -42,11 +47,22 @@ export default function SuppliersView() {
   const [note, setNote] = useState("");
 
   const [loading, setLoading] = useState(true);
+  const [folders, setFolders] = useState<SupplierFolderOption[]>([]);
+  const [folderError, setFolderError] = useState("");
+  const [linkingSupplier, setLinkingSupplier] = useState("");
+  const [selectedFolder, setSelectedFolder] = useState("");
+  const [linking, setLinking] = useState(false);
+
+  async function refreshSuppliers() {
+    const value = await getSuppliers();
+    setSuppliers(value);
+    setError("");
+  }
 
   useEffect(() => {
     let active = true;
 
-    getSuppliers()
+    const suppliersRequest = getSuppliers()
       .then((value) => {
         if (active) {
           setSuppliers(value);
@@ -61,17 +77,54 @@ export default function SuppliersView() {
               : "Liste indisponible.",
           );
         }
-      })
-      .finally(() => {
+      });
+    const foldersRequest = getSupplierFolders()
+      .then((value) => {
         if (active) {
-          setLoading(false);
+          setFolders(value.folders);
+          setFolderError("");
         }
+      })
+      .catch((cause) => {
+        if (active) {
+          setFolderError(
+            cause instanceof Error
+              ? cause.message
+              : "Dossiers indisponibles.",
+          );
+        }
+      });
+
+    Promise.all([suppliersRequest, foldersRequest])
+      .finally(() => {
+        if (active) setLoading(false);
       });
 
     return () => {
       active = false;
     };
   }, []);
+
+  async function associateFolder() {
+    if (!linkingSupplier || !selectedFolder) return;
+    setLinking(true);
+    setFolderError("");
+    try {
+      await linkSupplierFolder(linkingSupplier, selectedFolder);
+      await refreshSuppliers();
+      setLinkingSupplier("");
+      setSelectedFolder("");
+      setNote("Dossier fournisseur associé.");
+    } catch (cause) {
+      setFolderError(
+        cause instanceof Error
+          ? cause.message
+          : "Association du dossier impossible.",
+      );
+    } finally {
+      setLinking(false);
+    }
+  }
 
   async function open(folder: string, name: string) {
     if (!folder) {
@@ -137,9 +190,8 @@ export default function SuppliersView() {
 
       {withoutFolder > 0 && (
         <p className="nova-mode-help">
-          {withoutFolder} fournisseur(s) lu(s) n'ont pas de
-          dossier correspondant sur le disque : NOVA ne peut pas
-          les ouvrir, et le dit plutot que de mener ailleurs.
+          {withoutFolder} fournisseur(s) n'ont pas de dossier associé. Cliquez
+          sur leur ligne pour choisir un dossier réel dans Documents.
         </p>
       )}
 
@@ -148,10 +200,14 @@ export default function SuppliersView() {
           <button
             key={supplier.name}
             className="nova-supplier-row"
-            onClick={() =>
-              open(supplier.folder, supplier.name)
-            }
-            disabled={!supplier.folder}
+            onClick={() => {
+              if (supplier.folder) {
+                void open(supplier.folder, supplier.name);
+                return;
+              }
+              setLinkingSupplier(supplier.name);
+              setSelectedFolder("");
+            }}
             title={supplier.folder || undefined}
           >
             <span className="nova-supplier-name">
@@ -181,11 +237,53 @@ export default function SuppliersView() {
             <span className="nova-supplier-open">
               {supplier.folder
                 ? "Ouvrir le dossier"
-                : "aucun dossier"}
+                : "Associer un dossier"}
             </span>
           </button>
         ))}
       </div>
+
+      {linkingSupplier && (
+        <section className="nova-orders-section">
+          <h2>Associer un dossier à {linkingSupplier}</h2>
+          {folders.length === 0 ? (
+            <p className="nova-mode-help">
+              {folderError || "Aucun dossier disponible dans Documents."}
+            </p>
+          ) : (
+            <div className="nova-import-actions">
+              <select
+                className="nova-field-input"
+                value={selectedFolder}
+                onChange={(event) => setSelectedFolder(event.target.value)}
+              >
+                <option value="">Choisir un dossier existant</option>
+                {folders.map((folder) => (
+                  <option key={folder.path} value={folder.path}>
+                    {folder.path}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="nova-primary"
+                disabled={linking || !selectedFolder}
+                onClick={() => void associateFolder()}
+              >
+                {linking ? "Association..." : "Associer"}
+              </button>
+              <button
+                type="button"
+                className="nova-ghost"
+                onClick={() => setLinkingSupplier("")}
+              >
+                Annuler
+              </button>
+            </div>
+          )}
+          {folderError && <p role="alert">{folderError}</p>}
+        </section>
+      )}
 
       {waiting.length > 0 && (
         <section className="nova-orders-section">

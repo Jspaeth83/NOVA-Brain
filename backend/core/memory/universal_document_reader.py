@@ -3,17 +3,13 @@ Lecture universelle des documents metier.
 
 PARTAGE DES RESPONSABILITES, ET C'EST LA CORRECTION DU BLOCAGE :
 
-  CLASSEUR EXCEL : c'est SheetSelector qui decide quelles feuilles
-  sont exploitables. Il connait les regles metier (une feuille de
-  synthese fait reference, les onglets mensuels en sont des
-  extraits, aucune ligne n'est fusionnee). La nature du FICHIER ne
-  doit pas bloquer ses feuilles : un classeur nomme "budget
-  final.xlsx" porte bel et bien un livre de ventes.
+  TOUS LES FORMATS PRIS EN CHARGE : la nature est determinee avant
+  l'alimentation de la memoire. Devis, commandes, livraisons,
+  factures et tarifs n'alimentent pas les ventes. Les classeurs
+  commerciaux restent ensuite soumis aux choix de SheetSelector.
 
-  PDF ET WORD : la, le classifieur s'applique. C'est son vrai
-  terrain : un BL, une commande ou une facture ne doivent jamais
-  produire de ligne de vente. Leur contenu est indexe, sans
-  alimenter les chiffres.
+  DEVIS ET COMMANDES : ils sont indexees avec leur chemin reel et
+  leur motif de classement, sans modifier ni deplacer l'original.
 
   DOSSIER : la comparaison reste EXACTE. Un dossier nomme "NOVA"
   ou "Roaming" ne doit pas correspondre a un token court comme
@@ -66,7 +62,7 @@ class UniversalDocumentReader:
 
     CSV = (".csv",)
 
-    TEXT = (".pdf", ".docx", ".txt")
+    TEXT = (".pdf", ".docx", ".pptx", ".txt")
 
     MAX_ROWS = 5000
 
@@ -133,6 +129,10 @@ class UniversalDocumentReader:
 
         self.kind_counts: Dict[str, int] = {}
 
+        self.classified_documents: List[
+            Dict[str, Any]
+        ] = []
+
         self.reference_sheet = ""
 
         self.feeder.reset()
@@ -167,7 +167,10 @@ class UniversalDocumentReader:
     # --------------------------------------------------
     # Excel
 
-    def _excel_sheets(self, path: Path):
+    def _excel_sheets(
+        self,
+        path: Path,
+    ) -> tuple[List[Dict[str, Any]], str]:
 
         import openpyxl
 
@@ -187,11 +190,13 @@ class UniversalDocumentReader:
                 f"{path.name} : {error}"
             )
 
-            return []
+            return [], ""
 
+        content_parts = [path.stem]
         for sheet in workbook.sheetnames:
 
             worksheet = workbook[sheet]
+            content_parts.append(sheet)
 
             matrix = []
 
@@ -203,6 +208,13 @@ class UniversalDocumentReader:
 
                 if len(matrix) >= self.MAX_ROWS:
                     break
+
+            content_parts.extend(
+                str(value)
+                for row in matrix[:20]
+                for value in row
+                if value is not None
+            )
 
             if not matrix:
                 continue
@@ -241,7 +253,36 @@ class UniversalDocumentReader:
 
             pass
 
-        return sheets
+        return sheets, " ".join(content_parts)[:20000]
+
+    def _record_classification(
+        self,
+        path: Path,
+        decision: Dict[str, Any],
+    ) -> None:
+        resolved = path.resolve()
+        try:
+            relative = resolved.relative_to(
+                self._document_roots()[0].resolve()
+            ).as_posix()
+        except (IndexError, OSError, ValueError):
+            relative = path.name
+        try:
+            modified_at = path.stat().st_mtime
+        except OSError:
+            modified_at = None
+        self.classified_documents.append(
+            {
+                "name": path.name,
+                "path": str(resolved),
+                "relative_path": relative,
+                "kind": decision["kind"],
+                "classification_source": decision["source"],
+                "commercial": decision["commercial"],
+                "tracked": decision["tracked"],
+                "modified_at": modified_at,
+            }
+        )
 
     #
     # --------------------------------------------------
@@ -481,6 +522,11 @@ class UniversalDocumentReader:
             roots=self._document_roots(),
         )
 
+        self._record_classification(
+            path,
+            decision,
+        )
+
         nature = decision["kind"]
 
         self._note_kind(nature)
@@ -613,16 +659,49 @@ class UniversalDocumentReader:
             extension = path.suffix.lower()
 
             #
-            # CLASSEUR : SheetSelector fait reference. On ne lui
-            # ajoute aucun filtre : c'est lui qui connait les
-            # regles metier du choix de source.
+            # Les pieces de suivi ne sont jamais des ventes, meme
+            # lorsqu'elles contiennent des colonnes de montant.
             #
 
             if extension in self.EXCEL:
 
-                sheets = self._excel_sheets(
-                    path
+                sheets, content = self._excel_sheets(
+                    path,
                 )
+                roles = sorted(
+                    {
+                        role
+                        for sheet in sheets
+                        for role in sheet["roles"]
+                    }
+                )
+                classification = self.kinds.classify(
+                    path,
+                    content,
+                    roles=roles,
+                    roots=self._document_roots(),
+                )
+                self._record_classification(
+                    path,
+                    classification,
+                )
+                nature = classification["kind"]
+                self._note_kind(nature)
+
+                if not classification["commercial"]:
+                    self.tracked.append(
+                        {
+                            "document": path.name,
+                            "sheet": "",
+                            "nature": nature,
+                            "rows": sum(
+                                len(sheet["rows"])
+                                for sheet in sheets
+                            ),
+                            "supplier": "",
+                        }
+                    )
+                    continue
 
                 if not sheets:
                     continue
@@ -641,18 +720,14 @@ class UniversalDocumentReader:
 
                 for entry in decision["kept"]:
 
-                    self._note_kind(
-                        DocumentKindClassifier.VENTES
-                    )
-
                     self._consume(
                         memory,
                         entry["rows"],
                         path.name,
                         entry["name"],
                         "feuille",
-                        DocumentKindClassifier.VENTES,
-                        True,
+                        nature,
+                        classification["commercial"],
                     )
 
                 for entry in decision[
@@ -667,7 +742,8 @@ class UniversalDocumentReader:
                 continue
 
             #
-            # CSV : lu comme un tableau, sans filtre de nature.
+            # CSV : ses colonnes et son contenu determinent la
+            # nature avant toute alimentation des ventes.
             #
 
             if extension in self.CSV:
@@ -681,10 +757,37 @@ class UniversalDocumentReader:
                     matrix,
                     str(path),
                 )
-
-                self._note_kind(
-                    DocumentKindClassifier.VENTES
+                roles = self.engine.summary()["roles"]
+                content = " ".join(
+                    str(value)
+                    for row in matrix[:20]
+                    for value in row
+                    if value is not None
+                )[:20000]
+                classification = self.kinds.classify(
+                    path,
+                    content,
+                    roles=roles,
+                    roots=self._document_roots(),
                 )
+                self._record_classification(
+                    path,
+                    classification,
+                )
+                nature = classification["kind"]
+                self._note_kind(nature)
+
+                if not classification["commercial"]:
+                    self.tracked.append(
+                        {
+                            "document": path.name,
+                            "sheet": "",
+                            "nature": nature,
+                            "rows": len(rows),
+                            "supplier": "",
+                        }
+                    )
+                    continue
 
                 self._consume(
                     memory,
@@ -692,8 +795,8 @@ class UniversalDocumentReader:
                     path.name,
                     path.name,
                     "csv",
-                    DocumentKindClassifier.VENTES,
-                    True,
+                    nature,
+                    classification["commercial"],
                 )
 
                 continue

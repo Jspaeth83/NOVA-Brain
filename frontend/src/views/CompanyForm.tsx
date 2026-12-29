@@ -13,6 +13,7 @@ const EMPTY: CompanyDetails = {
   phone: "",
   siret: "",
   vat: "",
+  vat_rate: null,
 };
 
 const FIELDS: Array<{
@@ -27,6 +28,7 @@ const FIELDS: Array<{
   { key: "phone", label: "Telephone" },
   { key: "siret", label: "SIRET" },
   { key: "vat", label: "TVA intracom" },
+  { key: "vat_rate", label: "Taux de TVA (%)" },
 ];
 
 /*
@@ -55,7 +57,12 @@ export default function CompanyForm({
   function update(key: keyof CompanyDetails, value: string) {
     setValues((current) => ({
       ...current,
-      [key]: value,
+      [key]:
+        key === "vat_rate"
+          ? value.trim() === ""
+            ? null
+            : Number(value)
+          : value,
     }));
   }
 
@@ -70,8 +77,12 @@ export default function CompanyForm({
       setNote(result.message);
 
       onSaved?.(result.company);
-    } catch {
-      setNote("Enregistrement impossible.");
+    } catch (cause) {
+      setNote(
+        cause instanceof Error
+          ? cause.message
+          : "Enregistrement impossible.",
+      );
     } finally {
       setBusy(false);
     }
@@ -82,7 +93,8 @@ export default function CompanyForm({
       <h2>Coordonnees de l'emetteur</h2>
 
       <p className="nova-mode-help">
-        Ces informations figurent en tete de chaque document.
+        Ces informations figurent en tete de chaque document. Le taux de TVA
+        est requis pour calculer les commandes et n'a pas de valeur par défaut.
       </p>
 
       <div className="nova-field-grid">
@@ -94,7 +106,11 @@ export default function CompanyForm({
 
             <input
               className="nova-field-input"
-              value={values[field.key] || ""}
+              type={field.key === "vat_rate" ? "number" : "text"}
+              min={field.key === "vat_rate" ? 0 : undefined}
+              max={field.key === "vat_rate" ? 100 : undefined}
+              step={field.key === "vat_rate" ? "0.01" : undefined}
+              value={values[field.key] ?? ""}
               onChange={(event) =>
                 update(field.key, event.target.value)
               }

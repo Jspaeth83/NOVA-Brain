@@ -1,16 +1,17 @@
 import type { NavigationView } from "../types/navigation";
-import { Building2, ClipboardList, Compass, FileUp, LayoutDashboard, Radar, Tags, Users } from "lucide-react";
+import { Building2, ClipboardList, FileText, FileUp, LayoutDashboard, Radar, Settings2, Tags, Users } from "lucide-react";
 import "./rail-brand.css";
 
 const ITEMS = [
   { key: "dashboard", label: "Centre de décision", icon: LayoutDashboard },
   { key: "orders", label: "Commandes", icon: ClipboardList },
+  { key: "quotes", label: "Devis", icon: FileText },
   { key: "tariffs", label: "Tarifs", icon: Tags },
   { key: "watch", label: "Veille", icon: Radar },
-  { key: "sectors", label: "Marchés", icon: Compass },
   { key: "suppliers", label: "Fournisseurs", icon: Building2 },
   { key: "imports", label: "Import", icon: FileUp },
   { key: "accounts", label: "Comptes", icon: Users },
+  { key: "settings", label: "Réglages", icon: Settings2 },
 ] as const;
 
 type Props = {

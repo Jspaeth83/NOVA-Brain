@@ -26,24 +26,4 @@ class ChannelRecommender:
         if len(channels) == 1:
             return channels[0]
 
-        name = product_name.upper()
-
-        if (
-            "XO" in name
-            or "RHUM" in name
-            or "WHISKY" in name
-        ):
-
-            if "CHR" in channels:
-                return "CHR"
-
-        if (
-            "GIN" in name
-            or "VODKA" in name
-            or "LIQUEUR" in name
-        ):
-
-            if "CAVISTES" in channels:
-                return "CAVISTES"
-
-        return channels[0]
+        return ""

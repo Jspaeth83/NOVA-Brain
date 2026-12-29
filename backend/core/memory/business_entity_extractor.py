@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from backend.core.memory.business_entity import (
     BusinessEntity,
 )
@@ -8,6 +10,9 @@ from backend.core.memory.business_entity_detector import (
 
 from backend.core.memory.business_entity_type import (
     BusinessEntityType,
+)
+from backend.core.memory.document_kind_classifier import (
+    DocumentKindClassifier,
 )
 
 from backend.core.memory.product_ean_extractor import (
@@ -41,6 +46,11 @@ class BusinessEntityExtractor:
     ):
 
         entities = []
+
+        classification = DocumentKindClassifier().classify(
+            Path(document.record.path),
+            document.content or "",
+        )
 
         entity_type = (
             self.detector.detect(
@@ -117,6 +127,8 @@ class BusinessEntityExtractor:
         if (
             entity_type
             == BusinessEntityType.ORDER
+            and classification["kind"]
+            == DocumentKindClassifier.COMMANDE
         ):
 
             entities.append(
@@ -163,6 +175,8 @@ class BusinessEntityExtractor:
         if (
             entity_type
             == BusinessEntityType.PRODUCT
+            and classification["kind"]
+            == DocumentKindClassifier.TARIF
         ):
 
             entities.append(

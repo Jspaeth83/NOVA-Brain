@@ -70,6 +70,29 @@ def get_links():
         return {"links": _read()}
 
 
+@router.get("/suppliers/folders")
+def get_supplier_folders():
+    root = Workspace.current().documents().resolve()
+    if not root.is_dir():
+        return {"folders": []}
+    folders = []
+    for folder in root.rglob("*"):
+        try:
+            if not folder.is_dir() or folder.is_symlink():
+                continue
+            resolved = folder.resolve()
+            if not resolved.is_relative_to(root):
+                continue
+            folders.append({
+                "name": folder.name,
+                "path": resolved.relative_to(root).as_posix(),
+            })
+        except OSError:
+            continue
+    folders.sort(key=lambda item: item["path"].casefold())
+    return {"folders": folders}
+
+
 @router.post("/suppliers/links")
 def add_link(payload: LinkPayload):
     supplier = _supplier(payload.supplier)

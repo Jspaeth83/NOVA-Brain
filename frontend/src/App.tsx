@@ -12,11 +12,12 @@ import ConnectedProfiles from "./shell/ConnectedProfiles";
 import CommunicationBriefing from "./shell/CommunicationBriefing";
 import MailExportUpload from "./shell/MailExportUpload";
 import DashboardView from "./views/DashboardView";
+import OffersView from "./views/OffersView";
 import AccountsView from "./views/AccountsView";
 import ActionsView from "./views/ActionsView";
 import AnalysisView from "./views/AnalysisView";
 import WatchView from "./views/WatchView";
-import SectorsView from "./views/SectorsView";
+import SettingsView from "./views/SettingsView";
 import OrdersView from "./views/OrdersView";
 import IntegratedImportView from "./views/IntegratedImportView";
 import SuppliersView from "./views/SuppliersView";
@@ -69,14 +70,15 @@ function App() {
         <div className="nova-panel" key={`${view}-${reloadKey}`}>
           {view === "dashboard" && <DashboardView onRefresh={reloadViews} />}
           {view === "orders" && <OrdersView />}
+          {view === "quotes" && <OffersView />}
           {view === "tariffs" && <TariffsView />}
           {view === "actions" && <ActionsView />}
           {view === "watch" && <WatchView />}
-          {view === "sectors" && <SectorsView />}
           {view === "analysis" && <AnalysisView />}
           {view === "imports" && <IntegratedImportView onImported={reloadViews} />}
           {view === "suppliers" && <SuppliersView />}
           {view === "accounts" && <><CommunicationBriefing key={reloadKey} /><ConnectedProfiles /><MailExportUpload onImported={reloadViews} /><AccountsView /></>}
+          {view === "settings" && <SettingsView />}
           {view === "tariffs" && <LinkedDocuments tab="tarifs" />}
           {view === "suppliers" && <LinkedDocuments tab="fournisseurs" />}
           {view === "orders" && <LinkedDocuments tab="commandes" />}

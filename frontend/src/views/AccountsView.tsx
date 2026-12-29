@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-import type {
-  AccountState,
-  MessagesResult,
-  Rules,
-} from "../types/accounts";
+import type { MessagesResult, Rules } from "../types/accounts";
 
 import {
-  getAccounts,
   getMessages,
   getRules,
   importPath,
@@ -48,7 +43,7 @@ import { tauriAvailable } from "../services/filesService";
  * sans directive.
  */
 
-type Kind = "mailbox" | "supplier";
+type Kind = "supplier";
 
 /*
  * Attribut non standard suivi par les navigateurs Chromium pour
@@ -60,26 +55,21 @@ const FOLDER_PICKER: Record<string, string> = {
 };
 
 export default function AccountsView() {
-  const [state, setState] = useState<AccountState | null>(null);
   const [messages, setMessages] = useState<MessagesResult | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const fileRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
-  const pending = useRef<Kind>("mailbox");
 
   async function refresh() {
     try {
-      const [accountValue, messageValue, ruleValue] =
+      const [messageValue, ruleValue] =
         await Promise.all([
-          getAccounts(),
           getMessages(),
           getRules(),
         ]);
 
-      setState(accountValue);
       setMessages(messageValue);
       setRules(ruleValue);
     } catch (cause) {
@@ -92,8 +82,25 @@ export default function AccountsView() {
   }
 
   useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    Promise.all([getMessages(), getRules()])
+      .then(([messageValue, ruleValue]) => {
+        if (!active) return;
+        setMessages(messageValue);
+        setRules(ruleValue);
+      })
+      .catch((cause) => {
+        if (active) {
+          setStatus(
+            cause instanceof Error
+              ? cause.message
+              : "Comptes indisponibles.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   /*
@@ -134,7 +141,7 @@ export default function AccountsView() {
         );
 
         const selected = await dialog.open({
-          directory: kind === "supplier",
+          directory: true,
           multiple: false,
         });
 
@@ -164,13 +171,7 @@ export default function AccountsView() {
      * au backend un chemin qui n'existe pas chez lui.
      */
 
-    pending.current = kind;
-
-    if (kind === "supplier") {
-      folderRef.current?.click();
-    } else {
-      fileRef.current?.click();
-    }
+    folderRef.current?.click();
 
     setStatus(
       "Dans le navigateur, le selecteur ne transmet pas " +
@@ -192,7 +193,7 @@ export default function AccountsView() {
     const first = list[0] as File & { path?: string };
 
     if (first.path) {
-      await run(first.path, pending.current);
+      await run(first.path, "supplier");
 
       return;
     }
@@ -226,7 +227,7 @@ export default function AccountsView() {
     }
   }
 
-  if (!state || !rules) {
+  if (!rules) {
     return (
       <div className="nova-empty">
         {status || "Chargement des comptes..."}
@@ -237,29 +238,20 @@ export default function AccountsView() {
   return (
     <div className="nova-accounts">
       <p className="nova-lead-text">
-        NOVA range ses donnees lui-meme : vous choisissez un
-        fichier ou un dossier, il s'occupe du reste.
+        Consultez les messages importés et configurez vos règles
+        de tri. Les connexions autorisées et l'import sont gérés ci-dessus.
       </p>
 
       <section className="nova-orders-section">
-        <h2>Integrer vos messages</h2>
+        <h2>Importer un dossier fournisseur</h2>
 
         <p className="nova-mode-help">
-          Choisissez un export de votre boite mail. NOVA le
-          recupere, le trie et repere les urgences.
+          Dans l'application de bureau, choisissez un dossier fournisseur.
+          L'import dans un navigateur nécessite de déposer les documents dans
+          Documents via l'onglet Import.
         </p>
 
         <div className="nova-import-actions">
-          <button
-            className="nova-ghost"
-            onClick={() => pick("mailbox")}
-            disabled={busy}
-          >
-            {busy
-              ? "Import en cours..."
-              : "Choisir un fichier de messages"}
-          </button>
-
           <button
             className="nova-ghost"
             onClick={() => pick("supplier")}
@@ -270,14 +262,6 @@ export default function AccountsView() {
         </div>
 
         <input
-          ref={fileRef}
-          type="file"
-          hidden
-          accept=".mbox,.eml,.txt,.csv,.xlsx,.pdf,.docx"
-          onChange={onFiles}
-        />
-
-        <input
           ref={folderRef}
           type="file"
           hidden
@@ -285,16 +269,6 @@ export default function AccountsView() {
           {...FOLDER_PICKER}
           onChange={onFiles}
         />
-
-        <p
-          className={
-            state.mailbox.usable
-              ? "nova-status"
-              : "nova-mode-help"
-          }
-        >
-          {state.mailbox.message}
-        </p>
 
         {status && (
           <div className="nova-status">{status}</div>
@@ -358,7 +332,7 @@ export default function AccountsView() {
         <RuleField
           label="Domaines professionnels"
           value={rules.domains_pro}
-          placeholder="gsa88.fr, drink-eat.fr"
+          placeholder=""
           onSave={(value) =>
             persist({ ...rules, domains_pro: value })
           }
@@ -367,7 +341,7 @@ export default function AccountsView() {
         <RuleField
           label="Domaines personnels"
           value={rules.domains_perso}
-          placeholder="gmail.com, orange.fr"
+          placeholder=""
           onSave={(value) =>
             persist({ ...rules, domains_perso: value })
           }
@@ -376,7 +350,7 @@ export default function AccountsView() {
         <RuleField
           label="Adresses toujours professionnelles"
           value={rules.known_pro}
-          placeholder="prenom.nom@fournisseur.fr"
+          placeholder=""
           onSave={(value) =>
             persist({ ...rules, known_pro: value })
           }
@@ -385,58 +359,13 @@ export default function AccountsView() {
         <RuleField
           label="Mots qui rendent un message urgent"
           value={rules.urgent_words}
-          placeholder="urgent, relance, rupture"
+          placeholder=""
           onSave={(value) =>
             persist({ ...rules, urgent_words: value })
           }
         />
       </section>
 
-      <section className="nova-orders-section">
-        <h2>Comptes connectes</h2>
-
-        <p className="nova-mode-help">
-          La connexion par autorisation chez votre fournisseur
-          demande des identifiants d'application, que vous seul
-          pouvez creer. Tant qu'ils ne sont pas renseignes, NOVA
-          n'affiche aucun bouton : il ne propose pas un geste
-          qu'il ne peut pas tenir.
-        </p>
-
-        {state.providers.map((provider) => (
-          <div key={provider.id} className="nova-signal">
-            <div className="nova-signal-meta">
-              <span className="nova-signal-source">
-                {provider.name}
-              </span>
-
-              <span>
-                {provider.kind === "mail"
-                  ? "Messages"
-                  : "Agenda"}
-              </span>
-
-              <span
-                className={
-                  provider.connected
-                    ? "nova-tag"
-                    : "nova-mode-help"
-                }
-              >
-                {provider.state}
-              </span>
-            </div>
-
-            {!provider.configured && (
-              <p className="nova-mode-help">
-                {provider.how_to}
-              </p>
-            )}
-          </div>
-        ))}
-
-        <p className="nova-mode-help">{state.note}</p>
-      </section>
     </div>
   );
 }

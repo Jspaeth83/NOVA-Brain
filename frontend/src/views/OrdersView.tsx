@@ -7,8 +7,10 @@ import {
   getTemplate,
   makeProforma,
 } from "../services/ordersService";
+import { getOrderDocuments } from "../services/classifiedDocumentsService";
 
 import { openPath } from "../services/filesService";
+import type { ClassifiedDocument } from "../types/classifiedDocument";
 
 import type {
   CompanyDetails,
@@ -59,6 +61,12 @@ export default function OrdersView() {
 
   const [loading, setLoading] = useState(true);
 
+  const [detectedDocuments, setDetectedDocuments] = useState<
+    ClassifiedDocument[]
+  >([]);
+
+  const [documentsError, setDocumentsError] = useState("");
+
   async function reload() {
     try {
       const value = await getOrders();
@@ -75,10 +83,60 @@ export default function OrdersView() {
     } finally {
       setLoading(false);
     }
+
+    try {
+      const result = await getOrderDocuments();
+      setDetectedDocuments(result.documents);
+      setDocumentsError("");
+    } catch (cause) {
+      setDocumentsError(
+        cause instanceof Error
+          ? cause.message
+          : "Documents détectés indisponibles.",
+      );
+    }
   }
 
   useEffect(() => {
-    reload();
+    let active = true;
+    getOrders()
+      .then((value) => {
+        if (!active) return;
+        setPlan(value);
+        setCompany(value.company);
+        setError("");
+      })
+      .catch((cause) => {
+        if (active) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Commandes indisponibles.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    getOrderDocuments()
+      .then((result) => {
+        if (active) {
+          setDetectedDocuments(result.documents);
+          setDocumentsError("");
+        }
+      })
+      .catch((cause) => {
+        if (active) {
+          setDocumentsError(
+            cause instanceof Error
+              ? cause.message
+              : "Documents détectés indisponibles.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function openDocument(path: string) {
@@ -114,8 +172,12 @@ export default function OrdersView() {
       setMode("liste");
 
       await reload();
-    } catch {
-      setNote("Creation impossible.");
+    } catch (cause) {
+      setNote(
+        cause instanceof Error
+          ? cause.message
+          : "Creation impossible.",
+      );
     }
   }
 
@@ -260,11 +322,54 @@ export default function OrdersView() {
         <OrderBuilder
           onCancel={() => setMode("liste")}
           onSubmit={create}
+          vatRate={company?.vat_rate ?? null}
         />
       )}
 
       {mode === "liste" && (
         <>
+          <section className="nova-orders-section">
+            <h2>Commandes détectées ({detectedDocuments.length})</h2>
+            <p className="nova-mode-help">
+              Pièces repérées par l’analyse documentaire. Elles restent à leur
+              emplacement d’origine et ne sont pas ajoutées au registre des
+              commandes créées dans NOVA.
+            </p>
+            {documentsError && (
+              <div className="nova-empty">{documentsError}</div>
+            )}
+            {!documentsError && detectedDocuments.length === 0 && (
+              <div className="nova-empty">
+                Aucune commande détectée dans les documents analysés.
+              </div>
+            )}
+            {detectedDocuments.map((document) => (
+              <article key={document.path} className="nova-signal">
+                <div className="nova-signal-meta">
+                  <span className="nova-signal-source">Commande détectée</span>
+                  <span>{document.relative_path || document.name}</span>
+                </div>
+                <h3 className="nova-signal-title">{document.name}</h3>
+                <div className="nova-signal-actions">
+                  <button
+                    type="button"
+                    className="nova-primary"
+                    onClick={() => openDocument(document.path)}
+                  >
+                    Ouvrir le document
+                  </button>
+                  <button
+                    type="button"
+                    className="nova-ghost"
+                    onClick={() => openFolder(document.path)}
+                  >
+                    Afficher dans le dossier
+                  </button>
+                </div>
+              </article>
+            ))}
+          </section>
+
           <section className="nova-orders-section">
             <h2>Modeles a telecharger</h2>
 

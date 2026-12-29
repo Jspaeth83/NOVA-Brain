@@ -1,4 +1,4 @@
-import type { OrderPlan } from "../types/orders";
+import type { CompanyDetails, OrderPlan } from "../types/orders";
 import { apiGet, apiPost } from "./apiClient";
 
 export function getOrders() {
@@ -71,15 +71,4 @@ export interface OrderLinePayload {
   unit: string;
   price: number;
   discount: number;
-}
-
-export interface CompanyDetails {
-  name: string;
-  address: string;
-  postal: string;
-  city: string;
-  email: string;
-  phone: string;
-  siret: string;
-  vat: string;
 }

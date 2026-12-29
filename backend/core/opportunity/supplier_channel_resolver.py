@@ -27,8 +27,4 @@ class SupplierChannelResolver:
 
             return profile.channels
 
-        return [
-            "GMS",
-            "CHR",
-            "CAVISTES",
-        ]
+        return []

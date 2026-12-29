@@ -13,6 +13,7 @@ document.
 
   VENTES      lignes de vente, alimentent le CA et les commissions
   TARIF       produits et prix, alimentent le catalogue seulement
+  DEVIS       proposition commerciale, n'alimente aucun chiffre
   COMMANDE    piece de suivi, ne produit aucun chiffre
   LIVRAISON   piece de suivi, ne produit aucun chiffre
   PROFORMA    piece de suivi, ne produit aucun chiffre
@@ -50,6 +51,7 @@ class DocumentKindClassifier:
 
     VENTES = "ventes"
     TARIF = "tarif"
+    DEVIS = "devis"
     COMMANDE = "commande"
     LIVRAISON = "livraison"
     PROFORMA = "proforma"
@@ -65,6 +67,7 @@ class DocumentKindClassifier:
     COMMERCIALES = (VENTES,)
 
     SUIVI = (
+        DEVIS,
         COMMANDE,
         LIVRAISON,
         PROFORMA,
@@ -97,6 +100,12 @@ class DocumentKindClassifier:
         "livraisons": LIVRAISON,
         "commande": COMMANDE,
         "commandes": COMMANDE,
+        "devis": DEVIS,
+        "offre": DEVIS,
+        "offres": DEVIS,
+        "offres de prix": DEVIS,
+        "quote": DEVIS,
+        "quotes": DEVIS,
         "bon de commande": COMMANDE,
         "bons de commande": COMMANDE,
         "proforma": PROFORMA,
@@ -119,14 +128,17 @@ class DocumentKindClassifier:
     #
 
     CONTENT: Dict[str, str] = {
+        "devis": (
+            "devis|offre de prix|offre commerciale|"
+            "proposition commerciale|quotation|quote"
+        ),
         "proforma": (
             "facture pro forma|facture proforma|"
-            "pro forma|proforma|offre de prix|"
-            "offre commerciale"
+            "pro forma|proforma"
         ),
         "commande": (
             "bon de commande|numero de commande|"
-            "n° de commande|commande n|date de commande|"
+            "n° de commande|commande n|"
             "notre commande|votre commande"
         ),
         "livraison": (
@@ -153,6 +165,10 @@ class DocumentKindClassifier:
     NAME_PATTERNS: Dict[str, str] = {
         "proforma": (
             r"pro[\s_-]?forma|\bpf[\s_-]?\d"
+        ),
+        "devis": (
+            r"\bdevis\b|\bquote\b|"
+            r"offre[\s_-]?(?:de[\s_-]?)?prix"
         ),
         "commande": (
             r"\bbc[\s_-]?\d|bon[\s_-]?de[\s_-]?commande|"
@@ -416,6 +432,26 @@ class DocumentKindClassifier:
                 }
 
         content_kind = self._from_content(content)
+
+        if (
+            content_kind == self.FACTURE
+            and roles
+            and {"revenue", "commission"}.intersection(roles)
+        ):
+            normalized = self._plain(content)
+            explicit_invoice = any(
+                marker in normalized
+                for marker in (
+                    "facture n",
+                    "n° de facture",
+                    "n de facture",
+                    "total ttc",
+                    "montant ttc",
+                    "a payer",
+                )
+            )
+            if not explicit_invoice:
+                content_kind = None
 
         if content_kind:
 

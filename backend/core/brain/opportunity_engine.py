@@ -48,16 +48,11 @@ class OpportunityEngine:
                     "action": (
                         "Augmenter le chiffre d'affaires"
                     ),
-                    "priority": 5,
-                    "potential": revenue
-                    * 0.15,
                 }
             )
 
         results.sort(
-            key=lambda x: x[
-                "potential"
-            ],
+            key=lambda x: x["revenue"],
             reverse=True,
         )
 
@@ -104,16 +99,11 @@ class OpportunityEngine:
                     "action": (
                         "Développer le partenariat"
                     ),
-                    "priority": 4,
-                    "potential": revenue
-                    * 0.10,
                 }
             )
 
         results.sort(
-            key=lambda x: x[
-                "potential"
-            ],
+            key=lambda x: x["revenue"],
             reverse=True,
         )
 
@@ -139,10 +129,7 @@ class OpportunityEngine:
         )
 
         opportunities.sort(
-            key=lambda x: (
-                x["priority"],
-                x["potential"],
-            ),
+            key=lambda x: x["revenue"],
             reverse=True,
         )
 

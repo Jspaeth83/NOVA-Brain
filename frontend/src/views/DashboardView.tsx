@@ -5,11 +5,8 @@ import { getKnowledgeSummary } from "../services/knowledgeService";
 import type { ActionPlan, ActionItem } from "../types/actions";
 import type { Briefing } from "../types/briefing";
 import type { KnowledgeSummary } from "../types/knowledge";
+import BudgetPerformancePanel from "./BudgetPerformancePanel";
 
-const TIMEOUT = 8000;
-function withDeadline<T>(work: Promise<T>): Promise<T> {
-  return Promise.race([work, new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error("Délai dépassé")), TIMEOUT))]);
-}
 function amount(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " EUR" : "Non disponible";
 }
@@ -42,7 +39,7 @@ export default function DashboardView({ onRefresh }: { onRefresh?: () => void })
   const [speaking, setSpeaking] = useState(false);
   useEffect(() => {
     let active = true;
-    Promise.allSettled([withDeadline(getKnowledgeSummary()), withDeadline(getActionPlan()), withDeadline(getBriefing())])
+    Promise.allSettled([getKnowledgeSummary(), getActionPlan(), getBriefing()])
       .then(([knowledgeResult, planResult, briefingResult]) => {
         if (!active) return;
         if (knowledgeResult.status === "fulfilled") setKnowledge(knowledgeResult.value);
@@ -62,8 +59,14 @@ export default function DashboardView({ onRefresh }: { onRefresh?: () => void })
     setSpeaking(true);
     window.speechSynthesis.speak(utterance);
   }
-  if (pending) return <div className="nova-empty">Lecture de la situation…</div>;
-  if (error) return <div className="nova-empty" role="alert">{error}</div>;
+  if (pending) return <div className="nova-center">
+    <div className="nova-empty">Analyse des documents en cours… Le premier chargement peut prendre quelques minutes.</div>
+    <BudgetPerformancePanel />
+  </div>;
+  if (error) return <div className="nova-center">
+    <div className="nova-empty" role="alert">{error}</div>
+    <BudgetPerformancePanel />
+  </div>;
   const hasDocuments = Boolean(knowledge && knowledge.documents > 0);
   const evidenced = (plan?.week?.actions ?? []).filter((action) => (action.sources ?? []).some((source) => Boolean(source.url || source.evidence)));
   return <div className="nova-center">
@@ -78,6 +81,7 @@ export default function DashboardView({ onRefresh }: { onRefresh?: () => void })
         <Metric label="CA identifié" value={knowledge.revenue} currency />
       </div> : <p className="nova-empty">Aucune donnée documentaire disponible. Importez vos documents pour alimenter les indicateurs.</p>}
     </section>}
+    <BudgetPerformancePanel />
     {hasDocuments && briefing?.spoken && <section className="nova-verdict"><p className="nova-verdict-text">{briefing.spoken}</p><div className="nova-verdict-actions"><button type="button" className="nova-primary" onClick={speak} disabled={speaking}>{speaking ? "Lecture…" : "Écouter le briefing"}</button>{onRefresh && <button type="button" className="nova-ghost" onClick={onRefresh}>Rafraîchir</button>}</div></section>}
     <section className="nova-watch-group"><h2>Actions étayées par une source</h2>
       {hasDocuments && evidenced.length > 0 ? evidenced.map((action, index) => <EvidenceAction key={`${action.rank}-${index}`} action={action} />)

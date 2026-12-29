@@ -33,6 +33,7 @@ export interface CompanyDetails {
   phone: string;
   siret: string;
   vat: string;
+  vat_rate: number | null;
 }
 
 export interface OrderPlan {

@@ -30,3 +30,15 @@ def get_offers():
         })
     offers.sort(key=lambda item: (str(item["supplier"]).casefold(), str(item["product"]).casefold()))
     return offers
+
+
+@router.get("/quotes")
+def get_quotes():
+    MemoryCache.memory()
+    builder = MemoryCache.last_builder()
+    documents = [
+        document
+        for document in getattr(builder, "classified_documents", [])
+        if document.get("kind") == "devis"
+    ]
+    return {"documents": documents, "count": len(documents)}

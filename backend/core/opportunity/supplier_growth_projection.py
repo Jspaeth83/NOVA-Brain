@@ -1,45 +1,28 @@
+import math
+
+
 class SupplierGrowthProjection:
 
     def project(
         self,
         portfolio,
-        score: float,
+        revenue_growth_rate: float | None = None,
+        commission_growth_rate: float | None = None,
     ):
-
-        revenue_gain = 0.0
-        commission_gain = 0.0
-
-        if score < 80:
-
-            revenue_gain = (
-                portfolio.total_potential_revenue
-                * 0.50
-            )
-
-            commission_gain = (
-                portfolio.total_potential_commission
-                * 0.50
-            )
-
-        else:
-
-            revenue_gain = (
-                portfolio.total_potential_revenue
-                * 0.10
-            )
-
-            commission_gain = (
-                portfolio.total_potential_commission
-                * 0.10
-            )
+        def project_value(value, rate):
+            if rate is None:
+                return None
+            if not math.isfinite(rate) or rate < 0:
+                raise ValueError("Growth rates must be finite and non-negative.")
+            return round(value * rate, 2)
 
         return {
-            "revenue_gain": round(
-                revenue_gain,
-                2,
+            "revenue_gain": project_value(
+                portfolio.total_potential_revenue,
+                revenue_growth_rate,
             ),
-            "commission_gain": round(
-                commission_gain,
-                2,
+            "commission_gain": project_value(
+                portfolio.total_potential_commission,
+                commission_growth_rate,
             ),
         }

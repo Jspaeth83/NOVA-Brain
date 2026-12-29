@@ -8,14 +8,26 @@ from datetime import date
 from math import isfinite
 from typing import Any
 
+from backend.intelligence.analysis_thresholds import (
+    load_analysis_thresholds,
+    validate_analysis_thresholds,
+)
 
 class OpportunityDetector:
-    DEPENDENCY_THRESHOLD = 25.0
-    CRITICAL_THRESHOLD = 40.0
-    CONCENTRATION_THRESHOLD = 10.0
-    INACTIVE_MONTHS = 3
-    MIN_MONTHS_FOR_TREND = 6
-    GROWTH_THRESHOLD = 20.0
+    def __init__(self, thresholds=None):
+        self.thresholds = (
+            load_analysis_thresholds()
+            if thresholds is None
+            else validate_analysis_thresholds(thresholds)
+        )
+
+    @staticmethod
+    def _severity(value, warning, critical):
+        if critical is not None and value >= critical:
+            return "critique"
+        if warning is not None and value >= warning:
+            return "eleve"
+        return ""
 
     @staticmethod
     def _period(value):
@@ -88,9 +100,14 @@ class OpportunityDetector:
                     "share": round(share, 2),
                     "client_count": len(clients_by_supplier[supplier]),
                 })
-                if share >= self.DEPENDENCY_THRESHOLD:
+                severity = self._severity(
+                    share,
+                    self.thresholds["supplier_dependency_warning_pct"],
+                    self.thresholds["supplier_dependency_critical_pct"],
+                )
+                if severity:
                     risks.append({
-                        "type": "supplier_dependency", "severity": "critique" if share >= self.CRITICAL_THRESHOLD else "eleve",
+                        "type": "supplier_dependency", "severity": severity,
                         "title": f"Concentration fournisseur : {supplier}",
                         "detail": f"{share:.1f} % du chiffre d'affaires analysé ({revenue:,.2f} EUR) concerne ce fournisseur.",
                         "supplier": supplier, "revenue": round(revenue, 2),
@@ -99,9 +116,14 @@ class OpportunityDetector:
                     })
             for client, revenue in by_client.items():
                 share = revenue / total_revenue * 100
-                if share >= self.CONCENTRATION_THRESHOLD:
+                severity = self._severity(
+                    share,
+                    self.thresholds["client_concentration_warning_pct"],
+                    self.thresholds["client_concentration_critical_pct"],
+                )
+                if severity:
                     risks.append({
-                        "type": "client_concentration", "severity": "critique" if share >= 20 else "eleve",
+                        "type": "client_concentration", "severity": severity,
                         "title": f"Concentration client : {client}",
                         "detail": f"{share:.1f} % du chiffre d'affaires analysé ({revenue:,.2f} EUR) concerne ce client.",
                         "client": client, "revenue": round(revenue, 2),
@@ -112,15 +134,24 @@ class OpportunityDetector:
         # Inactivity is measured relative to the last imported order month,
         # not the current date, which may be far beyond the available history.
         reference = max(periods) if periods else None
-        if reference and len(periods) >= 2:
+        inactive_warning = self.thresholds["inactive_months_warning"]
+        inactive_critical = self.thresholds["inactive_months_critical"]
+        if reference and len(periods) >= 2 and (
+            inactive_warning is not None or inactive_critical is not None
+        ):
             ref_index = reference[0] * 12 + reference[1]
             for client, months in client_months.items():
                 last = max(months)
                 gap = ref_index - (last[0] * 12 + last[1])
-                if gap >= self.INACTIVE_MONTHS:
+                severity = self._severity(
+                    gap,
+                    inactive_warning,
+                    inactive_critical,
+                )
+                if severity:
                     revenue = by_client[client]
                     risks.append({
-                        "type": "inactive_client", "severity": "critique" if gap >= 6 else "eleve",
+                        "type": "inactive_client", "severity": severity,
                         "title": f"Absence de commandes observée : {client}",
                         "detail": f"Aucune commande identifiée depuis {gap} mois dans les données importées. CA historique : {revenue:,.2f} EUR.",
                         "client": client, "revenue": round(revenue, 2),
