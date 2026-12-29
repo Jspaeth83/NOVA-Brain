@@ -1,9 +1,8 @@
 """
-Routes /translate : traduction a la demande.
+Routes /translate : traduction locale des articles de veille.
 
-L'utilisateur choisit de traduire un article. NOVA ne traduit
-jamais d'office : l'original reste la reference, la traduction est
-un confort.
+L'interface declenche la traduction des articles non francophones
+au fur et a mesure de leur affichage. L'original reste la reference.
 
     GET  /translate/status   le moteur local repond-il ?
     POST /translate          traduit un texte

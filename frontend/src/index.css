@@ -1063,6 +1063,27 @@ body {
   gap: 5px;
 }
 
+.nova-sector-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.nova-sector-sources > span {
+  padding: 3px 6px;
+  border: 1px solid var(--nova-line);
+  border-radius: 2px;
+  color: var(--nova-ice);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.nova-sector-sources > .is-restricted {
+  border-color: rgba(255, 170, 72, 0.35);
+  color: #efb26f;
+}
+
 .nova-lang {
   font-size: 8.5px;
   letter-spacing: 0.16em;

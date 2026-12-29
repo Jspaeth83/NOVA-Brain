@@ -1,9 +1,9 @@
 """
-Traduction a la demande, par le moteur local de NOVA.
+Traduction automatique, par le moteur local de NOVA.
 
 PRINCIPE : l'original fait foi. NOVA n'affiche jamais une traduction
-a la place du texte source. L'utilisateur garde l'article d'origine,
-son lien vers le media, et demande la traduction s'il la veut.
+a la place du texte source. L'interface traduit automatiquement les
+articles non francophones lorsqu'ils sont affiches.
 
 AUCUNE CLE, AUCUN COUT : la traduction passe par Ollama, deja
 installe sur la machine. Si Ollama ne repond pas, NOVA le dit et

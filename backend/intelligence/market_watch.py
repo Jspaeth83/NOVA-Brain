@@ -59,7 +59,7 @@ class MarketWatch:
                 "/arc/outboundfeeds/rss/"
             ),
             "lang": "fr",
-            "status": "verifie",
+            "status": "restreint",
         },
     )
 
@@ -250,15 +250,23 @@ class MarketWatch:
         sectors = self.config.get("sectors") or []
 
         if sectors:
-
-            return SectorCatalog.sources_for(
-                sectors
+            sources = SectorCatalog.sources_for(sectors)
+        else:
+            sources = list(
+                self.config.get("sources")
+                or self.DEFAULT_SOURCES
             )
-
-        return list(
-            self.config.get("sources")
-            or self.DEFAULT_SOURCES
-        )
+        restricted_urls = {
+            source["url"]
+            for sector_key in SectorCatalog.keys()
+            for source in SectorCatalog.get(sector_key)["sources"]
+            if source.get("status") == "restreint"
+        }
+        return [
+            source for source in sources
+            if source.get("status") != "restreint"
+            and source.get("url") not in restricted_urls
+        ]
 
     #
     # --------------------------------------------------

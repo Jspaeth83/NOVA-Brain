@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Compass, SlidersHorizontal } from "lucide-react";
+import { Compass, FileText, SlidersHorizontal } from "lucide-react";
 
 import {
   getAnalysisThresholds,
   saveAnalysisThresholds,
 } from "../services/analysisSettingsService";
 import type { AnalysisThresholds } from "../services/analysisSettingsService";
+import LegalNoticeView from "./LegalNoticeView";
 import SectorsView from "./SectorsView";
 
 type FieldName = keyof AnalysisThresholds;
@@ -46,7 +47,7 @@ export default function SettingsView() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [section, setSection] = useState<"thresholds" | "markets">("thresholds");
+  const [section, setSection] = useState<"thresholds" | "markets" | "legal">("thresholds");
 
   useEffect(() => {
     let active = true;
@@ -121,10 +122,21 @@ export default function SettingsView() {
           <Compass size={17} aria-hidden="true" />
           Marchés
         </button>
+        <button
+          type="button"
+          className={section === "legal" ? "nova-primary" : "nova-ghost"}
+          aria-current={section === "legal" ? "page" : undefined}
+          onClick={() => setSection("legal")}
+        >
+          <FileText size={17} aria-hidden="true" />
+          Mentions légales
+        </button>
       </nav>
 
       {section === "markets" ? (
         <SectorsView />
+      ) : section === "legal" ? (
+        <LegalNoticeView />
       ) : (
         <div className="max-w-4xl mx-auto space-y-6">
           <section className="bg-white rounded-2xl border border-zinc-200 p-6">

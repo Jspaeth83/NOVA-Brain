@@ -91,9 +91,15 @@ function SectorsView() {
     }
   }
 
-  const sourceCount = sectors
-    .filter((sector) => selected.includes(sector.key))
-    .reduce((total, sector) => total + sector.source_count, 0);
+  const sourceCount = new Set(
+    sectors
+      .filter((sector) => selected.includes(sector.key))
+      .flatMap((sector) =>
+        sector.sources
+          .filter((source) => source.status !== "restreint")
+          .map((source) => source.url),
+      ),
+  ).size;
 
   if (loading) {
     return (
@@ -186,6 +192,19 @@ function SectorsView() {
                 ).map((lang) => (
                   <span key={lang} className="nova-lang">
                     {lang.toUpperCase()}
+                  </span>
+                ))}
+              </span>
+
+              <span className="nova-sector-sources">
+                {sector.sources.map((source) => (
+                  <span
+                    key={`${source.name}-${source.url}`}
+                    className={source.status === "restreint" ? "is-restricted" : undefined}
+                    title={source.status === "restreint" ? "Ce flux refuse actuellement les requêtes RSS de NOVA." : "Flux RSS inclus dans la veille."}
+                  >
+                    {source.name} ({source.lang.toUpperCase()})
+                    {source.status === "restreint" ? " · accès restreint" : ""}
                   </span>
                 ))}
               </span>

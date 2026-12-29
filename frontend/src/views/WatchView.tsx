@@ -1,14 +1,71 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { WatchResult, WatchSignal } from "../types/watch";
 
 import { getWatch } from "../services/watchService";
-import { translateText } from "../services/translateService";
+import { getTranslateStatus, translateText } from "../services/translateService";
+
+type TranslationJob = {
+  key: string;
+  text: string;
+  sourceLang: string;
+  resolve: (value: string) => void;
+  reject: (reason: Error) => void;
+};
+
+const translationCache = new Map<string, Promise<string>>();
+const translationQueue: TranslationJob[] = [];
+let activeTranslations = 0;
+
+function drainTranslationQueue() {
+  while (activeTranslations < 1 && translationQueue.length > 0) {
+    const job = translationQueue.shift();
+    if (!job) return;
+    activeTranslations += 1;
+    translateText(job.text, job.sourceLang)
+      .then((result) => {
+        if (!result.success || !result.translated) {
+          throw new Error(result.message || "Traduction indisponible.");
+        }
+        job.resolve(result.translated);
+      })
+      .catch((cause: unknown) => {
+        translationCache.delete(job.key);
+        job.reject(cause instanceof Error ? cause : new Error("Traduction impossible."));
+      })
+      .finally(() => {
+        activeTranslations -= 1;
+        drainTranslationQueue();
+      });
+  }
+}
+
+function autoTranslate(signal: WatchSignal): Promise<string> {
+  const text = `${signal.title}. ${signal.summary}`;
+  const key = `${signal.lang}\u0000${text}`;
+  const cached = translationCache.get(key);
+  if (cached) return cached;
+
+  const promise = new Promise<string>((resolve, reject) => {
+    translationQueue.push({
+      key,
+      text,
+      sourceLang: signal.lang,
+      resolve,
+      reject,
+    });
+    drainTranslationQueue();
+  });
+  translationCache.set(key, promise);
+  return promise;
+}
 
 export default function WatchView() {
   const [watch, setWatch] = useState<WatchResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [translationAvailable, setTranslationAvailable] = useState<boolean | null>(null);
+  const [translationMessage, setTranslationMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -35,6 +92,26 @@ export default function WatchView() {
         }
       });
 
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getTranslateStatus()
+      .then((status) => {
+        if (!active) return;
+        setTranslationAvailable(status.available);
+        setTranslationMessage(status.message);
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setTranslationAvailable(false);
+        setTranslationMessage(
+          cause instanceof Error ? cause.message : "État du moteur de traduction indisponible.",
+        );
+      });
     return () => {
       active = false;
     };
@@ -70,6 +147,14 @@ export default function WatchView() {
           : ""}
       </p>
 
+      <p className="nova-mode-help" role="status">
+        {translationAvailable === null
+          ? "Vérification de la traduction automatique…"
+          : translationAvailable
+            ? "Les articles non francophones sont traduits automatiquement à leur affichage. Le texte original reste visible."
+            : `Traduction automatique indisponible : ${translationMessage}`}
+      </p>
+
       {own.length > 0 && (
         <section className="nova-watch-group">
           <h2>
@@ -86,6 +171,7 @@ export default function WatchView() {
               key={signal.rank}
               signal={signal}
               highlight
+              translationAvailable={translationAvailable === true}
             />
           ))}
         </section>
@@ -96,7 +182,11 @@ export default function WatchView() {
           <h2>Par rayon ({others.length})</h2>
 
           {others.map((signal) => (
-            <Signal key={signal.rank} signal={signal} />
+            <Signal
+              key={signal.rank}
+              signal={signal}
+              translationAvailable={translationAvailable === true}
+            />
           ))}
         </section>
       )}
@@ -142,54 +232,81 @@ export default function WatchView() {
  * Un article de veille.
  *
  * L'ORIGINAL FAIT FOI : le titre et le resume restent affiches
- * tels que la source les publie. La traduction est un confort,
- * propose seulement sur les articles non francophones, et elle
- * s'affiche SOUS l'original, jamais a sa place.
+ * tels que la source les publie. La traduction automatique est un
+ * confort reserve aux articles non francophones ; elle s'affiche
+ * sous l'original, jamais a sa place.
  */
 
 function Signal({
   signal,
   highlight,
+  translationAvailable,
 }: {
   signal: WatchSignal;
   highlight?: boolean;
+  translationAvailable: boolean;
 }) {
   const [translation, setTranslation] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const articleRef = useRef<HTMLElement | null>(null);
 
-  async function translate() {
-    setBusy(true);
-    setNote("");
-
-    try {
-      const result = await translateText(
-        `${signal.title}. ${signal.summary}`,
-        signal.lang || "en",
-      );
-
-      if (result.success && result.translated) {
-        setTranslation(result.translated);
-
-        if (result.note) {
-          setNote(result.note);
-        }
-      } else {
-        setNote(
-          result.message || "Traduction indisponible.",
-        );
-      }
-    } catch {
-      setNote("Traduction impossible.");
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    if (!translationAvailable || !signal.translatable || signal.lang === "fr") {
+      return;
     }
-  }
+
+    const article = articleRef.current;
+    if (!article) return;
+
+    let active = true;
+    let started = false;
+    const startTranslation = () => {
+      if (started) return;
+      started = true;
+      setBusy(true);
+      autoTranslate(signal)
+        .then((translated) => {
+          if (active) setTranslation(translated);
+        })
+        .catch((cause: unknown) => {
+          if (active) {
+            setNote(cause instanceof Error ? cause.message : "Traduction impossible.");
+          }
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    };
+
+    if (!("IntersectionObserver" in window)) {
+      startTranslation();
+      return () => {
+        active = false;
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          observer.disconnect();
+          startTranslation();
+        }
+      },
+      { rootMargin: "160px 0px" },
+    );
+    observer.observe(article);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [signal, translationAvailable]);
 
   const tags = signal.tags || [];
 
   return (
     <article
+      ref={articleRef}
       className={
         highlight
           ? "nova-signal is-own"
@@ -269,14 +386,10 @@ function Signal({
           </a>
         )}
 
-        {signal.translatable && !translation && (
-          <button
-            className="nova-ghost"
-            onClick={translate}
-            disabled={busy}
-          >
-            {busy ? "Traduction..." : "Traduire"}
-          </button>
+        {signal.translatable && !translation && !note && (
+          <span className="nova-mode-help">
+            {busy ? "Traduction automatique en cours…" : "Traduction automatique à l’affichage"}
+          </span>
         )}
       </div>
     </article>

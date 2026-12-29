@@ -218,21 +218,21 @@ class FeedReader:
 
             return []
 
+        declaration = re.match(
+            rb"\s*<\?xml[^>]*encoding=[\"']([^\"']+)[\"']",
+            payload[:256],
+            re.IGNORECASE,
+        )
+        encodings = []
+        if declaration:
+            encodings.append(declaration.group(1).decode("ascii", "ignore"))
+        encodings.extend(("utf-8-sig", "cp1252", "latin-1"))
         content = ""
-
-        for encoding in (
-            "utf-8",
-            "latin-1",
-        ):
-
+        for encoding in dict.fromkeys(encodings):
             try:
-
                 content = payload.decode(encoding)
-
                 break
-
-            except UnicodeDecodeError:
-
+            except (UnicodeDecodeError, LookupError):
                 continue
 
         if not content:

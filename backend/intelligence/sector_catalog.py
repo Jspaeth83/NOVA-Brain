@@ -32,8 +32,8 @@ ETIQUETTES TRANSVERSES :
   Une innovation chez une enseigne portera donc les deux.
 
 LANGUES : chaque source declare sa langue. Une source non
-francophone est marquee traduisible, et l'interface propose la
-traduction a la demande (Ollama, en local).
+francophone est marquee traduisible, puis traduite automatiquement
+par le moteur local quand son article est affiche.
 """
 
 import re
@@ -101,24 +101,13 @@ class SectorCatalog:
                     "name": "LSA Epicerie",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "epicerie|conserves?|pates?|riz|huiles?|"
                         "condiments?|sauces?|biscuits?|chocolat|"
                         "cafe|farine|sucre|confiture|miel|"
                         "aperitif|snack|petit-dejeuner|"
                         "cereales|boulangerie|patisserie"
-                    ),
-                },
-                {
-                    "name": "Lineaires",
-                    "url": "https://www.lineaires.com/rss/feed/",
-                    "lang": "fr",
-                    "status": "a_tester",
-                    "filter": (
-                        "epicerie|conserves?|pates?|riz|"
-                        "huiles?|biscuits?|chocolat|cafe|"
-                        "farine|sucre|aperitif"
                     ),
                 },
                 {
@@ -162,6 +151,52 @@ class SectorCatalog:
                         "dairy|frozen|sauce|seasoning"
                     ),
                 },
+                {
+                    "name": "Food Manufacture",
+                    "url": "https://www.foodmanufacture.co.uk/Info/FoodManufacture-RSS",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "food|grocery|snack|cereal|ingredient|"
+                        "confectionery|bakery|flavour|flavor|"
+                        "sauce|seasoning|manufacturer|"
+                        "packaging|retailer"
+                    ),
+                },
+                {
+                    "name": "Grocery Gazette",
+                    "url": "https://www.grocerygazette.co.uk/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "grocery|food|supermarket|retailer|"
+                        "snack|bakery|confectionery|"
+                        "beverage|drink|fresh|produce|"
+                        "brand|private label"
+                    ),
+                },
+                {
+                    "name": "RetailDetail",
+                    "url": "https://www.retaildetail.eu/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "grocery|food|supermarket|retailer|"
+                        "store|brand|private label|"
+                        "beverage|consumer goods"
+                    ),
+                },
+                {
+                    "name": "ESM Magazine",
+                    "url": "https://www.esmmagazine.com/feed",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "food|grocery|supermarket|retail|"
+                        "beverage|drink|brand|manufacturer|"
+                        "consumer goods|fresh"
+                    ),
+                },
             ],
         },
 
@@ -176,7 +211,7 @@ class SectorCatalog:
                     "name": "LSA Boissons",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "vins?|viticole|vigneron|caviste|"
                         "boissons?|spiritueux|bieres?|brasserie|"
@@ -204,21 +239,6 @@ class SectorCatalog:
                     ),
                 },
                 {
-                    "name": "Rayon Boissons",
-                    "url": (
-                        "https://www.rayon-boissons.com"
-                        "/feed"
-                    ),
-                    "lang": "fr",
-                    "status": "a_tester",
-                    "filter": (
-                        "vins?|boissons?|bieres?|spiritueux|"
-                        "champagne|cremant|caviste|"
-                        "bouteilles?|alcool|brasserie|"
-                        "cocktails?|sans alcool|energisante"
-                    ),
-                },
-                {
                     "name": "Reussir Vigne",
                     "url": (
                         "https://www.reussir.fr"
@@ -233,37 +253,6 @@ class SectorCatalog:
                         "chais?|caves?|raisin|appellation|"
                         "domaines?|bouteilles?|degustation|"
                         "sommelier|negociant|vinicole"
-                    ),
-                },
-                {
-                    "name": "The Drinks Business",
-                    "url": (
-                        "https://www.thedrinksbusiness.com"
-                        "/rss"
-                    ),
-                    "lang": "en",
-                    "status": "verifie",
-                    "filter": (
-                        "wines?|spirits?|beers?|whisk|"
-                        "gins?|rums?|vodkas?|champagne|"
-                        "brewer|distiller|"
-                        "bottles?|vintage|cocktails?|"
-                        "prosecco|tequila|liqueur|sommelier"
-                    ),
-                },
-                {
-                    "name": "The Spirits Business",
-                    "url": (
-                        "https://www.thespiritsbusiness.com"
-                        "/feed"
-                    ),
-                    "lang": "en",
-                    "status": "verifie",
-                    "filter": (
-                        "spirits?|whisk|gins?|rums?|"
-                        "vodkas?|tequilas?|brandy|"
-                        "cognac|liqueurs?|distiller|"
-                        "bottles?|cocktails?|bartender"
                     ),
                 },
                 {
@@ -283,6 +272,29 @@ class SectorCatalog:
                         "wine|winery"
                     ),
                 },
+                {
+                    "name": "BeverageDaily",
+                    "url": "https://www.beveragedaily.com/Info/BeverageDaily-RSS",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "beverage|drink|wine|beer|spirits|"
+                        "whisky|gin|rum|vodka|champagne|"
+                        "brew|distill|cocktail|alcohol|"
+                        "non-alcoholic"
+                    ),
+                },
+                {
+                    "name": "Decanter",
+                    "url": "https://www.decanter.com/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "wine|winery|vineyard|vintage|"
+                        "grape|champagne|sommelier|"
+                        "winemaker|chateau|bordeaux"
+                    ),
+                },
             ],
         },
 
@@ -297,7 +309,7 @@ class SectorCatalog:
                     "name": "LSA Frais",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "frais|cremerie|charcuterie|"
                         "traiteur|fromages?|laitiers?|"
@@ -305,32 +317,6 @@ class SectorCatalog:
                         "fruits?|surgeles?|poissons?|"
                         "yaourts?|beurre|boucherie|poissonnerie|"
                         "charcutier"
-                    ),
-                },
-                {
-                    "name": "Lineaires Frais",
-                    "url": "https://www.lineaires.com/rss/feed/",
-                    "lang": "fr",
-                    "status": "a_tester",
-                    "filter": (
-                        "cremerie|charcuterie|traiteur|"
-                        "fromages?|laitiers?|viandes?|"
-                        "legumes?|fruits?|surgeles?|frais"
-                    ),
-                },
-                {
-                    "name": "Process Alimentaire",
-                    "url": (
-                        "https://www.processalimentaire.com"
-                        "/rss"
-                    ),
-                    "lang": "fr",
-                    "status": "a_tester",
-                    "filter": (
-                        "laitiers?|viandes?|fromages?|"
-                        "cremerie|charcuterie|traiteur|"
-                        "surgeles?|poissons?|legumes?|"
-                        "fruits?|volailles?"
                     ),
                 },
                 {
@@ -360,6 +346,51 @@ class SectorCatalog:
                         "poultry|vegetables?|fruits?"
                     ),
                 },
+                {
+                    "name": "DairyReporter",
+                    "url": "https://www.dairyreporter.com/Info/DairyReporter-RSS",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "dairy|milk|cheese|yogurt|yoghurt|"
+                        "butter|cream|ice cream|"
+                        "plant-based|fermentation"
+                    ),
+                },
+                {
+                    "name": "Food Manufacture",
+                    "url": "https://www.foodmanufacture.co.uk/Info/FoodManufacture-RSS",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "fresh|dairy|meat|cheese|"
+                        "chilled|produce|frozen|seafood|"
+                        "poultry|vegetable|fruit|"
+                        "refrigerat"
+                    ),
+                },
+                {
+                    "name": "Grocery Gazette",
+                    "url": "https://www.grocerygazette.co.uk/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "fresh|produce|dairy|meat|"
+                        "cheese|chilled|frozen|"
+                        "fruit|vegetable|supermarket"
+                    ),
+                },
+                {
+                    "name": "ESM Magazine",
+                    "url": "https://www.esmmagazine.com/feed",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "fresh|produce|dairy|meat|"
+                        "cheese|chilled|frozen|"
+                        "fruit|vegetable|food retail"
+                    ),
+                },
             ],
         },
 
@@ -374,7 +405,7 @@ class SectorCatalog:
                     "name": "LSA DPH",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "dph|droguerie|parfumerie|hygiene|"
                         "cosmetiques?|beaute|"
@@ -389,25 +420,47 @@ class SectorCatalog:
                     ),
                 },
                 {
-                    "name": "Lineaires DPH",
-                    "url": "https://www.lineaires.com/rss/feed/",
-                    "lang": "fr",
-                    "status": "a_tester",
-                    "filter": (
-                        "dph|droguerie|parfumerie|hygiene|"
-                        "cosmetique|beaute|soins|entretien|"
-                        "lessive|menage|bebe|puericulture"
-                    ),
-                },
-                {
                     "name": "LSA Beaute",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "beaute|cosmetique|soin|"
                         "parfum|maquillage|hygiene|"
                         "dermato|cheveux|peau"
+                    ),
+                },
+                {
+                    "name": "Grocery Gazette",
+                    "url": "https://www.grocerygazette.co.uk/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "beauty|cosmetic|personal care|"
+                        "hygiene|health|baby|household|"
+                        "cleaning|toiletries|retailer"
+                    ),
+                },
+                {
+                    "name": "RetailDetail",
+                    "url": "https://www.retaildetail.eu/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "beauty|cosmetic|personal care|"
+                        "hygiene|health|baby|household|"
+                        "cleaning|drugstore"
+                    ),
+                },
+                {
+                    "name": "ESM Magazine",
+                    "url": "https://www.esmmagazine.com/feed",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "beauty|cosmetic|personal care|"
+                        "hygiene|health|baby|household|"
+                        "cleaning|consumer goods"
                     ),
                 },
             ],
@@ -424,7 +477,7 @@ class SectorCatalog:
                     "name": "LSA Bazar",
                     "url": LSA_URL,
                     "lang": "fr",
-                    "status": "verifie",
+                    "status": "restreint",
                     "filter": (
                         "bazar|non-alimentaire|maison|"
                         "discount|bricolage|jardin|textile|"
@@ -435,16 +488,36 @@ class SectorCatalog:
                     ),
                 },
                 {
-                    "name": "Negoce",
-                    "url": (
-                        "https://www.lemoniteur.fr"
-                        "/rss"
-                    ),
-                    "lang": "fr",
-                    "status": "a_tester",
+                    "name": "RetailDetail",
+                    "url": "https://www.retaildetail.eu/feed/",
+                    "lang": "en",
+                    "status": "verifie",
                     "filter": (
-                        "negoce|bricolage|materiaux|"
-                        "outillage|quincaillerie"
+                        "home|diy|hardware|garden|"
+                        "furniture|textile|discount|"
+                        "non-food|household|consumer goods"
+                    ),
+                },
+                {
+                    "name": "ESM Magazine",
+                    "url": "https://www.esmmagazine.com/feed",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "home|diy|hardware|garden|"
+                        "furniture|textile|discount|"
+                        "non-food|household|consumer goods"
+                    ),
+                },
+                {
+                    "name": "Grocery Gazette",
+                    "url": "https://www.grocerygazette.co.uk/feed/",
+                    "lang": "en",
+                    "status": "verifie",
+                    "filter": (
+                        "home|diy|hardware|garden|"
+                        "furniture|textile|discount|"
+                        "non-food|household|consumer goods"
                     ),
                 },
             ],
@@ -457,16 +530,55 @@ class SectorCatalog:
             ),
             "sources": [
                 {
-                    "name": "ICI France Bleu",
-                    "url": "https://www.francebleu.fr/rss",
+                    "name": "Franceinfo Économie",
+                    "url": "https://www.franceinfo.fr/economie.rss",
                     "lang": "fr",
                     "status": "verifie",
                     "filter": (
                         "commerce|commerces|magasin|"
                         "entreprise|economie|emploi|"
-                        "ouverture|fermeture|producteur|"
-                        "agriculteur|filiere|circuit court|"
-                        "cooperative|artisan"
+                        "producteur|agriculteur|filiere|"
+                        "circuit court|cooperative|artisan|"
+                        "industrie|investissement"
+                    ),
+                },
+                {
+                    "name": "BFM Business",
+                    "url": "https://www.bfmtv.com/rss/economie/",
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "commerce|commerces|magasin|"
+                        "entreprise|economie|emploi|"
+                        "producteur|agriculteur|filiere|"
+                        "industrie|investissement|"
+                        "distribution|agroalimentaire"
+                    ),
+                },
+                {
+                    "name": "Ouest-France",
+                    "url": "https://www.ouest-france.fr/rss-en-continu.xml",
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "commerce|commerces|magasin|"
+                        "entreprise|economie|emploi|"
+                        "producteur|agriculteur|filiere|"
+                        "circuit court|cooperative|artisan|"
+                        "industrie|investissement"
+                    ),
+                },
+                {
+                    "name": "France 24",
+                    "url": "https://www.france24.com/fr/rss",
+                    "lang": "fr",
+                    "status": "verifie",
+                    "filter": (
+                        "commerce|commerces|magasin|"
+                        "entreprise|economie|emploi|"
+                        "producteur|agriculteur|filiere|"
+                        "industrie|investissement|"
+                        "distribution|agroalimentaire"
                     ),
                 },
                 {
@@ -682,7 +794,11 @@ class SectorCatalog:
                 "key": key,
                 "label": sector["label"],
                 "description": sector["description"],
-                "source_count": len(sector["sources"]),
+                "source_count": len({
+                    source["url"]
+                    for source in sector["sources"]
+                    if source.get("status") != "restreint"
+                }),
                 "sources": [
                     {
                         "name": source["name"],
