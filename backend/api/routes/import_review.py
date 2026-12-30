@@ -1,15 +1,11 @@
-"""Read-only desktop folder preview and explicitly selected import.
-
-The preview reads supported formats with existing extractors. Unsupported,
-empty and failed extractions remain review-required. Nothing is copied until
-confirm-selection is called. Classification is advisory, not an accounting fact.
-"""
+"""Preview documents and copy only explicitly selected files with user routing."""
 from pathlib import Path
 import shutil
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from backend.core.memory.document_routing_preview import preview_documents
+from backend.core.memory.document_routing_preview import preview_documents, ROUTES
 from backend.core.memory.document_kind_classifier import DocumentKindClassifier
+from backend.core.memory.import_decisions import validate_decisions, save_decisions
 from backend.core.memory.memory_cache import MemoryCache
 from backend.core.storage.workspace import Workspace
 from backend.core.storage.file_intake import FileIntake
@@ -25,6 +21,7 @@ class FolderSelection(BaseModel):
 
 class ConfirmSelection(FolderSelection):
     selected: list[str] = Field(default_factory=list, max_length=MAX_FILES)
+    decisions: dict[str, str] = Field(default_factory=dict)
 
 
 def _source(folder_path: str) -> Path:
@@ -73,12 +70,8 @@ def _inspect(name: str, path: Path, root: Path, manager: ExtractorManager, class
         kind = classifier.classify(path, content=text[:20000], roots=[root])
         baseline["kind"] = kind["kind"]
         baseline["classification_basis"] = kind["source"]
-        baseline["suggested_tab"] = preview_documents([{"name": name}])[0]["suggested_tab"]
-        from backend.core.memory.document_routing_preview import ROUTES
         baseline["suggested_tab"] = ROUTES.get(kind["kind"], "a_classer")
         baseline["extraction_status"] = "read"
-        # Reading a file does not guarantee that its category is correct.
-        baseline["requires_review"] = True
     except Exception:
         baseline["extraction_status"] = "extraction_failed"
     return baseline
@@ -90,7 +83,7 @@ def review_folder(payload: FolderSelection):
     manager = ExtractorManager()
     classifier = DocumentKindClassifier()
     preview = [_inspect(name, path, root, manager, classifier) for name, path in items.items()]
-    return {"folder": str(root), "documents": preview, "count": len(preview), "message": "Analyse préliminaire du contenu lorsque disponible. Vérifiez le classement avant import."}
+    return {"folder": str(root), "documents": preview, "count": len(preview), "message": "Analyse préliminaire : vérifiez et corrigez chaque catégorie avant import."}
 
 @router.post("/import/confirm-selection")
 def confirm_selection(payload: ConfirmSelection):
@@ -100,13 +93,26 @@ def confirm_selection(payload: ConfirmSelection):
         raise HTTPException(400, "Aucun document sélectionné")
     if len(set(payload.selected)) != len(payload.selected) or any(name not in available for name in payload.selected):
         raise HTTPException(400, "Sélection invalide ou modifiée")
-    target_root = Workspace.current().suppliers() / root.name
+    try:
+        validate_decisions(payload.selected, payload.decisions)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if any(name not in payload.decisions for name in payload.selected):
+        raise HTTPException(400, "Chaque document sélectionné doit avoir une catégorie confirmée")
+    workspace = Workspace.current()
+    target_root = workspace.suppliers() / root.name
     imported = []
+    decisions = []
     for name in payload.selected:
         source = available[name]
         target = target_root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
         imported.append({"name": target.name, "relative": name, "size": target.stat().st_size})
+        decisions.append({"path": str(target), "kind": payload.decisions[name]})
+    try:
+        save_decisions(workspace, decisions)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, "Documents copiés mais registre de classement non enregistré") from exc
     MemoryCache.invalidate()
-    return {"success": True, "supplier": root.name, "folder": str(target_root), "documents_count": len(imported), "skipped_count": 0, "documents": imported}
+    return {"success": True, "supplier": root.name, "folder": str(target_root), "documents_count": len(imported), "skipped_count": 0, "documents": imported, "routing_saved": True}
