@@ -17,6 +17,7 @@ from backend.api.routes.diagnostics import router as diagnostics_router
 from backend.api.routes.documents import router as documents_router
 from backend.api.routes.document_tree import router as document_tree_router
 from backend.api.routes.import_routes import router as import_router
+from backend.api.routes.import_review import router as import_review_router
 from backend.api.routes.knowledge import router as knowledge_router
 from backend.api.routes.offers import router as offers_router
 from backend.api.routes.open import router as open_router
@@ -42,13 +43,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Enforced for browser requests, including simple cross-site GET/POST requests.
-# Does not replace authorization against malicious local processes.
 app.add_middleware(LocalOriginGuard)
 
 for router in (
     accounts_router, connected_profiles_router, account_connections_router, communication_briefing_router, mail_upload_router, actions_router, analysis_settings_router, budget_router, brain_router, briefing_router,
-    commissions_router, diagnostics_router, documents_router, document_tree_router, import_router,
+    commissions_router, diagnostics_router, documents_router, document_tree_router, import_router, import_review_router,
     knowledge_router, offers_router, open_router, orders_router, sales_router,
     suppliers_router, supplier_links_router, translate_router, watch_router, workspace_router,
 ):
