@@ -1,6 +1,7 @@
-"""NOVA Brain FastAPI application."""
+"""NOVA Brain FastAPI application (local desktop API)."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from backend.api.local_origin_guard import LocalOriginGuard
 from backend.api.routes.accounts import router as accounts_router
 from backend.api.routes.connected_profiles import router as connected_profiles_router
 from backend.api.routes.account_connections import router as account_connections_router
@@ -41,6 +42,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Enforced for browser requests, including simple cross-site GET/POST requests.
+# Does not replace authorization against malicious local processes.
+app.add_middleware(LocalOriginGuard)
 
 for router in (
     accounts_router, connected_profiles_router, account_connections_router, communication_briefing_router, mail_upload_router, actions_router, analysis_settings_router, budget_router, brain_router, briefing_router,
