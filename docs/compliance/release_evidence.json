@@ -1,0 +1,19 @@
+{
+  "product": "NOVA Brain",
+  "scope": "Windows desktop commercial distribution in France/EU; cloud requires a separate assessment",
+  "controls": {
+    "seller_identity_and_activity": {"status": "pending"},
+    "legal_notices": {"status": "pending"},
+    "license_and_sales_terms": {"status": "pending"},
+    "privacy_notice_and_processing_register": {"status": "pending"},
+    "data_flow_and_subprocessors": {"status": "pending"},
+    "access_control_and_tenant_isolation_tests": {"status": "pending"},
+    "security_review_and_secrets_scan": {"status": "pending"},
+    "backup_and_restore_test": {"status": "pending"},
+    "third_party_licenses_and_model_rights": {"status": "pending"},
+    "ai_act_classification_and_transparency": {"status": "pending"},
+    "cra_applicability_and_vulnerability_process": {"status": "pending"},
+    "signed_installer_and_clean_machine_test": {"status": "pending"},
+    "legal_review": {"status": "pending"}
+  }
+}
