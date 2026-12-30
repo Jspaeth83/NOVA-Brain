@@ -1,0 +1,20 @@
+name: NOVA document integrity
+on:
+  push:
+    branches: [audit-complet]
+  pull_request:
+
+jobs:
+  document-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt pytest
+      - name: Run document routing and reset safety regressions
+        run: python -m pytest -q backend/tests/test_confirmed_document_kind.py backend/tests/test_import_decision_integrity.py backend/tests/test_import_decisions.py backend/tests/test_import_review.py backend/tests/test_import_content_preview.py backend/tests/test_document_routing_preview.py backend/tests/test_commercial_reset_inventory.py backend/tests/test_routing_cache_invalidation.py
+      - name: Scan production source for suspicious commercial literals
+        run: python scripts/audit_commercial_literals.py
