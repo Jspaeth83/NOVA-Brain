@@ -1,9 +1,6 @@
-"""Document routing choices, tied to file content and stored outside configuration.
-
-A category is metadata, not proof of turnover. Consumers must still validate
-business facts before adding revenue or commission.
-"""
+"""Document routing choices tied to file content, never accounting proof."""
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -27,8 +24,7 @@ def _digest(path: Path) -> str:
 
 
 def load_decisions(workspace) -> dict:
-    root = workspace.root().resolve()
-    destination = root / 'import_decisions.json'
+    destination = workspace.root().resolve() / 'import_decisions.json'
     if not destination.exists():
         return {}
     data = json.loads(destination.read_text(encoding='utf-8'))
@@ -50,7 +46,7 @@ def confirmed_kind(workspace, path: Path) -> str | None:
             return None
         if entry.get('kind') not in ALLOWED_KINDS or not isinstance(entry.get('sha256'), str):
             return None
-        if not hashlib.compare_digest(entry['sha256'], _digest(candidate)):
+        if not hmac.compare_digest(entry['sha256'], _digest(candidate)):
             return None
         return entry['kind']
     except (OSError, ValueError, TypeError):
@@ -69,9 +65,7 @@ def save_decisions(workspace, entries: list[dict]) -> Path:
         kind = entry['kind']
         if kind not in ALLOWED_KINDS:
             raise ValueError('Catégorie inconnue')
-        updates[path.relative_to(root).as_posix()] = {
-            'kind': kind, 'origin': 'user_confirmed', 'sha256': _digest(path)
-        }
+        updates[path.relative_to(root).as_posix()] = {'kind': kind, 'origin': 'user_confirmed', 'sha256': _digest(path)}
     previous.update(updates)
     with NamedTemporaryFile(mode='w', encoding='utf-8', dir=root, prefix='.routing-', suffix='.tmp', delete=False) as stream:
         temp = Path(stream.name)
